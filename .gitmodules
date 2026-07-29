@@ -1,0 +1,3 @@
+[submodule "SnowEngine/external/glfw"]
+	path = SnowEngine/external/glfw
+	url = https://github.com/glfw/glfw
