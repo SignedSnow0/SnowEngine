@@ -68,7 +68,7 @@ VkCore::VkCore(const Window &window)
     CreateInstance();
 
     VkSurfaceKHR surface;
-    if (glfwCreateWindowSurface(mInstance, window.GetNativeWindow(), nullptr,
+    if (glfwCreateWindowSurface(mInstance, window.NativeWindow(), nullptr,
                                 &surface) != VK_SUCCESS) {
     }
 
@@ -80,9 +80,13 @@ VkCore::VkCore(const Window &window)
     vkDestroySurfaceKHR(mInstance, surface, nullptr);
 
     CreateLogicalDevice(requiredExtensions);
+
+    CreateInstantCommandBuffer();
 }
 
 VkCore::~VkCore() {
+    vkDestroyCommandPool(mDevice, mInstantCommandPool, nullptr);
+
 #ifndef NDEBUG
     destroyDebugUtilsMessengerEXT(mInstance, mDebugMessenger, nullptr);
 #endif
@@ -92,6 +96,28 @@ VkCore::~VkCore() {
 }
 
 void VkCore::WaitIdle() const { vkDeviceWaitIdle(mDevice); }
+
+void VkCore::SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn) {
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+    VK_CHECK(vkBeginCommandBuffer(mInstantCommandBuffer, &beginInfo));
+
+    fn(mInstantCommandBuffer);
+
+    VK_CHECK(vkEndCommandBuffer(mInstantCommandBuffer));
+
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &mInstantCommandBuffer;
+
+    VK_CHECK(
+        vkQueueSubmit(mGraphicsQueue.Queue, 1, &submitInfo, VK_NULL_HANDLE));
+
+    vkQueueWaitIdle(mGraphicsQueue.Queue);
+}
 
 void VkCore::CreateInstance() {
 #ifdef NDEBUG
@@ -238,6 +264,26 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
         vkGetDeviceQueue(mDevice, queueFamily, 0, &mPresentQueue.Queue);
         vkGetDeviceQueue(mDevice, queueFamily, 0, &mComputeQueue.Queue);
     }
+}
+
+void VkCore::CreateInstantCommandBuffer() {
+    VkCommandPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.queueFamilyIndex = mGraphicsQueue.Index;
+    poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
+                     VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+
+    VK_CHECK(
+        vkCreateCommandPool(mDevice, &poolInfo, nullptr, &mInstantCommandPool));
+
+    VkCommandBufferAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocInfo.commandPool = mInstantCommandPool;
+    allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocInfo.commandBufferCount = 1;
+
+    VK_CHECK(
+        vkAllocateCommandBuffers(mDevice, &allocInfo, &mInstantCommandBuffer));
 }
 
 bool VkCore::AreInstanceExtensionsSupported(

@@ -8,16 +8,19 @@ namespace SnowEngine {
         std::string("[") + std::string(__FILE__) + ":" +                       \
             std::to_string(__LINE__) + "] " + std::string(message),            \
         ##__VA_ARGS__))
+
 #define LOG_INFO(message, ...)                                                 \
     SnowEngine::Logger::LogInfo(SnowEngine::Logger::FormatMessage(             \
         std::string("[") + std::string(__FILE__) + ":" +                       \
             std::to_string(__LINE__) + "] " + std::string(message),            \
         ##__VA_ARGS__))
+
 #define LOG_WARNING(message, ...)                                              \
     SnowEngine::Logger::LogWarning(SnowEngine::Logger::FormatMessage(          \
         std::string("[") + std::string(__FILE__) + ":" +                       \
             std::to_string(__LINE__) + "] " + std::string(message),            \
         ##__VA_ARGS__))
+
 #define LOG_ERROR(message, ...)                                                \
     SnowEngine::Logger::LogError(SnowEngine::Logger::FormatMessage(            \
         std::string("[") + std::string(__FILE__) + ":" +                       \

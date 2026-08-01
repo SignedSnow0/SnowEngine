@@ -3,8 +3,10 @@
 #include "Core/Logger.h"
 #include "Core/Window.h"
 
+#include <functional>
 #include <vector>
 #include <vulkan/vulkan.h>
+
 
 namespace SnowEngine {
 #ifdef NDEBUG
@@ -38,12 +40,14 @@ public:
     Queue ComputeQueue() const { return mComputeQueue; }
 
     void WaitIdle() const;
+    void SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn);
 
 private:
     void CreateInstance();
     void PickPhysicalDevice(VkSurfaceKHR surface,
                             std::vector<const char *> requiredExtensions);
     void CreateLogicalDevice(std::vector<const char *> requiredExtensions);
+    void CreateInstantCommandBuffer();
 
     bool AreInstanceExtensionsSupported(
         const std::vector<const char *> &requiredExtensions);
@@ -60,6 +64,9 @@ private:
     VkPhysicalDevice mPhysicalDevice;
     VkDevice mDevice;
     VkDebugUtilsMessengerEXT mDebugMessenger;
+
+    VkCommandPool mInstantCommandPool;
+    VkCommandBuffer mInstantCommandBuffer;
 
     Queue mGraphicsQueue;
     Queue mPresentQueue;

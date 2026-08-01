@@ -17,7 +17,7 @@ VkCommandBuffer::~VkCommandBuffer() {
 }
 
 void VkCommandBuffer::BeginCommandBuffer(uint32_t index) {
-    vkResetCommandBuffer(mCommandBuffers[index], 0);
+    VK_CHECK(vkResetCommandBuffer(mCommandBuffers[index], 0));
 
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -27,7 +27,7 @@ void VkCommandBuffer::BeginCommandBuffer(uint32_t index) {
     mCurrentCommandBufferIndex = index;
 }
 
-void VkCommandBuffer::EndCommandBuffer() const {
+void VkCommandBuffer::EndCommandBuffer() {
     VK_CHECK(vkEndCommandBuffer(mCommandBuffers[mCurrentCommandBufferIndex]));
 }
 
@@ -41,6 +41,22 @@ void VkCommandBuffer::BeginRenderPass(
         surface->Framebuffer(mCurrentCommandBufferIndex);
     renderPassInfo.renderArea.offset = {0, 0};
     renderPassInfo.renderArea.extent = surface->Extent();
+    renderPassInfo.clearValueCount = clearValues.size();
+    renderPassInfo.pClearValues = clearValues.data();
+
+    vkCmdBeginRenderPass(mCommandBuffers[mCurrentCommandBufferIndex],
+                         &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+}
+
+void VkCommandBuffer::BeginRenderPass(
+    const VkRenderPass *renderPass, const VkFramebuffer *framebuffer,
+    const std::vector<VkClearValue> &clearValues) const {
+    VkRenderPassBeginInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    renderPassInfo.renderPass = renderPass->RenderPass();
+    renderPassInfo.framebuffer = framebuffer->Framebuffer();
+    renderPassInfo.renderArea.offset = {0, 0};
+    renderPassInfo.renderArea.extent = framebuffer->Extent();
     renderPassInfo.clearValueCount = clearValues.size();
     renderPassInfo.pClearValues = clearValues.data();
 

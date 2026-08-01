@@ -10,26 +10,29 @@ typedef class VkCommandBuffer VkCommandBuffer;
 
 class VkSurface {
 public:
-    VkSurface(Window *window, VkCore *core, VkRenderPass *renderPass);
     ~VkSurface();
 
+    static std::pair<VkSurface *, VkRenderPass *> CreateSurface(VkCore *core,
+                                                                Window *window);
+
     VkExtent2D Extent() const { return mSwapchainExtent; }
-    uint32_t ImageCount() const {
-        return static_cast<uint32_t>(mSwapchainImages.size());
-    }
-    VkFramebuffer Framebuffer(uint32_t index) const {
+    uint32_t ImageCount() const { return mImageCount; }
+    ::VkFramebuffer Framebuffer(uint32_t index) const {
         return mSwapchainFramebuffers[index];
     }
+    VkFormat Format() const { return mSwapchainImageFormat; }
 
     uint32_t AcquireNextImage();
     void SubmitCommandBuffer(VkCommandBuffer *commandBuffer);
 
 private:
-    void CreateSurface(VkInstance instance, GLFWwindow *window);
-    void CreateSwapchain(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface);
-    void CreateImageViews(VkDevice device, VkFormat format);
-    void CreateFramebuffers(VkDevice device);
-    void CreateSyncObjects(VkDevice device);
+    void CreateSurface();
+    void CreateSwapchain();
+    void CreateImageViews();
+    void CreateFramebuffers();
+    void CreateSyncObjects();
+
+    void RecreateSwapchain();
 
     Window *mWindow;
     VkCore *mCore;
@@ -38,9 +41,9 @@ private:
     VkSurfaceKHR mSurface;
     VkSwapchainKHR mSwapchain;
 
-    std::vector<VkImage> mSwapchainImages;
+    std::vector<::VkImage> mSwapchainImages;
     std::vector<VkImageView> mSwapchainImageViews;
-    std::vector<VkFramebuffer> mSwapchainFramebuffers;
+    std::vector<::VkFramebuffer> mSwapchainFramebuffers;
     std::vector<VkSemaphore> mImageAvailableSemaphores;
     std::vector<VkSemaphore> mRenderFinishedSemaphores;
     std::vector<VkFence> mInFlightFences;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "VkBuffers.h"
 #include "VkCore.h"
 #include "VkGraphicsPipeline.h"
 #include "VkRenderPass.h"
@@ -23,9 +24,13 @@ public:
     }
 
     void BeginCommandBuffer(uint32_t index = 0);
-    void EndCommandBuffer() const;
+    void EndCommandBuffer();
     void BeginRenderPass(const VkRenderPass *renderPass,
                          const VkSurface *surface,
+                         const std::vector<VkClearValue> &clearValues) const;
+
+    void BeginRenderPass(const VkRenderPass *renderPass,
+                         const VkFramebuffer *framebuffer,
                          const std::vector<VkClearValue> &clearValues) const;
     void EndRenderPass() const;
     void BindPipeline(const VkGraphicsPipeline *pipeline, VkExtent2D extent,

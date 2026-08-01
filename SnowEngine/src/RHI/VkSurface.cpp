@@ -4,24 +4,11 @@
 
 #include <algorithm>
 #include <limits>
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 
 namespace SnowEngine {
-VkSurface::VkSurface(Window *window, VkCore *core, VkRenderPass *renderPass)
-    : mWindow(window), mCore(core), mRenderPass(renderPass),
-      mSurface(VK_NULL_HANDLE) {
-    CreateSurface(mCore->Instance(), mWindow->GetNativeWindow());
-    CreateSwapchain(mCore->PhysicalDevice(), mSurface);
-    CreateImageViews(mCore->Device(), mSwapchainImageFormat);
-    CreateFramebuffers(mCore->Device());
-    CreateSyncObjects(mCore->Device());
-}
-
 VkSurface::~VkSurface() {
     for (const auto &fence : mInFlightFences) {
         vkDestroyFence(mCore->Device(), fence, nullptr);
@@ -48,18 +35,48 @@ VkSurface::~VkSurface() {
     vkDestroySurfaceKHR(mCore->Instance(), mSurface, nullptr);
 }
 
+std::pair<VkSurface *, VkRenderPass *>
+VkSurface::CreateSurface(VkCore *core, Window *window) {
+    VkSurface *surface = new VkSurface();
+    surface->mWindow = window;
+    surface->mCore = core;
+
+    surface->CreateSurface();
+    surface->CreateSwapchain();
+    surface->CreateImageViews();
+
+    VkRenderPass *renderPass = new VkRenderPass(core, surface);
+    surface->mRenderPass = renderPass;
+
+    surface->CreateFramebuffers();
+    surface->CreateSyncObjects();
+
+    return {surface, renderPass};
+}
+
 uint32_t VkSurface::AcquireNextImage() {
     VK_CHECK(vkWaitForFences(mCore->Device(), 1,
                              &mInFlightFences[mCurrentFrame], VK_TRUE,
                              std::numeric_limits<uint64_t>::max()));
 
+    uint32_t imageIndex;
+    VkResult result = vkAcquireNextImageKHR(
+        mCore->Device(), mSwapchain, std::numeric_limits<uint64_t>::max(),
+        mImageAvailableSemaphores[mCurrentFrame], VK_NULL_HANDLE, &imageIndex);
+
+    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+        RecreateSwapchain();
+
+        VK_CHECK(vkAcquireNextImageKHR(mCore->Device(), mSwapchain,
+                                       std::numeric_limits<uint64_t>::max(),
+                                       mImageAvailableSemaphores[mCurrentFrame],
+                                       VK_NULL_HANDLE, &imageIndex));
+    } else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
+        VK_CHECK(result);
+    }
+
     VK_CHECK(
         vkResetFences(mCore->Device(), 1, &mInFlightFences[mCurrentFrame]));
-
-    uint32_t imageIndex;
-    VK_CHECK(vkAcquireNextImageKHR(
-        mCore->Device(), mSwapchain, std::numeric_limits<uint64_t>::max(),
-        mImageAvailableSemaphores[mCurrentFrame], VK_NULL_HANDLE, &imageIndex));
 
     return imageIndex;
 }
@@ -95,39 +112,46 @@ void VkSurface::SubmitCommandBuffer(VkCommandBuffer *commandBuffer) {
     presentInfo.pSwapchains = swapchains;
     presentInfo.pImageIndices = &imageIndex;
 
-    VK_CHECK(vkQueuePresentKHR(mCore->PresentQueue().Queue, &presentInfo));
+    VkResult result =
+        vkQueuePresentKHR(mCore->PresentQueue().Queue, &presentInfo);
+    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+        RecreateSwapchain();
+    } else if (result != VK_SUCCESS) {
+        VK_CHECK(result);
+    }
 
     mCurrentFrame = (mCurrentFrame + 1) % mMaxFramesInFlight;
 }
 
-void VkSurface::CreateSurface(VkInstance instance, GLFWwindow *window) {
-    VK_CHECK(glfwCreateWindowSurface(instance, window, nullptr, &mSurface));
+void VkSurface::CreateSurface() {
+    VK_CHECK(glfwCreateWindowSurface(mCore->Instance(), mWindow->NativeWindow(),
+                                     nullptr, &mSurface));
 }
 
-void VkSurface::CreateSwapchain(VkPhysicalDevice physicalDevice,
-                                VkSurfaceKHR surface) {
+void VkSurface::CreateSwapchain() {
     VkSurfaceCapabilitiesKHR capabilities;
-    VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface,
-                                                       &capabilities));
+    VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+        mCore->PhysicalDevice(), mSurface, &capabilities));
 
     std::vector<VkSurfaceFormatKHR> formats;
     uint32_t formatCount;
-    VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface,
-                                                  &formatCount, nullptr));
+    VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(
+        mCore->PhysicalDevice(), mSurface, &formatCount, nullptr));
     if (formatCount != 0) {
         formats.resize(formatCount);
         VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(
-            physicalDevice, surface, &formatCount, formats.data()));
+            mCore->PhysicalDevice(), mSurface, &formatCount, formats.data()));
     }
 
     std::vector<VkPresentModeKHR> presentModes;
     uint32_t presentModeCount;
     VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(
-        physicalDevice, surface, &presentModeCount, nullptr));
+        mCore->PhysicalDevice(), mSurface, &presentModeCount, nullptr));
     if (presentModeCount != 0) {
         presentModes.resize(presentModeCount);
         VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(
-            physicalDevice, surface, &presentModeCount, presentModes.data()));
+            mCore->PhysicalDevice(), mSurface, &presentModeCount,
+            presentModes.data()));
     }
 
     VkSurfaceFormatKHR format = formats[0];
@@ -162,7 +186,7 @@ void VkSurface::CreateSwapchain(VkPhysicalDevice physicalDevice,
 
     VkSwapchainCreateInfoKHR createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    createInfo.surface = surface;
+    createInfo.surface = mSurface;
     createInfo.minImageCount = mImageCount;
     createInfo.imageFormat = format.format;
     createInfo.imageColorSpace = format.colorSpace;
@@ -192,7 +216,7 @@ void VkSurface::CreateSwapchain(VkPhysicalDevice physicalDevice,
     mMaxFramesInFlight = std::max(1u, mImageCount - 1);
 }
 
-void VkSurface::CreateImageViews(VkDevice device, VkFormat format) {
+void VkSurface::CreateImageViews() {
     uint32_t swapchainImageCount;
     VK_CHECK(vkGetSwapchainImagesKHR(mCore->Device(), mSwapchain,
                                      &swapchainImageCount, nullptr));
@@ -208,7 +232,7 @@ void VkSurface::CreateImageViews(VkDevice device, VkFormat format) {
         createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         createInfo.image = mSwapchainImages[i];
         createInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        createInfo.format = format;
+        createInfo.format = mSwapchainImageFormat;
         createInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
         createInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
         createInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -219,12 +243,12 @@ void VkSurface::CreateImageViews(VkDevice device, VkFormat format) {
         createInfo.subresourceRange.baseArrayLayer = 0;
         createInfo.subresourceRange.layerCount = 1;
 
-        VK_CHECK(vkCreateImageView(device, &createInfo, nullptr,
+        VK_CHECK(vkCreateImageView(mCore->Device(), &createInfo, nullptr,
                                    &mSwapchainImageViews[i]));
     }
 }
 
-void VkSurface::CreateFramebuffers(VkDevice device) {
+void VkSurface::CreateFramebuffers() {
     mSwapchainFramebuffers.resize(mSwapchainImageViews.size());
 
     for (size_t i = 0; i < mSwapchainImageViews.size(); i++) {
@@ -238,12 +262,12 @@ void VkSurface::CreateFramebuffers(VkDevice device) {
         framebufferInfo.height = mSwapchainExtent.height;
         framebufferInfo.layers = 1;
 
-        VK_CHECK(vkCreateFramebuffer(device, &framebufferInfo, nullptr,
+        VK_CHECK(vkCreateFramebuffer(mCore->Device(), &framebufferInfo, nullptr,
                                      &mSwapchainFramebuffers[i]));
     }
 }
 
-void VkSurface::CreateSyncObjects(VkDevice device) {
+void VkSurface::CreateSyncObjects() {
     VkSemaphoreCreateInfo semaphoreInfo{};
     semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 
@@ -252,20 +276,39 @@ void VkSurface::CreateSyncObjects(VkDevice device) {
         VkSemaphore renderFinishedSemaphore;
         VkFence inFlightFence;
 
-        VK_CHECK(vkCreateSemaphore(device, &semaphoreInfo, nullptr,
+        VK_CHECK(vkCreateSemaphore(mCore->Device(), &semaphoreInfo, nullptr,
                                    &imageAvailableSemaphore));
-        VK_CHECK(vkCreateSemaphore(device, &semaphoreInfo, nullptr,
+        VK_CHECK(vkCreateSemaphore(mCore->Device(), &semaphoreInfo, nullptr,
                                    &renderFinishedSemaphore));
 
         VkFenceCreateInfo fenceInfo{};
         fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
-        VK_CHECK(vkCreateFence(device, &fenceInfo, nullptr, &inFlightFence));
+        VK_CHECK(vkCreateFence(mCore->Device(), &fenceInfo, nullptr,
+                               &inFlightFence));
 
         mImageAvailableSemaphores.push_back(imageAvailableSemaphore);
         mRenderFinishedSemaphores.push_back(renderFinishedSemaphore);
         mInFlightFences.push_back(inFlightFence);
     }
+}
+
+void VkSurface::RecreateSwapchain() {
+    mCore->WaitIdle();
+
+    for (const auto &framebuffer : mSwapchainFramebuffers) {
+        vkDestroyFramebuffer(mCore->Device(), framebuffer, nullptr);
+    }
+
+    for (const auto &imageView : mSwapchainImageViews) {
+        vkDestroyImageView(mCore->Device(), imageView, nullptr);
+    }
+
+    vkDestroySwapchainKHR(mCore->Device(), mSwapchain, nullptr);
+
+    CreateSwapchain();
+    CreateImageViews();
+    CreateFramebuffers();
 }
 } // namespace SnowEngine

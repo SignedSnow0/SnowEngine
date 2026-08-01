@@ -16,7 +16,7 @@ public:
     inline uint32_t Width() const { return mWidth; }
     inline uint32_t Height() const { return mHeight; }
     bool ShouldClose() const;
-    GLFWwindow *GetNativeWindow() const { return mWindow; }
+    GLFWwindow *NativeWindow() const { return mWindow; }
 
     static void PollEvents();
     static void Init();

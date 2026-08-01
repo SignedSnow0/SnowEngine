@@ -4,8 +4,6 @@
 #include <iostream>
 
 namespace SnowEngine {
-static bool sGLFWInitialized = false;
-
 Window::Window(const std::string &title, uint32_t width, uint32_t height,
                bool resizable)
     : mWidth(width), mHeight(height) {
@@ -26,20 +24,7 @@ bool Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }
 
 void Window::PollEvents() { glfwPollEvents(); }
 
-void Window::Init() {
-    if (!sGLFWInitialized) {
-        if (!glfwInit()) {
-            std::cerr << "Failed to initialize GLFW" << std::endl;
-            return;
-        }
-        sGLFWInitialized = true;
-    }
-}
+void Window::Init() { glfwInit(); }
 
-void Window::Shutdown() {
-    if (sGLFWInitialized) {
-        glfwTerminate();
-        sGLFWInitialized = false;
-    }
-}
+void Window::Shutdown() { glfwTerminate(); }
 } // namespace SnowEngine

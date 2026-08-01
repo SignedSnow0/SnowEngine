@@ -1,8 +1,10 @@
 #pragma once
 
+#include "RHI/VkBuffers.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkGraphicsPipeline.h"
+#include "RHI/VkGui.h"
 #include "RHI/VkRenderPass.h"
 #include "RHI/VkShader.h"
 #include "RHI/VkSurface.h"
@@ -20,10 +22,21 @@ private:
     Window *mWindow;
     VkCore *mVulkan;
     VkSurface *mSurface;
-    VkRenderPass *mRenderPass;
+    VkRenderPass *mGuiRenderPass;
+    VkRenderPass *mSceneRenderPass;
     VkShader *mVertexShader;
     VkShader *mFragmentShader;
     VkGraphicsPipeline *mGraphicsPipeline;
     VkCommandBuffer *mCommandBuffer;
+    VkGui *mGui;
+    std::vector<VkImage *> mSceneImages;
+    std::vector<VkFramebuffer *> mSceneFramebuffers;
+    VkExtent2D mSceneExtent;
+
+    void CreateSceneTargets(VkExtent2D extent);
+    void CreateSceneImages(VkExtent2D extent);
+    void CreateSceneFramebuffers();
+    void DestroySceneTargets();
+    void ResizeSceneTargets(VkExtent2D extent);
 };
 } // namespace SnowEngine

@@ -1,3 +1,7 @@
 [submodule "SnowEngine/external/glfw"]
 	path = SnowEngine/external/glfw
 	url = https://github.com/glfw/glfw
+[submodule "SnowEngine/external/imgui"]
+	path = SnowEngine/external/imgui
+	url = https://github.com/ocornut/imgui.git
+	branch = docking
