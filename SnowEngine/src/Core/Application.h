@@ -30,8 +30,12 @@ private:
     VkCommandBuffer *mCommandBuffer;
     VkGui *mGui;
     std::vector<VkImage *> mSceneImages;
+    std::vector<VkImage *> mDepthImages;
     std::vector<VkFramebuffer *> mSceneFramebuffers;
     VkExtent2D mSceneExtent;
+
+    VkVertexBuffer *mVertexBuffer;
+    VkIndexBuffer *mIndexBuffer;
 
     void CreateSceneTargets(VkExtent2D extent);
     void CreateSceneImages(VkExtent2D extent);

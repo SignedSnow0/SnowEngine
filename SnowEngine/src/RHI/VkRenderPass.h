@@ -8,11 +8,14 @@ class VkImage;
 
 class VkRenderPass {
 public:
-    VkRenderPass(VkCore *vkCore, VkSurface *surface);
-    VkRenderPass(VkCore *vkCore, VkImage *image);
+    VkRenderPass(VkCore *vkCore, VkSurface *surface,
+                 VkImage *depthImage = nullptr);
+    VkRenderPass(VkCore *vkCore, VkImage *image, VkImage *depthImage = nullptr);
     ~VkRenderPass();
 
     ::VkRenderPass RenderPass() const { return mRenderPass; }
+
+    bool HasDepthAttachment() const { return mHasDepthAttachment; }
 
 private:
     void CreateRenderPass(VkFormat format, VkImageLayout initialLayout,
@@ -20,9 +23,11 @@ private:
                           VkAccessFlags srcAccessMask,
                           VkAccessFlags dstAccessMask,
                           VkPipelineStageFlags srcStageMask,
-                          VkPipelineStageFlags dstStageMask);
+                          VkPipelineStageFlags dstStageMas,
+                          VkImage *depthImage);
 
     VkCore *mVkCore;
     ::VkRenderPass mRenderPass;
+    bool mHasDepthAttachment;
 };
 } // namespace SnowEngine

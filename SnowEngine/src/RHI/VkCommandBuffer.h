@@ -35,8 +35,12 @@ public:
     void EndRenderPass() const;
     void BindPipeline(const VkGraphicsPipeline *pipeline, VkExtent2D extent,
                       VkExtent2D offset) const;
-    void Draw(uint32_t vertexCount, uint32_t instanceCount = 1,
+    void Draw(VkVertexBuffer *vertexBuffer, uint32_t instanceCount = 1,
               uint32_t firstVertex = 0, uint32_t firstInstance = 0) const;
+    void DrawIndexed(VkVertexBuffer *vertexBuffer, VkIndexBuffer *indexBuffer,
+                     uint32_t instanceCount = 1, uint32_t firstIndex = 0,
+                     int32_t vertexOffset = 0,
+                     uint32_t firstInstance = 0) const;
 
 private:
     void CreateCommandPool(VkDevice device, uint32_t queueFamilyIndex);

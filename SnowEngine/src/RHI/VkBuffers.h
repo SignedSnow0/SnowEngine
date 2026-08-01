@@ -1,10 +1,51 @@
 #pragma once
 
+#include <array>
+
+#include <glm/glm.hpp>
+
 #include "VkCore.h"
 #include "VkRenderPass.h"
 
 namespace SnowEngine {
-void CopyBuffer(VkCore *core, VkBuffer srcBuffer, VkBuffer dstBuffer,
+struct Vertex {
+    glm::vec3 Position;
+    glm::vec3 Normal;
+    glm::vec2 UV;
+
+    static VkVertexInputBindingDescription GetBindingDescription() {
+        VkVertexInputBindingDescription bindingDescription{};
+        bindingDescription.binding = 0;
+        bindingDescription.stride = sizeof(Vertex);
+        bindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+        return bindingDescription;
+    }
+
+    static std::array<VkVertexInputAttributeDescription, 3>
+    GetAttributeDescriptions() {
+        std::array<VkVertexInputAttributeDescription, 3>
+            attributeDescriptions{};
+        attributeDescriptions[0].binding = 0;
+        attributeDescriptions[0].location = 0;
+        attributeDescriptions[0].format = VK_FORMAT_R32G32B32_SFLOAT;
+        attributeDescriptions[0].offset = offsetof(Vertex, Position);
+
+        attributeDescriptions[1].binding = 0;
+        attributeDescriptions[1].location = 1;
+        attributeDescriptions[1].format = VK_FORMAT_R32G32B32_SFLOAT;
+        attributeDescriptions[1].offset = offsetof(Vertex, Normal);
+
+        attributeDescriptions[2].binding = 0;
+        attributeDescriptions[2].location = 2;
+        attributeDescriptions[2].format = VK_FORMAT_R32G32_SFLOAT;
+        attributeDescriptions[2].offset = offsetof(Vertex, UV);
+
+        return attributeDescriptions;
+    }
+};
+
+void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
                 VkDeviceSize size, VkDeviceSize srcOffset = 0,
                 VkDeviceSize dstOffset = 0);
 uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
@@ -14,6 +55,47 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
                               VkMemoryRequirements memRequirements);
 void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
                            VkImageLayout oldLayout, VkImageLayout newLayout);
+
+class VkBuffer {
+public:
+    VkBuffer(VkCore *core, VkDeviceSize size, VkBufferUsageFlags usage,
+             VkMemoryPropertyFlags properties);
+    ~VkBuffer();
+
+    ::VkBuffer Buffer() const { return mBuffer; }
+    VkDeviceMemory Memory() const { return mBufferMemory; }
+    VkDeviceSize Size() const { return mSize; }
+
+protected:
+    VkCore *mCore;
+    ::VkBuffer mBuffer;
+    VkDeviceMemory mBufferMemory;
+    VkDeviceSize mSize;
+
+private:
+    void CreateBuffer(VkBufferUsageFlags usage,
+                      VkMemoryPropertyFlags properties);
+};
+
+class VkVertexBuffer : public VkBuffer {
+public:
+    VkVertexBuffer(VkCore *core, const Vertex *data, uint32_t count);
+
+    uint32_t Count() const { return mCount; }
+
+private:
+    uint32_t mCount;
+};
+
+class VkIndexBuffer : public VkBuffer {
+public:
+    VkIndexBuffer(VkCore *core, const uint32_t *data, uint32_t count);
+
+    uint32_t Count() const { return mCount; }
+
+private:
+    uint32_t mCount;
+};
 
 class VkImage {
 public:
@@ -43,7 +125,8 @@ private:
 
 class VkFramebuffer {
 public:
-    VkFramebuffer(VkCore *core, VkRenderPass *renderPass, VkImage *image);
+    VkFramebuffer(VkCore *core, VkRenderPass *renderPass, VkImage *image,
+                  VkImage *depthImage = nullptr);
     ~VkFramebuffer();
 
     ::VkFramebuffer Framebuffer() const { return mFramebuffer; }
@@ -55,6 +138,7 @@ private:
 
     VkCore *mCore;
     VkImage *mImage;
+    VkImage *mDepthImage;
     VkRenderPass *mRenderPass;
     ::VkFramebuffer mFramebuffer;
     VkExtent2D mExtent;

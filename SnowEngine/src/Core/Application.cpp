@@ -4,6 +4,20 @@
 #include "imgui.h"
 
 namespace SnowEngine {
+static const std::vector<Vertex> vertices = {
+    {{-0.5f, -0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f}},
+    {{0.5f, -0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}},
+    {{0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
+    {{-0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f}},
+    {{-0.5f, -0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {1.0f, 0.0f}},
+    {{0.5f, -0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f}},
+    {{0.5f, 0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f}},
+    {{-0.5f, 0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {1.0f, 1.0f}}};
+
+static const std::vector<uint32_t> indices = {
+    0, 1, 2, 2, 3, 0, 1, 5, 6, 6, 2, 1, 5, 4, 7, 7, 6, 5,
+    4, 0, 3, 3, 7, 4, 3, 2, 6, 6, 7, 3, 4, 5, 1, 1, 0, 4};
+
 Application::Application() {
     Logger::Init("SnowEngine.log");
 
@@ -19,7 +33,8 @@ Application::Application() {
     mSceneExtent = mSurface->Extent();
     CreateSceneImages(mSceneExtent);
 
-    mSceneRenderPass = new VkRenderPass(mVulkan, mSceneImages.front());
+    mSceneRenderPass =
+        new VkRenderPass(mVulkan, mSceneImages.front(), mDepthImages.front());
     CreateSceneFramebuffers();
 
     mVertexShader = new VkShader("SnowEngine/assets/shaders/default.vert",
@@ -35,15 +50,25 @@ Application::Application() {
         mVulkan, mVulkan->GraphicsQueue().Index, mSurface->ImageCount());
 
     mGui = new VkGui(mVulkan, mGuiRenderPass, mWindow, mSceneFramebuffers);
+
+    mVertexBuffer = new VkVertexBuffer(mVulkan, vertices.data(),
+                                       static_cast<uint32_t>(vertices.size()));
+
+    mIndexBuffer = new VkIndexBuffer(mVulkan, indices.data(),
+                                     static_cast<uint32_t>(indices.size()));
 }
 
 Application::~Application() {
+    DestroySceneTargets();
+
+    delete mIndexBuffer;
+    delete mVertexBuffer;
+
     delete mGui;
     delete mCommandBuffer;
     delete mGraphicsPipeline;
     delete mFragmentShader;
     delete mVertexShader;
-    DestroySceneTargets();
     delete mGuiRenderPass;
     delete mSceneRenderPass;
 
@@ -72,14 +97,14 @@ void Application::Run() {
 
         mGui->Begin(mCommandBuffer);
 
-        mCommandBuffer->BeginRenderPass(mSceneRenderPass,
-                                        mSceneFramebuffers[imageIndex],
-                                        {{0.0f, 0.0f, 0.0f, 1.0f}});
+        mCommandBuffer->BeginRenderPass(
+            mSceneRenderPass, mSceneFramebuffers[imageIndex],
+            {{0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}});
 
         mCommandBuffer->BindPipeline(mGraphicsPipeline,
                                      mSceneFramebuffers[imageIndex]->Extent(),
                                      {0, 0});
-        mCommandBuffer->Draw(3);
+        mCommandBuffer->DrawIndexed(mVertexBuffer, mIndexBuffer);
 
         mCommandBuffer->EndRenderPass();
         mCommandBuffer->BeginRenderPass(mGuiRenderPass, mSurface,
@@ -118,13 +143,18 @@ void Application::CreateSceneImages(VkExtent2D extent) {
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
+
+        mDepthImages.push_back(new VkImage(
+            mVulkan, extent.width, extent.height, VK_FORMAT_D32_SFLOAT,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL));
     }
 }
 
 void Application::CreateSceneFramebuffers() {
     for (uint32_t i = 0; i < mSurface->ImageCount(); ++i) {
-        mSceneFramebuffers.push_back(
-            new VkFramebuffer(mVulkan, mSceneRenderPass, mSceneImages[i]));
+        mSceneFramebuffers.push_back(new VkFramebuffer(
+            mVulkan, mSceneRenderPass, mSceneImages[i], mDepthImages[i]));
     }
 }
 
@@ -138,6 +168,11 @@ void Application::DestroySceneTargets() {
         delete image;
     }
     mSceneImages.clear();
+
+    for (auto *depthImage : mDepthImages) {
+        delete depthImage;
+    }
+    mDepthImages.clear();
 }
 
 void Application::ResizeSceneTargets(VkExtent2D extent) {

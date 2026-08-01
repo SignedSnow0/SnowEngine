@@ -1,5 +1,7 @@
 #include "VkGraphicsPipeline.h"
 
+#include "VkBuffers.h"
+
 namespace SnowEngine {
 VkGraphicsPipeline::VkGraphicsPipeline(const std::vector<VkShader *> &shaders,
                                        VkCore *vkCore, VkExtent2D extent,
@@ -42,13 +44,20 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
         static_cast<uint32_t>(dynamicStates.size());
     dynamicState.pDynamicStates = dynamicStates.data();
 
+    VkVertexInputBindingDescription bindingDescription =
+        Vertex::GetBindingDescription();
+
+    std::array<VkVertexInputAttributeDescription, 3> attributeDescriptions =
+        Vertex::GetAttributeDescriptions();
+
     VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
     vertexInputInfo.sType =
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInputInfo.vertexBindingDescriptionCount = 0;
-    vertexInputInfo.pVertexBindingDescriptions = nullptr;
-    vertexInputInfo.vertexAttributeDescriptionCount = 0;
-    vertexInputInfo.pVertexAttributeDescriptions = nullptr;
+    vertexInputInfo.vertexBindingDescriptionCount = 1;
+    vertexInputInfo.pVertexBindingDescriptions = &bindingDescription;
+    vertexInputInfo.vertexAttributeDescriptionCount =
+        attributeDescriptions.size();
+    vertexInputInfo.pVertexAttributeDescriptions = attributeDescriptions.data();
 
     VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
     inputAssembly.sType =
@@ -140,6 +149,21 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
     pipelineInfo.subpass = 0;
     pipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
     pipelineInfo.basePipelineIndex = -1;
+
+    if (mRenderPass->HasDepthAttachment()) {
+        VkPipelineDepthStencilStateCreateInfo depthStencil{};
+        depthStencil.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        depthStencil.depthTestEnable = VK_TRUE;
+        depthStencil.depthWriteEnable = VK_TRUE;
+        depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
+        depthStencil.depthBoundsTestEnable = VK_FALSE;
+        depthStencil.minDepthBounds = 0.0f;
+        depthStencil.maxDepthBounds = 1.0f;
+        depthStencil.stencilTestEnable = VK_FALSE;
+
+        pipelineInfo.pDepthStencilState = &depthStencil;
+    }
 
     VK_CHECK(vkCreateGraphicsPipelines(mVkCore->Device(), VK_NULL_HANDLE, 1,
                                        &pipelineInfo, nullptr, &mPipeline));

@@ -1,7 +1,7 @@
 #include "VkBuffers.h"
 
 namespace SnowEngine {
-void CopyBuffer(VkCore *core, VkBuffer srcBuffer, VkBuffer dstBuffer,
+void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
                 VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
@@ -63,7 +63,6 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
         barrier.subresourceRange.levelCount = 1;
         barrier.subresourceRange.baseArrayLayer = 0;
         barrier.subresourceRange.layerCount = 1;
-        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 
         if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
             newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
@@ -72,6 +71,8 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
 
             sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
             destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         } else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
                    newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
             barrier.srcAccessMask = 0;
@@ -79,6 +80,8 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
 
             sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
             destinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         } else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL &&
                    newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
             barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -86,6 +89,21 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
 
             sourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
             destinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        } else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+                   newLayout ==
+                       VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL) {
+            barrier.srcAccessMask = 0;
+            barrier.dstAccessMask =
+                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+            sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+            destinationStage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+
+            barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+
         } else {
             LOG_ERROR("Unsupported layout transition!");
             return;
@@ -96,12 +114,90 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
     });
 }
 
+VkBuffer::VkBuffer(VkCore *core, VkDeviceSize size, VkBufferUsageFlags usage,
+                   VkMemoryPropertyFlags properties)
+    : mCore(core), mSize(size) {
+    CreateBuffer(usage, properties);
+}
+
+VkBuffer::~VkBuffer() {
+    vkDestroyBuffer(mCore->Device(), mBuffer, nullptr);
+    vkFreeMemory(mCore->Device(), mBufferMemory, nullptr);
+}
+
+void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
+                            VkMemoryPropertyFlags properties) {
+    VkBufferCreateInfo bufferInfo{};
+    bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bufferInfo.size = mSize;
+    bufferInfo.usage = usage;
+    bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    VK_CHECK(vkCreateBuffer(mCore->Device(), &bufferInfo, nullptr, &mBuffer));
+
+    VkMemoryRequirements memRequirements;
+    vkGetBufferMemoryRequirements(mCore->Device(), mBuffer, &memRequirements);
+
+    mBufferMemory = AllocateMemory(mCore->PhysicalDevice(), mCore->Device(),
+                                   properties, memRequirements);
+
+    VK_CHECK(vkBindBufferMemory(mCore->Device(), mBuffer, mBufferMemory, 0));
+}
+
+VkVertexBuffer::VkVertexBuffer(VkCore *core, const Vertex *data, uint32_t count)
+    : VkBuffer(core, sizeof(Vertex) * count,
+               VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+      mCount(count) {
+    VkDeviceSize bufferSize = sizeof(Vertex) * count;
+
+    VkBuffer stagingBuffer(core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+    void *mappedData;
+    vkMapMemory(core->Device(), stagingBuffer.Memory(), 0, bufferSize, 0,
+                &mappedData);
+    memcpy(mappedData, data, static_cast<size_t>(bufferSize));
+    vkUnmapMemory(core->Device(), stagingBuffer.Memory());
+
+    CopyBuffer(core, stagingBuffer.Buffer(), mBuffer, bufferSize);
+}
+
+VkIndexBuffer::VkIndexBuffer(VkCore *core, const uint32_t *data, uint32_t count)
+    : VkBuffer(core, sizeof(uint32_t) * count,
+               VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+      mCount(count) {
+    VkDeviceSize bufferSize = sizeof(uint32_t) * count;
+
+    VkBuffer stagingBuffer(core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+    void *mappedData;
+    vkMapMemory(core->Device(), stagingBuffer.Memory(), 0, bufferSize, 0,
+                &mappedData);
+    memcpy(mappedData, data, static_cast<size_t>(bufferSize));
+    vkUnmapMemory(core->Device(), stagingBuffer.Memory());
+
+    CopyBuffer(core, stagingBuffer.Buffer(), mBuffer, bufferSize);
+}
+
 VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
                  VkImageUsageFlags usage, VkImageLayout layout)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mImageLayout(layout) {
     CreateImage(usage);
-    CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
+    VkImageAspectFlags aspectFlags;
+    if (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) {
+        aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT;
+    } else {
+        aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
+    }
+    CreateImageView(aspectFlags);
 }
 
 VkImage::~VkImage() {
@@ -158,9 +254,9 @@ void VkImage::CreateImageView(VkImageAspectFlags aspectFlags) {
 }
 
 VkFramebuffer::VkFramebuffer(VkCore *core, VkRenderPass *renderPass,
-                             VkImage *image)
+                             VkImage *image, VkImage *depthImage)
     : mCore(core), mImage(image), mRenderPass(renderPass),
-      mExtent(image->Extent()) {
+      mExtent(image->Extent()), mDepthImage(depthImage) {
     CreateFramebuffer();
 }
 
@@ -169,13 +265,16 @@ VkFramebuffer::~VkFramebuffer() {
 }
 
 void VkFramebuffer::CreateFramebuffer() {
-    VkImageView attachments[] = {mImage->ImageView()};
+    std::vector<::VkImageView> attachments = {mImage->ImageView()};
+    if (mDepthImage) {
+        attachments.push_back(mDepthImage->ImageView());
+    }
 
     VkFramebufferCreateInfo framebufferInfo{};
     framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     framebufferInfo.renderPass = mRenderPass->RenderPass();
-    framebufferInfo.attachmentCount = 1;
-    framebufferInfo.pAttachments = attachments;
+    framebufferInfo.attachmentCount = attachments.size();
+    framebufferInfo.pAttachments = attachments.data();
     framebufferInfo.width = mExtent.width;
     framebufferInfo.height = mExtent.height;
     framebufferInfo.layers = 1;
