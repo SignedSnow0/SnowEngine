@@ -1,12 +1,13 @@
 #pragma once
 
-#include "Core/Logger.h"
-#include "Core/Window.h"
-
 #include <functional>
 #include <vector>
+
+#include <vulkan/vk_enum_string_helper.h>
 #include <vulkan/vulkan.h>
 
+#include "Core/Logger.h"
+#include "Core/Window.h"
 
 namespace SnowEngine {
 #ifdef NDEBUG
@@ -16,7 +17,7 @@ namespace SnowEngine {
     {                                                                          \
         VkResult res = (f);                                                    \
         if (res != VK_SUCCESS) {                                               \
-            LOG_ERROR("Vulkan error: {0}", res);                               \
+            LOG_ERROR("Vulkan error: {}", string_VkResult(res));               \
         }                                                                      \
     }
 #endif

@@ -42,6 +42,10 @@ public:
                      int32_t vertexOffset = 0,
                      uint32_t firstInstance = 0) const;
 
+    void BindDescriptorSet(const VkGraphicsPipeline *pipeline,
+                           const VkDescriptorSet *descriptorSet,
+                           uint32_t setIndex = 0) const;
+
 private:
     void CreateCommandPool(VkDevice device, uint32_t queueFamilyIndex);
     void CreateCommandBuffers(VkDevice device, uint32_t commandBufferCount);

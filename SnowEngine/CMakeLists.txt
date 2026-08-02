@@ -17,6 +17,31 @@ add_library(SnowEngine STATIC
 
 find_package(Vulkan REQUIRED COMPONENTS glslc shaderc_combined)
 
+find_library(SPIRV_CROSS_GLSL_RELEASE
+    NAMES spirv-cross-glsl
+    HINTS "$ENV{VULKAN_SDK}/Lib"
+)
+
+find_library(SPIRV_CROSS_GLSL_DEBUG
+    NAMES spirv-cross-glsld
+    HINTS "$ENV{VULKAN_SDK}/Lib"
+)
+
+find_library(SPIRV_CROSS_CORE_RELEASE
+    NAMES spirv-cross-core
+    HINTS "$ENV{VULKAN_SDK}/Lib"
+)
+
+find_library(SPIRV_CROSS_CORE_DEBUG
+    NAMES spirv-cross-cored
+    HINTS "$ENV{VULKAN_SDK}/Lib"
+)
+
+if(NOT SPIRV_CROSS_GLSL_RELEASE OR NOT SPIRV_CROSS_GLSL_DEBUG OR
+    NOT SPIRV_CROSS_CORE_RELEASE OR NOT SPIRV_CROSS_CORE_DEBUG)
+    message(FATAL_ERROR "spirv-cross libraries were not found in the Vulkan SDK. Install the spirv-cross SDK libraries or set VULKAN_SDK correctly.")
+endif()
+
 if(NOT DEFINED Vulkan_GLSLC_EXECUTABLE AND NOT TARGET Vulkan::glslc)
     find_program(Vulkan_GLSLC_EXECUTABLE
         NAMES glslc glslc.exe
@@ -33,6 +58,10 @@ target_link_libraries(SnowEngine
     PUBLIC
     glfw
     Vulkan::Vulkan
+    debug ${SPIRV_CROSS_GLSL_DEBUG}
+    optimized ${SPIRV_CROSS_GLSL_RELEASE}
+    debug ${SPIRV_CROSS_CORE_DEBUG}
+    optimized ${SPIRV_CROSS_CORE_RELEASE}
 )
 
 if(TARGET Vulkan::shaderc_combined)

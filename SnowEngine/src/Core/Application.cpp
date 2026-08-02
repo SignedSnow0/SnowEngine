@@ -1,22 +1,26 @@
 #include "Application.h"
 
+#include <chrono>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+
 #include "Core/Logger.h"
-#include "imgui.h"
 
 namespace SnowEngine {
 static const std::vector<Vertex> vertices = {
-    {{-0.5f, -0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f}},
-    {{0.5f, -0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}},
+    {{-0.5f, -0.5f, 0.5f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
+    {{0.5f, -0.5f, 0.5f}, {0.0f, 1.0f, 1.0f}, {1.0f, 0.0f}},
     {{0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
-    {{-0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f}},
-    {{-0.5f, -0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {1.0f, 0.0f}},
-    {{0.5f, -0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f}},
-    {{0.5f, 0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f}},
-    {{-0.5f, 0.5f, -0.5f}, {0.0f, 0.0f, -1.0f}, {1.0f, 1.0f}}};
+    {{-0.5f, 0.5f, 0.5f}, {1.0f, 1.0f, 0.0f}, {0.0f, 1.0f}},
+    {{-0.5f, -0.5f, -0.5f}, {1.0f, 0.0f, 1.0f}, {1.0f, 0.0f}},
+    {{0.5f, -0.5f, -0.5f}, {0.0f, 1.0f, 1.0f}, {0.0f, 0.0f}},
+    {{0.5f, 0.5f, -0.5f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}},
+    {{-0.5f, 0.5f, -0.5f}, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f}}};
 
 static const std::vector<uint32_t> indices = {
-    0, 1, 2, 2, 3, 0, 1, 5, 6, 6, 2, 1, 5, 4, 7, 7, 6, 5,
-    4, 0, 3, 3, 7, 4, 3, 2, 6, 6, 7, 3, 4, 5, 1, 1, 0, 4};
+    2, 1, 0, 0, 3, 2, 6, 5, 1, 1, 2, 6, 7, 4, 5, 5, 6, 7,
+    3, 0, 4, 4, 7, 3, 6, 2, 3, 3, 7, 6, 1, 5, 4, 4, 0, 1};
 
 Application::Application() {
     Logger::Init("SnowEngine.log");
@@ -56,10 +60,32 @@ Application::Application() {
 
     mIndexBuffer = new VkIndexBuffer(mVulkan, indices.data(),
                                      static_cast<uint32_t>(indices.size()));
+
+    mCamera.Model = glm::mat4(1.0f);
+    mCamera.View =
+        glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f),
+                    glm::vec3(0.0f, 1.0f, 0.0f));
+    mCamera.Projection =
+        glm::perspective(glm::radians(45.0f),
+                         static_cast<float>(mSceneExtent.width) /
+                             static_cast<float>(mSceneExtent.height),
+                         0.1f, 10.0f);
+
+    mUniformBuffer = new VkUniformBuffer<Camera>(mVulkan, &mCamera);
+
+    mDescriptorSet = new VkDescriptorSet(mVulkan, mGraphicsPipeline, 0,
+                                         mSurface->ImageCount());
+
+    for (uint32_t i = 0; i < mSurface->ImageCount(); ++i) {
+        mDescriptorSet->BindUniformBuffer("Camera", mUniformBuffer, i);
+    }
 }
 
 Application::~Application() {
     DestroySceneTargets();
+
+    delete mDescriptorSet;
+    delete mUniformBuffer;
 
     delete mIndexBuffer;
     delete mVertexBuffer;
@@ -82,8 +108,30 @@ Application::~Application() {
 }
 
 void Application::Run() {
+    std::chrono::high_resolution_clock::time_point lastTime =
+        std::chrono::high_resolution_clock::now();
+
     while (!mWindow->ShouldClose()) {
         Window::PollEvents();
+
+        std::chrono::high_resolution_clock::time_point currentTime =
+            std::chrono::high_resolution_clock::now();
+        std::chrono::duration<float> dt = currentTime - lastTime;
+        lastTime = currentTime;
+
+        mCamera.Model =
+            glm::rotate(mCamera.Model, glm::radians(90.0f) * dt.count(),
+                        glm::vec3(0.0f, 1.0f, 0.0f));
+        mCamera.Projection =
+            glm::perspective(glm::radians(45.0f),
+                             static_cast<float>(mSceneExtent.width) /
+                                 static_cast<float>(mSceneExtent.height),
+                             0.1f, 10.0f);
+        mCamera.Projection[1][1] *= -1;
+        mCamera.View = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f),
+                                   glm::vec3(0.0f, 0.0f, 0.0f),
+                                   glm::vec3(0.0f, 1.0f, 0.0f));
+        mUniformBuffer->Update(&mCamera);
 
         uint32_t imageIndex = mSurface->AcquireNextImage();
 
@@ -104,6 +152,9 @@ void Application::Run() {
         mCommandBuffer->BindPipeline(mGraphicsPipeline,
                                      mSceneFramebuffers[imageIndex]->Extent(),
                                      {0, 0});
+
+        mCommandBuffer->BindDescriptorSet(mGraphicsPipeline, mDescriptorSet);
+
         mCommandBuffer->DrawIndexed(mVertexBuffer, mIndexBuffer);
 
         mCommandBuffer->EndRenderPass();

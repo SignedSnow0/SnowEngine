@@ -11,6 +11,12 @@
 #include "Window.h"
 
 namespace SnowEngine {
+struct Camera {
+    glm::mat4 Model;
+    glm::mat4 View;
+    glm::mat4 Projection;
+};
+
 class Application {
 public:
     Application();
@@ -34,8 +40,13 @@ private:
     std::vector<VkFramebuffer *> mSceneFramebuffers;
     VkExtent2D mSceneExtent;
 
+    VkDescriptorSet *mDescriptorSet;
+    VkUniformBuffer<Camera> *mUniformBuffer;
+
     VkVertexBuffer *mVertexBuffer;
     VkIndexBuffer *mIndexBuffer;
+
+    Camera mCamera;
 
     void CreateSceneTargets(VkExtent2D extent);
     void CreateSceneImages(VkExtent2D extent);

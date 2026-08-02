@@ -19,7 +19,7 @@ VkGui::VkGui(VkCore *core, VkRenderPass *renderPass, Window *window,
 
 VkGui::~VkGui() {
     for (auto id : mSceneTextureIds) {
-        ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<VkDescriptorSet>(id));
+        ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<::VkDescriptorSet>(id));
     }
 
     ImGui_ImplVulkan_Shutdown();
@@ -59,7 +59,7 @@ void VkGui::Begin(VkCommandBuffer *commandBuffer) {
 void VkGui::SetSceneFramebuffers(
     std::vector<VkFramebuffer *> sceneFramebuffers) {
     for (auto id : mSceneTextureIds) {
-        ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<VkDescriptorSet>(id));
+        ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<::VkDescriptorSet>(id));
     }
 
     mSceneTextureIds.clear();

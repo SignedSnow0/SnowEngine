@@ -3,15 +3,104 @@
 #include "VkBuffers.h"
 
 namespace SnowEngine {
+VkDescriptorPoolSize GetDescriptorPoolSize(VkDescriptorSetLayoutBinding binding,
+                                           uint32_t count) {
+    VkDescriptorPoolSize poolSize{};
+    poolSize.type = binding.descriptorType;
+
+    if (binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
+        binding.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+        poolSize.descriptorCount = count * binding.descriptorCount;
+    } else {
+        poolSize.descriptorCount = binding.descriptorCount;
+    }
+
+    return poolSize;
+}
+
+VkDescriptorSet::VkDescriptorSet(VkCore *vkCore, VkGraphicsPipeline *pipeline,
+                                 uint32_t setIndex, uint32_t count)
+    : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex) {
+    CreateDescriptorPool(count);
+    CreateDescriptorSets(count);
+    CreateBindingMap();
+}
+
+VkDescriptorSet::~VkDescriptorSet() {
+    vkDestroyDescriptorPool(mVkCore->Device(), mDescriptorPool, nullptr);
+}
+
+void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
+    std::vector<VkDescriptorPoolSize> poolSizes;
+    const auto descriptorSetLayout = mPipeline->DescriptorSetLayout(mSetIndex);
+    const auto descriptorSetLayoutBindings =
+        mPipeline->DescriptorSetLayoutBindings(mSetIndex);
+
+    for (const auto &[binding, layoutBinding] : descriptorSetLayoutBindings) {
+        poolSizes.push_back(GetDescriptorPoolSize(layoutBinding, count));
+    }
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+    poolInfo.pPoolSizes = poolSizes.data();
+    poolInfo.maxSets = count;
+
+    VK_CHECK(vkCreateDescriptorPool(mVkCore->Device(), &poolInfo, nullptr,
+                                    &mDescriptorPool));
+}
+
+void VkDescriptorSet::CreateDescriptorSets(uint32_t count) {
+    std::vector<::VkDescriptorSetLayout> layouts(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        layouts[i] = mPipeline->DescriptorSetLayout(mSetIndex);
+    }
+
+    VkDescriptorSetAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocInfo.descriptorPool = mDescriptorPool;
+    allocInfo.descriptorSetCount = count;
+    allocInfo.pSetLayouts = layouts.data();
+
+    mDescriptorSets.resize(count);
+    VK_CHECK(vkAllocateDescriptorSets(mVkCore->Device(), &allocInfo,
+                                      mDescriptorSets.data()));
+}
+
+void VkDescriptorSet::CreateBindingMap() {
+    const auto descriptorSetLayoutBindings =
+        mPipeline->DescriptorSetLayoutBindings(mSetIndex);
+
+    for (const auto &[binding, layoutBinding] : descriptorSetLayoutBindings) {
+        for (const auto &[name, bindingInfo] : mPipeline->BindingMap()) {
+            if (bindingInfo.first == mSetIndex &&
+                bindingInfo.second == binding) {
+                mBindingMap[name] = binding;
+                break;
+            }
+        }
+    }
+}
+
 VkGraphicsPipeline::VkGraphicsPipeline(const std::vector<VkShader *> &shaders,
                                        VkCore *vkCore, VkExtent2D extent,
                                        VkRenderPass *renderPass)
     : mVkCore(vkCore), mExtent(extent), mRenderPass(renderPass) {
+    MergeDescriptorSetLayoutBindings(shaders);
+    CreateDescriptorSetLayouts();
+
+    MergeBindingMaps(shaders);
+
     CreatePipelineLayout();
     CreateGraphicsPipeline(shaders);
 }
 
 VkGraphicsPipeline::~VkGraphicsPipeline() {
+    for (const auto &descriptorSetLayout : mDescriptorSetLayouts) {
+        vkDestroyDescriptorSetLayout(mVkCore->Device(), descriptorSetLayout,
+                                     nullptr);
+    }
+
     vkDestroyPipeline(mVkCore->Device(), mPipeline, nullptr);
     vkDestroyPipelineLayout(mVkCore->Device(), mPipelineLayout, nullptr);
 }
@@ -19,8 +108,9 @@ VkGraphicsPipeline::~VkGraphicsPipeline() {
 void VkGraphicsPipeline::CreatePipelineLayout() {
     VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    pipelineLayoutInfo.setLayoutCount = 0;
-    pipelineLayoutInfo.pSetLayouts = nullptr;
+    pipelineLayoutInfo.setLayoutCount =
+        static_cast<uint32_t>(mDescriptorSetLayouts.size());
+    pipelineLayoutInfo.pSetLayouts = mDescriptorSetLayouts.data();
     pipelineLayoutInfo.pushConstantRangeCount = 0;
     pipelineLayoutInfo.pPushConstantRanges = nullptr;
 
@@ -167,5 +257,58 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
 
     VK_CHECK(vkCreateGraphicsPipelines(mVkCore->Device(), VK_NULL_HANDLE, 1,
                                        &pipelineInfo, nullptr, &mPipeline));
+}
+
+void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
+    const std::vector<VkShader *> &shaders) {
+
+    for (const auto &shader : shaders) {
+        const auto &shaderBindings = shader->DescriptorSetLayoutBindings();
+        for (const auto &[set, bindings] : shaderBindings) {
+            for (const auto &[binding, layoutBinding] : bindings) {
+                if (mDescriptorSetLayoutBindings[set].find(binding) ==
+                    mDescriptorSetLayoutBindings[set].end()) {
+                    mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+                } else {
+                    LOG_ERROR("Descriptor set layout binding conflict");
+                }
+            }
+        }
+    }
+}
+
+void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
+    mDescriptorSetLayouts.reserve(mDescriptorSetLayoutBindings.size());
+
+    for (const auto &[set, bindings] : mDescriptorSetLayoutBindings) {
+        std::vector<VkDescriptorSetLayoutBinding> layoutBindings;
+        for (const auto &[binding, layoutBinding] : bindings) {
+            layoutBindings.push_back(layoutBinding);
+        }
+
+        VkDescriptorSetLayoutCreateInfo layoutInfo{};
+        layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        layoutInfo.bindingCount = static_cast<uint32_t>(layoutBindings.size());
+        layoutInfo.pBindings = layoutBindings.data();
+
+        VkDescriptorSetLayout descriptorSetLayout;
+        VK_CHECK(vkCreateDescriptorSetLayout(mVkCore->Device(), &layoutInfo,
+                                             nullptr, &descriptorSetLayout));
+        mDescriptorSetLayouts.push_back(descriptorSetLayout);
+    }
+}
+
+void VkGraphicsPipeline::MergeBindingMaps(
+    const std::vector<VkShader *> &shaders) {
+    for (const auto &shader : shaders) {
+        const auto &shaderBindingMap = shader->BindingMap();
+        for (const auto &[name, setBinding] : shaderBindingMap) {
+            if (mBindingMap.find(name) == mBindingMap.end()) {
+                mBindingMap[name] = setBinding;
+            } else {
+                LOG_ERROR("Descriptor binding map conflict");
+            }
+        }
+    }
 }
 } // namespace SnowEngine

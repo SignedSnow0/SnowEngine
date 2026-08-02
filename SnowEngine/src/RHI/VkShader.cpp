@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <shaderc/shaderc.hpp>
+#include <spirv_cross/spirv_glsl.hpp>
 
 namespace SnowEngine {
 shaderc_shader_kind getShadercShaderKind(VkShaderStageFlagBits stage) {
@@ -43,7 +44,7 @@ shaderc_shader_kind getShadercShaderKind(VkShaderStageFlagBits stage) {
 std::string readFile(const std::string &filePath) {
     std::ifstream file(filePath, std::ios::ate | std::ios::binary);
     if (!file.is_open()) {
-        LOG_ERROR("Failed to open shader file: " + filePath);
+        LOG_ERROR("Failed to open shader file: {}", filePath);
         return "";
     }
 
@@ -62,6 +63,7 @@ VkShader::VkShader(const std::string &filePath, VkCore *vkCore,
     shaderc_shader_kind shaderKind = getShadercShaderKind(stage);
     std::vector<uint32_t> bytecode = CompileShader(filePath, stage);
     CreateShaderModule(bytecode);
+    CreateDescriptorSetLayoutBindings(bytecode);
 }
 
 VkShader::~VkShader() {
@@ -85,22 +87,21 @@ std::vector<uint32_t> VkShader::CompileShader(const std::string &filePath,
 
     std::string sourceCode = readFile(filePath);
     if (sourceCode.empty()) {
-        LOG_WARNING("Shader source code is empty for file: " + filePath);
+        LOG_WARNING("Shader source code is empty for file: {}", filePath);
         return std::vector<uint32_t>();
     }
 
     shaderc::CompileOptions options;
     options.SetTargetEnvironment(shaderc_target_env_vulkan,
                                  shaderc_env_version_vulkan_1_2);
-    options.SetOptimizationLevel(shaderc_optimization_level_performance);
 
     shaderc::CompilationResult result = compiler.CompileGlslToSpv(
         sourceCode, getShadercShaderKind(stage), filePath.c_str(),
         mEntryPoint.c_str(), options);
 
     if (result.GetCompilationStatus() != shaderc_compilation_status_success) {
-        LOG_WARNING("Shader compilation failed for file: " + filePath +
-                    "\nError: " + result.GetErrorMessage());
+        LOG_WARNING("Shader compilation failed for file: {}\n\t Error: {}",
+                    filePath, result.GetErrorMessage());
         return std::vector<uint32_t>();
     }
 
@@ -117,5 +118,82 @@ void VkShader::CreateShaderModule(const std::vector<uint32_t> &bytecode) {
 
     VK_CHECK(vkCreateShaderModule(mVkCore->Device(), &createInfo, nullptr,
                                   &mShaderModule));
+}
+
+void VkShader::CreateDescriptorSetLayoutBindings(
+    const std::vector<uint32_t> &bytecode) {
+    spirv_cross::Compiler glslCompiler(bytecode);
+    spirv_cross::ShaderResources resources =
+        glslCompiler.get_shader_resources();
+
+    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    for (const spirv_cross::Resource &resource : resources.storage_buffers) {
+        uint32_t binding =
+            glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
+        uint32_t set = glslCompiler.get_decoration(
+            resource.id, spv::DecorationDescriptorSet);
+
+        VkDescriptorSetLayoutBinding layoutBinding = {};
+        layoutBinding.binding = binding;
+        layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        layoutBinding.descriptorCount = 1;
+        layoutBinding.stageFlags = mStage;
+        bindings.push_back(layoutBinding);
+
+        mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+        mBindingMap[resource.name] = {set, binding};
+    }
+
+    for (const spirv_cross::Resource &resource : resources.sampled_images) {
+        uint32_t binding =
+            glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
+        uint32_t set = glslCompiler.get_decoration(
+            resource.id, spv::DecorationDescriptorSet);
+
+        VkDescriptorSetLayoutBinding layoutBinding = {};
+        layoutBinding.binding = binding;
+        layoutBinding.descriptorType =
+            VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        layoutBinding.descriptorCount = 1;
+        layoutBinding.stageFlags = mStage;
+        bindings.push_back(layoutBinding);
+
+        mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+        mBindingMap[resource.name] = {set, binding};
+    }
+
+    for (const spirv_cross::Resource &resource : resources.uniform_buffers) {
+        uint32_t binding =
+            glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
+        uint32_t set = glslCompiler.get_decoration(
+            resource.id, spv::DecorationDescriptorSet);
+
+        VkDescriptorSetLayoutBinding layoutBinding = {};
+        layoutBinding.binding = binding;
+        layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        layoutBinding.descriptorCount = 1;
+        layoutBinding.stageFlags = mStage;
+        bindings.push_back(layoutBinding);
+
+        mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+        mBindingMap[resource.name] = {set, binding};
+    }
+
+    for (const spirv_cross::Resource &resource : resources.storage_images) {
+        uint32_t binding =
+            glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
+        uint32_t set = glslCompiler.get_decoration(
+            resource.id, spv::DecorationDescriptorSet);
+
+        VkDescriptorSetLayoutBinding layoutBinding = {};
+        layoutBinding.binding = binding;
+        layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        layoutBinding.descriptorCount = 1;
+        layoutBinding.stageFlags = mStage;
+        bindings.push_back(layoutBinding);
+
+        mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+        mBindingMap[resource.name] = {set, binding};
+    }
 }
 } // namespace SnowEngine
