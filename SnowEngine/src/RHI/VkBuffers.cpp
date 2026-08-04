@@ -1,5 +1,7 @@
 #include "VkBuffers.h"
 
+#include <vulkan/vk_enum_string_helper.h>
+
 namespace SnowEngine {
 void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
                 VkDeviceSize size, VkDeviceSize srcOffset,
@@ -10,6 +12,26 @@ void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
         copyRegion.dstOffset = dstOffset;
         copyRegion.size = size;
         vkCmdCopyBuffer(commandBuffer, srcBuffer, dstBuffer, 1, &copyRegion);
+    });
+}
+
+void CopyBufferToImage(VkCore *core, ::VkBuffer srcBuffer, ::VkImage dstImage,
+                       uint32_t width, uint32_t height) {
+    core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
+        VkBufferImageCopy region{};
+        region.bufferOffset = 0;
+        region.bufferRowLength = 0;
+        region.bufferImageHeight = 0;
+        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        region.imageSubresource.mipLevel = 0;
+        region.imageSubresource.baseArrayLayer = 0;
+        region.imageSubresource.layerCount = 1;
+        region.imageOffset = {0, 0, 0};
+        region.imageExtent = {width, height, 1};
+
+        vkCmdCopyBufferToImage(commandBuffer, srcBuffer, dstImage,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                               &region);
     });
 }
 
@@ -105,7 +127,9 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
             barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 
         } else {
-            LOG_ERROR("Unsupported layout transition!");
+            LOG_ERROR("Unsupported layout transition from {} to {}",
+                      string_VkImageLayout(oldLayout),
+                      string_VkImageLayout(newLayout));
             return;
         }
 
@@ -200,10 +224,47 @@ VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
     CreateImageView(aspectFlags);
 }
 
+VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
+                 const void *data)
+    : mCore(core), mExtent({width, height}), mFormat(format),
+      mImageLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+    CreateImage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+
+    VkDeviceSize imageSize = width * height * 4;
+
+    VkBuffer stagingBuffer(mCore, imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+    void *mappedData;
+    vkMapMemory(mCore->Device(), stagingBuffer.Memory(), 0, imageSize, 0,
+                &mappedData);
+    memcpy(mappedData, data, static_cast<size_t>(imageSize));
+    vkUnmapMemory(mCore->Device(), stagingBuffer.Memory());
+
+    CopyBufferToImage(mCore, stagingBuffer.Buffer(), mImage, width, height);
+
+    TransitionImageLayout(mCore, mImage, mFormat,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    mImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
+}
+
+VkImage::VkImage(VkCore *core, ::VkImage image, uint32_t width, uint32_t height,
+                 VkFormat format)
+    : mCore(core), mImage(image), mExtent({width, height}), mFormat(format) {
+    CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
+}
+
 VkImage::~VkImage() {
     vkDestroyImageView(mCore->Device(), mImageView, nullptr);
-    vkDestroyImage(mCore->Device(), mImage, nullptr);
-    vkFreeMemory(mCore->Device(), mImageMemory, nullptr);
+
+    if (mImageMemory != VK_NULL_HANDLE) {
+        vkDestroyImage(mCore->Device(), mImage, nullptr);
+        vkFreeMemory(mCore->Device(), mImageMemory, nullptr);
+    }
 }
 
 void VkImage::CreateImage(VkImageUsageFlags usage) {
@@ -251,35 +312,5 @@ void VkImage::CreateImageView(VkImageAspectFlags aspectFlags) {
 
     VK_CHECK(
         vkCreateImageView(mCore->Device(), &viewInfo, nullptr, &mImageView));
-}
-
-VkFramebuffer::VkFramebuffer(VkCore *core, VkRenderPass *renderPass,
-                             VkImage *image, VkImage *depthImage)
-    : mCore(core), mImage(image), mRenderPass(renderPass),
-      mExtent(image->Extent()), mDepthImage(depthImage) {
-    CreateFramebuffer();
-}
-
-VkFramebuffer::~VkFramebuffer() {
-    vkDestroyFramebuffer(mCore->Device(), mFramebuffer, nullptr);
-}
-
-void VkFramebuffer::CreateFramebuffer() {
-    std::vector<::VkImageView> attachments = {mImage->ImageView()};
-    if (mDepthImage) {
-        attachments.push_back(mDepthImage->ImageView());
-    }
-
-    VkFramebufferCreateInfo framebufferInfo{};
-    framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-    framebufferInfo.renderPass = mRenderPass->RenderPass();
-    framebufferInfo.attachmentCount = attachments.size();
-    framebufferInfo.pAttachments = attachments.data();
-    framebufferInfo.width = mExtent.width;
-    framebufferInfo.height = mExtent.height;
-    framebufferInfo.layers = 1;
-
-    VK_CHECK(vkCreateFramebuffer(mCore->Device(), &framebufferInfo, nullptr,
-                                 &mFramebuffer));
 }
 } // namespace SnowEngine

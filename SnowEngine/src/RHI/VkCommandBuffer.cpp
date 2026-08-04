@@ -34,11 +34,13 @@ void VkCommandBuffer::EndCommandBuffer() {
 void VkCommandBuffer::BeginRenderPass(
     const VkRenderPass *renderPass, const VkSurface *surface,
     const std::vector<VkClearValue> &clearValues) const {
+    ::VkFramebuffer framebuffer =
+        surface->Framebuffer(mCurrentCommandBufferIndex)->Framebuffer();
+
     VkRenderPassBeginInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     renderPassInfo.renderPass = renderPass->RenderPass();
-    renderPassInfo.framebuffer =
-        surface->Framebuffer(mCurrentCommandBufferIndex);
+    renderPassInfo.framebuffer = framebuffer;
     renderPassInfo.renderArea.offset = {0, 0};
     renderPassInfo.renderArea.extent = surface->Extent();
     renderPassInfo.clearValueCount = clearValues.size();

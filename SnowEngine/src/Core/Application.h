@@ -10,6 +10,11 @@
 #include "RHI/VkSurface.h"
 #include "Window.h"
 
+#include <glm/glm.hpp>
+
+#include "Graphics/Graphics.h"
+#include "Graphics/Texture.h"
+
 namespace SnowEngine {
 struct Camera {
     glm::mat4 Model;
@@ -19,26 +24,19 @@ struct Camera {
 
 class Application {
 public:
-    Application();
+    Application(bool enableGui = false);
     ~Application();
 
     void Run();
 
 private:
+    void DrawScene(float dt);
+    void DrawGui(float dt);
+
     Window *mWindow;
-    VkCore *mVulkan;
-    VkSurface *mSurface;
-    VkRenderPass *mGuiRenderPass;
-    VkRenderPass *mSceneRenderPass;
     VkShader *mVertexShader;
     VkShader *mFragmentShader;
     VkGraphicsPipeline *mGraphicsPipeline;
-    VkCommandBuffer *mCommandBuffer;
-    VkGui *mGui;
-    std::vector<VkImage *> mSceneImages;
-    std::vector<VkImage *> mDepthImages;
-    std::vector<VkFramebuffer *> mSceneFramebuffers;
-    VkExtent2D mSceneExtent;
 
     VkDescriptorSet *mDescriptorSet;
     VkUniformBuffer<Camera> *mUniformBuffer;
@@ -48,10 +46,7 @@ private:
 
     Camera mCamera;
 
-    void CreateSceneTargets(VkExtent2D extent);
-    void CreateSceneImages(VkExtent2D extent);
-    void CreateSceneFramebuffers();
-    void DestroySceneTargets();
-    void ResizeSceneTargets(VkExtent2D extent);
+    Texture *mTexture;
+    bool mEnableGui;
 };
 } // namespace SnowEngine

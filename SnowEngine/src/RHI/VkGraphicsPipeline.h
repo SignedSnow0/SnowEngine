@@ -12,6 +12,7 @@ namespace SnowEngine {
 template <typename T> class VkUniformBuffer;
 
 class VkGraphicsPipeline;
+class VkImageSampler;
 
 class VkDescriptorSet {
 public:
@@ -52,12 +53,18 @@ public:
                            VkDeviceSize range = VK_WHOLE_SIZE) {
         auto it = mBindingMap.find(binding);
         if (it == mBindingMap.end()) {
-            LOG_WARNING("Binding not found");
+            LOG_WARNING("Binding not found for uniform: {}", binding);
+            return;
         }
 
         uint32_t bindingIndex = it->second;
         BindUniformBuffer(bindingIndex, buffer, index, offset, range);
     }
+
+    void BindImage(uint32_t binding, VkImage *image, VkImageSampler *sampler,
+                   uint32_t index);
+    void BindImage(const std::string &binding, VkImage *image,
+                   VkImageSampler *sampler, uint32_t index);
 
 private:
     void CreateDescriptorPool(uint32_t count);
@@ -71,6 +78,20 @@ private:
     std::map<std::string, uint32_t> mBindingMap;
     std::vector<::VkDescriptorSet> mDescriptorSets;
     VkDescriptorPool mDescriptorPool;
+};
+
+class VkImageSampler {
+public:
+    VkImageSampler(VkCore *vkCore);
+    ~VkImageSampler();
+
+    VkSampler Sampler() const { return mSampler; }
+
+private:
+    void CreateSampler();
+
+    VkCore *mVkCore;
+    VkSampler mSampler;
 };
 
 class VkGraphicsPipeline {

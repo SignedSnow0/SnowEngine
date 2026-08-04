@@ -73,10 +73,10 @@ target_include_directories(SnowEngine
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/glfw/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/glm"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/stb"
 
     "${Vulkan_INCLUDE_DIRS}"
-
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/glm"
 )
 
 add_subdirectory(external/glfw external/glm)

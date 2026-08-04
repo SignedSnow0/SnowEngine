@@ -3,21 +3,6 @@
 #include "VkBuffers.h"
 
 namespace SnowEngine {
-VkDescriptorPoolSize GetDescriptorPoolSize(VkDescriptorSetLayoutBinding binding,
-                                           uint32_t count) {
-    VkDescriptorPoolSize poolSize{};
-    poolSize.type = binding.descriptorType;
-
-    if (binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
-        binding.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
-        poolSize.descriptorCount = count * binding.descriptorCount;
-    } else {
-        poolSize.descriptorCount = binding.descriptorCount;
-    }
-
-    return poolSize;
-}
-
 VkDescriptorSet::VkDescriptorSet(VkCore *vkCore, VkGraphicsPipeline *pipeline,
                                  uint32_t setIndex, uint32_t count)
     : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex) {
@@ -30,6 +15,37 @@ VkDescriptorSet::~VkDescriptorSet() {
     vkDestroyDescriptorPool(mVkCore->Device(), mDescriptorPool, nullptr);
 }
 
+void VkDescriptorSet::BindImage(uint32_t binding, VkImage *image,
+                                VkImageSampler *sampler, uint32_t index) {
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.imageLayout = image->Layout();
+    imageInfo.imageView = image->ImageView();
+    imageInfo.sampler = sampler->Sampler();
+
+    VkWriteDescriptorSet descriptorWrite{};
+    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    descriptorWrite.dstSet = mDescriptorSets[index];
+    descriptorWrite.dstBinding = binding;
+    descriptorWrite.dstArrayElement = 0;
+    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    descriptorWrite.descriptorCount = 1;
+    descriptorWrite.pImageInfo = &imageInfo;
+
+    vkUpdateDescriptorSets(mVkCore->Device(), 1, &descriptorWrite, 0, nullptr);
+}
+
+void VkDescriptorSet::BindImage(const std::string &binding, VkImage *image,
+                                VkImageSampler *sampler, uint32_t index) {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for image: {}", binding);
+        return;
+    }
+
+    uint32_t bindingIndex = it->second;
+    BindImage(bindingIndex, image, sampler, index);
+}
+
 void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
     std::vector<VkDescriptorPoolSize> poolSizes;
     const auto descriptorSetLayout = mPipeline->DescriptorSetLayout(mSetIndex);
@@ -37,7 +53,11 @@ void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
         mPipeline->DescriptorSetLayoutBindings(mSetIndex);
 
     for (const auto &[binding, layoutBinding] : descriptorSetLayoutBindings) {
-        poolSizes.push_back(GetDescriptorPoolSize(layoutBinding, count));
+        VkDescriptorPoolSize poolSize{};
+        poolSize.type = layoutBinding.descriptorType;
+        poolSize.descriptorCount = layoutBinding.descriptorCount * count;
+
+        poolSizes.push_back(poolSize);
     }
 
     VkDescriptorPoolCreateInfo poolInfo{};
@@ -80,6 +100,33 @@ void VkDescriptorSet::CreateBindingMap() {
             }
         }
     }
+}
+
+VkImageSampler::VkImageSampler(VkCore *vkCore) : mVkCore(vkCore) {
+    CreateSampler();
+}
+
+VkImageSampler::~VkImageSampler() {
+    vkDestroySampler(mVkCore->Device(), mSampler, nullptr);
+}
+
+void VkImageSampler::CreateSampler() {
+    VkSamplerCreateInfo samplerInfo{};
+    samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    samplerInfo.magFilter = VK_FILTER_LINEAR;
+    samplerInfo.minFilter = VK_FILTER_LINEAR;
+    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.anisotropyEnable = VK_FALSE;
+    samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    samplerInfo.unnormalizedCoordinates = VK_FALSE;
+    samplerInfo.compareEnable = VK_FALSE;
+    samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
+    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+
+    VK_CHECK(
+        vkCreateSampler(mVkCore->Device(), &samplerInfo, nullptr, &mSampler));
 }
 
 VkGraphicsPipeline::VkGraphicsPipeline(const std::vector<VkShader *> &shaders,
@@ -270,7 +317,9 @@ void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
                     mDescriptorSetLayoutBindings[set].end()) {
                     mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
                 } else {
-                    LOG_ERROR("Descriptor set layout binding conflict");
+                    LOG_ERROR("Descriptor set layout binding conflict for set "
+                              "{} binding {}",
+                              set, binding);
                 }
             }
         }

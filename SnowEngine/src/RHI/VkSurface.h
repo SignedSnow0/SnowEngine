@@ -1,5 +1,6 @@
 #pragma once
 
+#include "VkBuffers.h"
 #include "VkCore.h"
 #include "VkRenderPass.h"
 
@@ -8,16 +9,37 @@ typedef struct GLFWwindow GLFWwindow;
 namespace SnowEngine {
 typedef class VkCommandBuffer VkCommandBuffer;
 
+class VkFramebuffer {
+public:
+    VkFramebuffer(VkCore *core, VkRenderPass *renderPass, VkImage *image,
+                  VkImage *depthImage = nullptr);
+    ~VkFramebuffer();
+
+    ::VkFramebuffer Framebuffer() const { return mFramebuffer; }
+    VkExtent2D Extent() const { return mExtent; }
+    VkImage *Image() const { return mImage; }
+
+private:
+    void CreateFramebuffer();
+
+    VkCore *mCore;
+    VkImage *mImage;
+    VkImage *mDepthImage;
+    VkRenderPass *mRenderPass;
+    ::VkFramebuffer mFramebuffer;
+    VkExtent2D mExtent;
+};
+
 class VkSurface {
 public:
     ~VkSurface();
 
-    static std::pair<VkSurface *, VkRenderPass *> CreateSurface(VkCore *core,
-                                                                Window *window);
+    static std::pair<VkSurface *, VkRenderPass *>
+    CreateSurface(VkCore *core, Window *window, bool useDepth = false);
 
     VkExtent2D Extent() const { return mSwapchainExtent; }
     uint32_t ImageCount() const { return mImageCount; }
-    ::VkFramebuffer Framebuffer(uint32_t index) const {
+    VkFramebuffer *Framebuffer(uint32_t index) const {
         return mSwapchainFramebuffers[index];
     }
     VkFormat Format() const { return mSwapchainImageFormat; }
@@ -28,7 +50,7 @@ public:
 private:
     void CreateSurface();
     void CreateSwapchain();
-    void CreateImageViews();
+    void CreateImages();
     void CreateFramebuffers();
     void CreateSyncObjects();
 
@@ -41,9 +63,9 @@ private:
     VkSurfaceKHR mSurface;
     VkSwapchainKHR mSwapchain;
 
-    std::vector<::VkImage> mSwapchainImages;
-    std::vector<VkImageView> mSwapchainImageViews;
-    std::vector<::VkFramebuffer> mSwapchainFramebuffers;
+    std::vector<VkImage *> mSwapchainImages;
+    std::vector<VkImage *> mDepthImages;
+    std::vector<VkFramebuffer *> mSwapchainFramebuffers;
     std::vector<VkSemaphore> mImageAvailableSemaphores;
     std::vector<VkSemaphore> mRenderFinishedSemaphores;
     std::vector<VkFence> mInFlightFences;
@@ -54,5 +76,6 @@ private:
     uint32_t mMaxFramesInFlight;
     uint32_t mImageCount;
     uint32_t mCurrentFrame{0};
+    bool mUseDepth{false};
 };
 } // namespace SnowEngine

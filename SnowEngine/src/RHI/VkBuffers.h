@@ -9,6 +9,8 @@
 #include "VkRenderPass.h"
 
 namespace SnowEngine {
+class VkSurface;
+
 struct Vertex {
     glm::vec3 Position;
     glm::vec3 Normal;
@@ -49,6 +51,8 @@ struct Vertex {
 void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
                 VkDeviceSize size, VkDeviceSize srcOffset = 0,
                 VkDeviceSize dstOffset = 0);
+void CopyBufferToImage(VkCore *core, ::VkBuffer srcBuffer, ::VkImage dstImage,
+                       uint32_t width, uint32_t height);
 uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
                         VkMemoryPropertyFlags properties);
 VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
@@ -124,6 +128,10 @@ class VkImage {
 public:
     VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
             VkImageUsageFlags usage, VkImageLayout layout);
+    VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
+            const void *data);
+    VkImage(VkCore *core, ::VkImage image, uint32_t width, uint32_t height,
+            VkFormat format);
     ~VkImage();
 
     ::VkImage Image() const { return mImage; }
@@ -141,29 +149,8 @@ private:
     ::VkImage mImage;
     VkExtent2D mExtent;
     VkFormat mFormat;
-    VkDeviceMemory mImageMemory;
+    VkDeviceMemory mImageMemory{VK_NULL_HANDLE};
     VkImageView mImageView;
     VkImageLayout mImageLayout;
-};
-
-class VkFramebuffer {
-public:
-    VkFramebuffer(VkCore *core, VkRenderPass *renderPass, VkImage *image,
-                  VkImage *depthImage = nullptr);
-    ~VkFramebuffer();
-
-    ::VkFramebuffer Framebuffer() const { return mFramebuffer; }
-    VkExtent2D Extent() const { return mExtent; }
-    VkImage *Image() const { return mImage; }
-
-private:
-    void CreateFramebuffer();
-
-    VkCore *mCore;
-    VkImage *mImage;
-    VkImage *mDepthImage;
-    VkRenderPass *mRenderPass;
-    ::VkFramebuffer mFramebuffer;
-    VkExtent2D mExtent;
 };
 } // namespace SnowEngine

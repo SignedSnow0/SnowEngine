@@ -13,8 +13,8 @@ public:
            bool resizable = false);
     ~Window();
 
-    inline uint32_t Width() const { return mWidth; }
-    inline uint32_t Height() const { return mHeight; }
+    uint32_t Width() const;
+    uint32_t Height() const;
     bool ShouldClose() const;
     GLFWwindow *NativeWindow() const { return mWindow; }
 
@@ -24,8 +24,5 @@ public:
 
 private:
     GLFWwindow *mWindow{nullptr};
-
-    uint32_t mWidth{0};
-    uint32_t mHeight{0};
 };
 } // namespace SnowEngine

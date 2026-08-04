@@ -8,3 +8,6 @@
 [submodule "SnowEngine/external/glm"]
 	path = SnowEngine/external/glm
 	url = https://github.com/g-truc/glm
+[submodule "SnowEngine/external/stb"]
+	path = SnowEngine/external/stb
+	url = https://github.com/nothings/stb.git
