@@ -8,7 +8,6 @@ typedef struct GLFWwindow GLFWwindow;
 namespace SnowEngine {
 class Window {
 public:
-    Window() = default;
     Window(const std::string &title, uint32_t width, uint32_t height,
            bool resizable = false);
     ~Window();

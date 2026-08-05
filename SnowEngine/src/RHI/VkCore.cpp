@@ -62,13 +62,13 @@ debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
     return VK_FALSE;
 }
 
-VkCore::VkCore(const Window &window)
+VkCore::VkCore(Window *window)
     : mInstance(VK_NULL_HANDLE), mPhysicalDevice(VK_NULL_HANDLE),
       mDevice(VK_NULL_HANDLE) {
     CreateInstance();
 
     VkSurfaceKHR surface;
-    if (glfwCreateWindowSurface(mInstance, window.NativeWindow(), nullptr,
+    if (glfwCreateWindowSurface(mInstance, window->NativeWindow(), nullptr,
                                 &surface) != VK_SUCCESS) {
     }
 

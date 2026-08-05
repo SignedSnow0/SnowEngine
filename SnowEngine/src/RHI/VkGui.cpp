@@ -6,22 +6,14 @@
 #include <backends/imgui_impl_vulkan.h>
 
 namespace SnowEngine {
-VkGui::VkGui(VkCore *core, VkRenderPass *renderPass, Window *window,
-             std::vector<VkFramebuffer *> sceneFramebuffers)
-    : mCore(core), mRenderPass(renderPass), mWindow(window),
-      mSceneFramebuffers(sceneFramebuffers),
-      mViewportExtent({window->Width(), window->Height()}) {
+VkGui::VkGui(VkCore *core, Window *window, VkRenderPass *renderPass)
+    : mCore(core), mWindow(window), mRenderPass(renderPass) {
     CreateDescriptorPool();
     CreateSceneSampler();
     InitImGui();
-    RegisterSceneImages();
 }
 
 VkGui::~VkGui() {
-    for (auto id : mSceneTextureIds) {
-        ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<::VkDescriptorSet>(id));
-    }
-
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplGlfw_Shutdown();
 
@@ -33,38 +25,6 @@ void VkGui::Begin(VkCommandBuffer *commandBuffer) {
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-
-    ImGui::DockSpaceOverViewport();
-
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    if (ImGui::Begin("Viewport")) {
-        ImVec2 viewportSize = ImGui::GetContentRegionAvail();
-        mViewportExtent.width =
-            std::max(1u, static_cast<uint32_t>(viewportSize.x));
-        mViewportExtent.height =
-            std::max(1u, static_cast<uint32_t>(viewportSize.y));
-
-        ImGui::Image(
-            mSceneTextureIds[commandBuffer->CurrentCommandBufferIndex()],
-            ImVec2(static_cast<float>(mViewportExtent.width),
-                   static_cast<float>(mViewportExtent.height)));
-    }
-    ImGui::End();
-
-    ImGui::PopStyleVar(3);
-}
-
-void VkGui::SetSceneFramebuffers(
-    std::vector<VkFramebuffer *> sceneFramebuffers) {
-    for (auto id : mSceneTextureIds) {
-        ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<::VkDescriptorSet>(id));
-    }
-
-    mSceneTextureIds.clear();
-    mSceneFramebuffers = sceneFramebuffers;
-    RegisterSceneImages();
 }
 
 void VkGui::End(VkCommandBuffer *commandBuffer) {
@@ -79,13 +39,15 @@ void VkGui::End(VkCommandBuffer *commandBuffer) {
                                     commandBuffer->CommandBuffer());
 }
 
-void VkGui::RegisterSceneImages() {
-    for (auto *framebuffer : mSceneFramebuffers) {
-        mSceneTextureIds.push_back(
-            reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
-                mSceneSampler, framebuffer->Image()->ImageView(),
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)));
-    }
+ImTextureID VkGui::SetSceneFramebuffer(VkFramebuffer *sceneFramebuffer) {
+    return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
+        mSceneSampler, sceneFramebuffer->Image()->ImageView(),
+        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
+}
+
+void VkGui::DeregisterSceneFramebuffer(ImTextureID textureId) {
+    ImGui_ImplVulkan_RemoveTexture(
+        reinterpret_cast<::VkDescriptorSet>(textureId));
 }
 
 void VkGui::CreateDescriptorPool() {

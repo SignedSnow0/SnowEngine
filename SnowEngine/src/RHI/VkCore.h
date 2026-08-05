@@ -29,7 +29,7 @@ struct Queue {
 
 class VkCore {
 public:
-    VkCore(const Window &window);
+    VkCore(Window *window);
     ~VkCore();
 
     VkInstance Instance() const { return mInstance; }

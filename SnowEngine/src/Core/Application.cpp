@@ -6,93 +6,65 @@
 #include <imgui.h>
 
 #include "Core/Logger.h"
+#include "RHI/VkRenderPass.h"
 
 namespace SnowEngine {
-static const std::vector<Vertex> vertices = {
-    {{-0.5f, -0.5f, 0.5f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f}},
-    {{0.5f, -0.5f, 0.5f}, {0.0f, 1.0f, 1.0f}, {1.0f, 1.0f}},
-    {{0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}},
-    {{-0.5f, 0.5f, 0.5f}, {1.0f, 1.0f, 0.0f}, {0.0f, 0.0f}},
-    {{-0.5f, -0.5f, -0.5f}, {1.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
-    {{0.5f, -0.5f, -0.5f}, {0.0f, 1.0f, 1.0f}, {0.0f, 1.0f}},
-    {{0.5f, 0.5f, -0.5f}, {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}},
-    {{-0.5f, 0.5f, -0.5f}, {0.0f, 0.0f, 0.0f}, {1.0f, 0.0f}}};
+Application *Application::sInstance{nullptr};
 
-static const std::vector<uint32_t> indices = {
-    2, 1, 0, 0, 3, 2, 6, 5, 1, 1, 2, 6, 7, 4, 5, 5, 6, 7,
-    3, 0, 4, 4, 7, 3, 6, 2, 3, 3, 7, 6, 1, 5, 4, 4, 0, 1};
-
-Application::Application(bool enableGui) : mEnableGui(enableGui) {
+void Application::Init(ApplicationSettings settings) {
     Logger::Init("SnowEngine.log");
-    Window::Init();
-    mWindow = new Window("SnowEngine", 1280, 720, true);
 
-    Graphics::Init(mWindow, enableGui);
-
-    mVertexShader =
-        new VkShader("SnowEngine/assets/shaders/default.vert",
-                     Graphics::Get()->Vulkan(), VK_SHADER_STAGE_VERTEX_BIT);
-    mFragmentShader =
-        new VkShader("SnowEngine/assets/shaders/default.frag",
-                     Graphics::Get()->Vulkan(), VK_SHADER_STAGE_FRAGMENT_BIT);
-
-    mGraphicsPipeline = new VkGraphicsPipeline(
-        {mVertexShader, mFragmentShader}, Graphics::Get()->Vulkan(),
-        Graphics::Get()->Surface()->Extent(),
-        Graphics::Get()->SceneRenderPass());
-
-    mVertexBuffer =
-        new VkVertexBuffer(Graphics::Get()->Vulkan(), vertices.data(),
-                           static_cast<uint32_t>(vertices.size()));
-
-    mIndexBuffer = new VkIndexBuffer(Graphics::Get()->Vulkan(), indices.data(),
-                                     static_cast<uint32_t>(indices.size()));
-
-    mCamera.Model = glm::mat4(1.0f);
-    mCamera.View =
-        glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f),
-                    glm::vec3(0.0f, 1.0f, 0.0f));
-    mCamera.Projection = glm::perspective(
-        glm::radians(45.0f),
-        static_cast<float>(1920) / static_cast<float>(1080), 0.1f, 10.0f);
-
-    mUniformBuffer =
-        new VkUniformBuffer<Camera>(Graphics::Get()->Vulkan(), &mCamera);
-
-    mDescriptorSet =
-        new VkDescriptorSet(Graphics::Get()->Vulkan(), mGraphicsPipeline, 0,
-                            Graphics::Get()->Surface()->ImageCount());
-    mTexture = new Texture(Graphics::Get()->Vulkan(),
-                           "SnowEngine/assets/images/obama.png");
-
-    for (uint32_t i = 0; i < Graphics::Get()->Surface()->ImageCount(); ++i) {
-        mDescriptorSet->BindUniformBuffer("Camera", mUniformBuffer, i);
+    if (sInstance) {
+        LOG_ERROR("Application instance already exists!");
+        return;
     }
+    sInstance = this;
+
+    Window::Init();
+    mWindow = new Window(settings.WindowTitle, settings.WindowWidth,
+                         settings.WindowHeight, settings.WindowResizable);
+
+    mVulkan = new VkCore(mWindow);
+
+    auto [surface, renderPass] =
+        VkSurface::CreateSurface(mVulkan, mWindow, settings.UseDepth);
+    mSurface = surface;
+    mRenderPass = renderPass;
+
+    mCommandBuffer = new VkCommandBuffer(
+        mVulkan, mVulkan->GraphicsQueue().Index, mSurface->ImageCount());
+
+    OnInit();
 }
 
-Application::~Application() {
-    Graphics::Get()->Vulkan()->WaitIdle();
+void Application::Shutdown() {
+    OnShutdown();
 
-    delete mTexture;
+    for (ILayer *layer : mLayers) {
+        layer->OnDetach();
+    }
 
-    delete mDescriptorSet;
-    delete mUniformBuffer;
+    // To avoid referencing deleted layers, we delete them after detaching
+    for (ILayer *layer : mLayers) {
+        delete layer;
+    }
 
-    delete mIndexBuffer;
-    delete mVertexBuffer;
-
-    delete mGraphicsPipeline;
-    delete mFragmentShader;
-    delete mVertexShader;
+    delete mCommandBuffer;
+    delete mSurface;
+    delete mRenderPass;
+    delete mVulkan;
 
     delete mWindow;
 
-    Graphics::Shutdown();
     Window::Shutdown();
     Logger::Shutdown();
+
+    sInstance = nullptr;
 }
 
 void Application::Run() {
+    Init(CreateSettings());
+
     std::chrono::high_resolution_clock::time_point lastTime =
         std::chrono::high_resolution_clock::now();
 
@@ -110,60 +82,35 @@ void Application::Run() {
             continue;
         }
 
-        Graphics *graphics = Graphics::Get();
-        graphics->Begin();
+        uint32_t imageIndex = mSurface->AcquireNextImage();
+        mCommandBuffer->BeginCommandBuffer(imageIndex);
 
-        DrawScene(dt.count());
-
-        if (mEnableGui) {
-            DrawGui(dt.count());
+        for (ILayer *layer : mLayers) {
+            layer->OnUpdate(dt.count());
         }
 
-        graphics->End();
+        for (ILayer *layer : mLayers) {
+            layer->OnRender();
+        }
+
+        mCommandBuffer->EndCommandBuffer();
+        mSurface->SubmitCommandBuffer(mCommandBuffer);
     }
+
+    mVulkan->WaitIdle();
+    Shutdown();
 }
 
-void Application::DrawScene(float dt) {
-    Graphics *graphics = Graphics::Get();
-    graphics->BeginScene();
-
-    VkExtent2D sceneExtent = graphics->SceneExtent();
-
-    mCamera.Model = glm::rotate(mCamera.Model, glm::radians(90.0f) * dt,
-                                glm::vec3(0.0f, 1.0f, 0.0f));
-    mCamera.Projection =
-        glm::perspective(glm::radians(45.0f),
-                         static_cast<float>(sceneExtent.width) /
-                             static_cast<float>(sceneExtent.height),
-                         0.1f, 10.0f);
-    mCamera.Projection[1][1] *= -1;
-    mCamera.View =
-        glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f),
-                    glm::vec3(0.0f, 1.0f, 0.0f));
-    mUniformBuffer->Update(&mCamera);
-
-    graphics->CommandBuffer()->BindPipeline(mGraphicsPipeline, sceneExtent,
-                                            {0, 0});
-
-    mTexture->Bind(graphics->CommandBuffer(), mDescriptorSet, "albedo");
-
-    graphics->CommandBuffer()->BindDescriptorSet(mGraphicsPipeline,
-                                                 mDescriptorSet);
-
-    graphics->CommandBuffer()->DrawIndexed(mVertexBuffer, mIndexBuffer);
-
-    graphics->EndScene();
+void Application::AddLayer(ILayer *layer) {
+    mLayers.push_back(layer);
+    layer->OnAttach();
 }
 
-void Application::DrawGui(float dt) {
-    Graphics *graphics = Graphics::Get();
-    graphics->BeginGui();
-
-    if (ImGui::Begin("Scene")) {
-        ImGui::Text("Hello, SnowEngine!");
+void Application::RemoveLayer(ILayer *layer) {
+    auto it = std::find(mLayers.begin(), mLayers.end(), layer);
+    if (it != mLayers.end()) {
+        mLayers.erase(it);
+        layer->OnDetach();
     }
-    ImGui::End();
-
-    graphics->EndGui();
 }
 } // namespace SnowEngine

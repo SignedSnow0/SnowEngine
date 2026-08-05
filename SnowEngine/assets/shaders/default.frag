@@ -8,5 +8,8 @@ layout (location = 0) out vec4 outColor;
 layout (set = 0, binding = 1) uniform sampler2D albedo;
 
 void main() {
-    outColor = texture(albedo, fragTexCoords) * vec4(fragColor, 1.0);
+    vec3 albedoColor = texture(albedo, fragTexCoords).rgb;
+    float alpha = texture(albedo, fragTexCoords).a;
+
+    outColor = mix(vec4(fragColor, 1.0), vec4(albedoColor, 1.0), alpha);
 }

@@ -1,0 +1,59 @@
+#include <SnowEngine.h>
+
+namespace SnowEditor {
+class Editor : public SnowEngine::Application {
+public:
+    virtual void OnInit() override;
+    virtual void OnShutdown() override;
+
+    virtual SnowEngine::ApplicationSettings CreateSettings() override {
+        SnowEngine::ApplicationSettings settings =
+            SnowEngine::Application::CreateSettings();
+
+        settings.WindowTitle = "SnowEditor";
+        settings.UseDepth = false;
+
+        return settings;
+    }
+};
+
+class GuiLayer : public SnowEngine::ILayer {
+public:
+    GuiLayer(SnowEngine::VkRenderPass *renderPass,
+             const std::vector<SnowEngine::VkFramebuffer *> &framebuffers,
+             SnowEngine::FramebufferResizedEvent *framebufferResizedEvent);
+
+    SnowEngine::VkRenderPass *RenderPass() const { return mSceneRenderPass; }
+    std::vector<SnowEngine::VkFramebuffer *> Framebuffers() const {
+        return mSceneFramebuffers;
+    }
+    SnowEngine::FramebufferResizedEvent &ViewportResized() {
+        return mViewportResizedEvent;
+    }
+
+    virtual void OnAttach() override;
+    virtual void OnDetach() override;
+    virtual void OnUpdate(float dt) override;
+    virtual void OnRender() override;
+
+private:
+    void OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers);
+
+    void ResizeViewport(const ImVec2 &size);
+
+    SnowEngine::VkGui *mGui;
+    SnowEngine::VkRenderPass *mRenderPass;
+    std::vector<SnowEngine::VkFramebuffer *> mFramebuffers;
+    SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
+    uint32_t mSubscriptionId;
+
+    SnowEngine::VkRenderPass *mSceneRenderPass;
+    std::vector<SnowEngine::VkFramebuffer *> mSceneFramebuffers;
+    std::vector<SnowEngine::VkImage *> mSceneImages;
+    std::vector<SnowEngine::VkImage *> mSceneDepthImages;
+
+    std::vector<ImTextureID> mSceneTextureIds;
+
+    SnowEngine::FramebufferResizedEvent mViewportResizedEvent;
+};
+} // namespace SnowEditor

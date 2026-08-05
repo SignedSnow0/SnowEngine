@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/IEvent.hpp"
 #include "VkBuffers.h"
 #include "VkCore.h"
 #include "VkRenderPass.h"
@@ -30,6 +31,9 @@ private:
     VkExtent2D mExtent;
 };
 
+class FramebufferResizedEvent
+    : public IAnonymousEvent<std::vector<VkFramebuffer *>> {};
+
 class VkSurface {
 public:
     ~VkSurface();
@@ -39,10 +43,16 @@ public:
 
     VkExtent2D Extent() const { return mSwapchainExtent; }
     uint32_t ImageCount() const { return mImageCount; }
+    std::vector<VkFramebuffer *> Framebuffers() const {
+        return mSwapchainFramebuffers;
+    }
     VkFramebuffer *Framebuffer(uint32_t index) const {
         return mSwapchainFramebuffers[index];
     }
     VkFormat Format() const { return mSwapchainImageFormat; }
+    FramebufferResizedEvent &FramebufferResized() {
+        return mFramebufferResizedEvent;
+    }
 
     uint32_t AcquireNextImage();
     void SubmitCommandBuffer(VkCommandBuffer *commandBuffer);
@@ -77,5 +87,7 @@ private:
     uint32_t mImageCount;
     uint32_t mCurrentFrame{0};
     bool mUseDepth{false};
+
+    FramebufferResizedEvent mFramebufferResizedEvent;
 };
 } // namespace SnowEngine

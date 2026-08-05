@@ -26,10 +26,6 @@ public:
     void BeginCommandBuffer(uint32_t index = 0);
     void EndCommandBuffer();
     void BeginRenderPass(const VkRenderPass *renderPass,
-                         const VkSurface *surface,
-                         const std::vector<VkClearValue> &clearValues) const;
-
-    void BeginRenderPass(const VkRenderPass *renderPass,
                          const VkFramebuffer *framebuffer,
                          const std::vector<VkClearValue> &clearValues) const;
     void EndRenderPass() const;

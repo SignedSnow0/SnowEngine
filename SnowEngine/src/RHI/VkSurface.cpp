@@ -321,5 +321,7 @@ void VkSurface::RecreateSwapchain() {
     CreateSwapchain();
     CreateImages();
     CreateFramebuffers();
+
+    mFramebufferResizedEvent(mSwapchainFramebuffers);
 }
 } // namespace SnowEngine

@@ -2,62 +2,28 @@
 
 #include <vector>
 
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkGui.h"
+#include "Core/ILayer.h"
 #include "RHI/VkRenderPass.h"
 #include "RHI/VkSurface.h"
 
 namespace SnowEngine {
-class Graphics {
+class Graphics : public ILayer {
 public:
-    ~Graphics();
+    Graphics(VkRenderPass *renderPass,
+             const std::vector<VkFramebuffer *> &framebuffers,
+             FramebufferResizedEvent *framebufferResizedEvent);
 
-    static void Init(Window *window, bool enableGui = false);
-    static void Shutdown();
-
-    static Graphics *Get() { return sInstance; }
-
-    VkCore *Vulkan() const { return mVulkan; }
-    VkSurface *Surface() const { return mSurface; }
-    VkRenderPass *SceneRenderPass() const { return mSceneRenderPass; }
-    VkCommandBuffer *CommandBuffer() const { return mCommandBuffer; }
-    VkGui *Gui() const { return mGui; }
-    VkExtent2D SceneExtent() const {
-        if (mGui) {
-            return mSceneFramebuffers[mCommandBuffer
-                                          ->CurrentCommandBufferIndex()]
-                ->Extent();
-        }
-        return mSurface->Extent();
-    }
-
-    void Begin();
-    void End();
-
-    void BeginScene();
-    void EndScene();
-
-    void BeginGui();
-    void EndGui();
+    virtual void OnAttach() override;
+    virtual void OnDetach() override;
+    virtual void OnUpdate(float dt) override;
+    virtual void OnRender() override;
 
 private:
-    Graphics(Window *window, bool enableGui);
+    void OnResize(std::vector<VkFramebuffer *> framebuffers);
 
-    void ResizeSceneTargets(VkExtent2D extent);
-
-    Window *mWindow;
-    VkCore *mVulkan;
-    VkSurface *mSurface;
-    VkCommandBuffer *mCommandBuffer;
-    VkGui *mGui{nullptr};
-    VkRenderPass *mGuiRenderPass;
-
-    std::vector<VkImage *> mSceneImages;
-    std::vector<VkImage *> mDepthImages;
-    std::vector<VkFramebuffer *> mSceneFramebuffers;
-    VkRenderPass *mSceneRenderPass;
-
-    static Graphics *sInstance;
+    VkRenderPass *mRenderPass;
+    std::vector<VkFramebuffer *> mFramebuffers;
+    FramebufferResizedEvent *mFramebufferResizedEvent;
+    uint32_t mSubscriptionId;
 };
 } // namespace SnowEngine
