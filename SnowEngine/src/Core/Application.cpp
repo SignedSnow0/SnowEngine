@@ -34,6 +34,8 @@ void Application::Init(ApplicationSettings settings) {
     mCommandBuffer = new VkCommandBuffer(
         mVulkan, mVulkan->GraphicsQueue().Index, mSurface->ImageCount());
 
+    mScene = new Scene();
+
     OnInit();
 }
 
@@ -99,6 +101,11 @@ void Application::Run() {
 
     mVulkan->WaitIdle();
     Shutdown();
+}
+
+void Application::AddGraphicsLayer(Graphics *graphicsLayer) {
+    mGraphicsLayer = graphicsLayer;
+    AddLayer(graphicsLayer);
 }
 
 void Application::AddLayer(ILayer *layer) {

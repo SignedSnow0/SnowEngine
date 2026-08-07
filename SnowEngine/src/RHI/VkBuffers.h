@@ -104,25 +104,24 @@ private:
 
 template <typename T> class VkUniformBuffer : public VkBuffer {
 public:
-    VkUniformBuffer(VkCore *core, const T *data);
+    VkUniformBuffer(VkCore *core)
+        : VkBuffer(core, sizeof(T), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {}
+    VkUniformBuffer(VkCore *core, const T *data)
+        : VkBuffer(core, sizeof(T), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {
+        Update(data);
+    }
 
-    void Update(const T *data);
+    void Update(const T *data) {
+        void *mappedData;
+        vkMapMemory(mCore->Device(), mBufferMemory, 0, mSize, 0, &mappedData);
+        memcpy(mappedData, data, static_cast<size_t>(mSize));
+        vkUnmapMemory(mCore->Device(), mBufferMemory);
+    }
 };
-
-template <typename T>
-VkUniformBuffer<T>::VkUniformBuffer(VkCore *core, const T *data)
-    : VkBuffer(core, sizeof(T), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                   VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {
-    Update(data);
-}
-
-template <typename T> void VkUniformBuffer<T>::Update(const T *data) {
-    void *mappedData;
-    vkMapMemory(mCore->Device(), mBufferMemory, 0, mSize, 0, &mappedData);
-    memcpy(mappedData, data, static_cast<size_t>(mSize));
-    vkUnmapMemory(mCore->Device(), mBufferMemory);
-}
 
 class VkImage {
 public:

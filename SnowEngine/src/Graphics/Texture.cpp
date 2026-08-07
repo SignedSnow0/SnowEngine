@@ -31,9 +31,8 @@ Texture::~Texture() {
     delete mSampler;
 }
 
-void Texture::Bind(VkCommandBuffer *commandBuffer,
-                   VkDescriptorSet *descriptorSet, const std::string &binding) {
-    descriptorSet->BindImage(binding, mImage, mSampler,
-                             commandBuffer->CurrentCommandBufferIndex());
+void Texture::Bind(VkDescriptorSet *descriptorSet, const std::string &binding,
+                   uint32_t frameIndex) {
+    descriptorSet->BindImage(binding, mImage, mSampler, frameIndex);
 }
 } // namespace SnowEngine

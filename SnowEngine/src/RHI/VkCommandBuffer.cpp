@@ -127,14 +127,15 @@ void VkCommandBuffer::CreateCommandBuffers(VkDevice device,
         vkAllocateCommandBuffers(device, &allocInfo, mCommandBuffers.data()));
 }
 
-void VkCommandBuffer::BindDescriptorSet(const VkGraphicsPipeline *pipeline,
-                                        const VkDescriptorSet *descriptorSet,
-                                        uint32_t setIndex) const {
+void VkCommandBuffer::BindDescriptorSet(
+    const VkGraphicsPipeline *pipeline,
+    const VkDescriptorSet *descriptorSet) const {
     ::VkDescriptorSet descriptorSetHandle =
         descriptorSet->DescriptorSet(mCurrentCommandBufferIndex);
 
     vkCmdBindDescriptorSets(mCommandBuffers[mCurrentCommandBufferIndex],
                             VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->Layout(),
-                            setIndex, 1, &descriptorSetHandle, 0, nullptr);
+                            descriptorSet->SetIndex(), 1, &descriptorSetHandle,
+                            0, nullptr);
 }
 } // namespace SnowEngine

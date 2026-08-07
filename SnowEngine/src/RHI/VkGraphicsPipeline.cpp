@@ -129,14 +129,16 @@ void VkImageSampler::CreateSampler() {
         vkCreateSampler(mVkCore->Device(), &samplerInfo, nullptr, &mSampler));
 }
 
-VkGraphicsPipeline::VkGraphicsPipeline(const std::vector<VkShader *> &shaders,
-                                       VkCore *vkCore, VkExtent2D extent,
+VkGraphicsPipeline::VkGraphicsPipeline(VkCore *vkCore,
+                                       const std::vector<VkShader *> &shaders,
+                                       VkExtent2D extent,
                                        VkRenderPass *renderPass)
     : mVkCore(vkCore), mExtent(extent), mRenderPass(renderPass) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
 
     MergeBindingMaps(shaders);
+    MergePushConstantRanges(shaders);
 
     CreatePipelineLayout();
     CreateGraphicsPipeline(shaders);
@@ -153,13 +155,19 @@ VkGraphicsPipeline::~VkGraphicsPipeline() {
 }
 
 void VkGraphicsPipeline::CreatePipelineLayout() {
+    std::vector<VkPushConstantRange> pushConstantRanges;
+    for (const auto &[name, range] : mPushConstantRanges) {
+        pushConstantRanges.push_back(range.second);
+    }
+
     VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipelineLayoutInfo.setLayoutCount =
         static_cast<uint32_t>(mDescriptorSetLayouts.size());
     pipelineLayoutInfo.pSetLayouts = mDescriptorSetLayouts.data();
-    pipelineLayoutInfo.pushConstantRangeCount = 0;
-    pipelineLayoutInfo.pPushConstantRanges = nullptr;
+    pipelineLayoutInfo.pushConstantRangeCount =
+        static_cast<uint32_t>(pushConstantRanges.size());
+    pipelineLayoutInfo.pPushConstantRanges = pushConstantRanges.data();
 
     VK_CHECK(vkCreatePipelineLayout(mVkCore->Device(), &pipelineLayoutInfo,
                                     nullptr, &mPipelineLayout));
@@ -356,6 +364,26 @@ void VkGraphicsPipeline::MergeBindingMaps(
                 mBindingMap[name] = setBinding;
             } else {
                 LOG_ERROR("Descriptor binding map conflict");
+            }
+        }
+    }
+}
+
+void VkGraphicsPipeline::MergePushConstantRanges(
+    const std::vector<VkShader *> &shaders) {
+    uint32_t currentOffset{0};
+    for (const auto &shader : shaders) {
+        const auto &shaderPushConstantRanges = shader->PushConstantRanges();
+        for (const auto &[name, range] : shaderPushConstantRanges) {
+
+            if (mPushConstantRanges.find(name) == mPushConstantRanges.end()) {
+                VkPushConstantRange adjustedRange = range;
+                adjustedRange.offset += currentOffset;
+
+                mPushConstantRanges[name] = {shader->Stage(), adjustedRange};
+                currentOffset += adjustedRange.size;
+            } else {
+                LOG_ERROR("Push constant range conflict for name: {}", name);
             }
         }
     }

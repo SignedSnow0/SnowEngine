@@ -11,3 +11,6 @@
 [submodule "SnowEngine/external/stb"]
 	path = SnowEngine/external/stb
 	url = https://github.com/nothings/stb.git
+[submodule "SnowEngine/external/entt"]
+	path = SnowEngine/external/entt
+	url = https://github.com/skypjack/entt.git

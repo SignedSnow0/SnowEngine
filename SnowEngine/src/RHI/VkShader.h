@@ -7,7 +7,7 @@
 namespace SnowEngine {
 class VkShader {
 public:
-    VkShader(const std::string &filePath, VkCore *vkCore,
+    VkShader(VkCore *vkCore, const std::string &filePath,
              VkShaderStageFlagBits stage,
              const std::string &entryPoint = "main");
     ~VkShader();
@@ -21,6 +21,10 @@ public:
     std::map<std::string, std::pair<uint32_t, uint32_t>> BindingMap() const {
         return mBindingMap;
     }
+    std::map<std::string, VkPushConstantRange> PushConstantRanges() const {
+        return mPushConstantRanges;
+    }
+    VkShaderStageFlagBits Stage() const { return mStage; }
 
 private:
     std::vector<uint32_t> CompileShader(const std::string &filePath,
@@ -37,5 +41,6 @@ private:
     std::map<uint32_t, std::map<uint32_t, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
     std::map<std::string, std::pair<uint32_t, uint32_t>> mBindingMap;
+    std::map<std::string, VkPushConstantRange> mPushConstantRanges;
 };
 } // namespace SnowEngine

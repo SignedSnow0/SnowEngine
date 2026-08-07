@@ -7,6 +7,7 @@
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkSurface.h"
+#include "Scene.h"
 #include "Window.h"
 
 namespace SnowEngine {
@@ -31,6 +32,8 @@ public:
         return mSurface->Framebuffers();
     }
     VkCore *GraphicsCore() const { return mVulkan; }
+    Scene *ActiveScene() const { return mScene; }
+    Graphics *GraphicsLayer() const { return mGraphicsLayer; }
 
     void Run();
 
@@ -42,6 +45,8 @@ protected:
 
     virtual void OnInit() {};
     virtual void OnShutdown() {};
+
+    void AddGraphicsLayer(Graphics *graphicsLayer);
 
     void AddLayer(ILayer *layer);
     void RemoveLayer(ILayer *layer);
@@ -61,7 +66,10 @@ private:
     VkRenderPass *mRenderPass;
     VkCommandBuffer *mCommandBuffer;
 
+    Scene *mScene;
+
     std::vector<ILayer *> mLayers;
+    Graphics *mGraphicsLayer;
 
     static Application *sInstance;
 };

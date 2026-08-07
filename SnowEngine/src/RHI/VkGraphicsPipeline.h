@@ -23,10 +23,11 @@ public:
     ::VkDescriptorSet DescriptorSet(uint32_t index) const {
         return mDescriptorSets[index];
     }
+    uint32_t SetIndex() const { return mSetIndex; }
 
     template <typename T>
     void BindUniformBuffer(uint32_t binding, VkUniformBuffer<T> *buffer,
-                           uint32_t index, VkDeviceSize offset = 0,
+                           uint32_t frameIndex, VkDeviceSize offset = 0,
                            VkDeviceSize range = VK_WHOLE_SIZE) {
         VkDescriptorBufferInfo bufferInfo{};
         bufferInfo.buffer = buffer->Buffer();
@@ -35,7 +36,7 @@ public:
 
         VkWriteDescriptorSet descriptorWrite{};
         descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        descriptorWrite.dstSet = mDescriptorSets[index];
+        descriptorWrite.dstSet = mDescriptorSets[frameIndex];
         descriptorWrite.dstBinding = binding;
         descriptorWrite.dstArrayElement = 0;
         descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -48,7 +49,7 @@ public:
 
     template <typename T>
     void BindUniformBuffer(const std::string &binding,
-                           VkUniformBuffer<T> *buffer, uint32_t index,
+                           VkUniformBuffer<T> *buffer, uint32_t frameIndex,
                            VkDeviceSize offset = 0,
                            VkDeviceSize range = VK_WHOLE_SIZE) {
         auto it = mBindingMap.find(binding);
@@ -58,13 +59,13 @@ public:
         }
 
         uint32_t bindingIndex = it->second;
-        BindUniformBuffer(bindingIndex, buffer, index, offset, range);
+        BindUniformBuffer(bindingIndex, buffer, frameIndex, offset, range);
     }
 
     void BindImage(uint32_t binding, VkImage *image, VkImageSampler *sampler,
-                   uint32_t index);
+                   uint32_t frameIndex);
     void BindImage(const std::string &binding, VkImage *image,
-                   VkImageSampler *sampler, uint32_t index);
+                   VkImageSampler *sampler, uint32_t frameIndex);
 
 private:
     void CreateDescriptorPool(uint32_t count);
@@ -96,12 +97,13 @@ private:
 
 class VkGraphicsPipeline {
 public:
-    VkGraphicsPipeline(const std::vector<VkShader *> &shaders, VkCore *vkCore,
+    VkGraphicsPipeline(VkCore *vkCore, const std::vector<VkShader *> &shaders,
                        VkExtent2D extent, VkRenderPass *renderPass);
     ~VkGraphicsPipeline();
 
     ::VkPipeline Pipeline() const { return mPipeline; }
     VkPipelineLayout Layout() const { return mPipelineLayout; }
+    VkRenderPass *RenderPass() const { return mRenderPass; }
     VkDescriptorSetLayout DescriptorSetLayout(uint32_t setIndex) const {
         return mDescriptorSetLayouts.at(setIndex);
     }
@@ -112,6 +114,10 @@ public:
     std::map<std::string, std::pair<uint32_t, uint32_t>> BindingMap() const {
         return mBindingMap;
     }
+    std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
+    PushConstantRanges() const {
+        return mPushConstantRanges;
+    }
 
 private:
     void CreatePipelineLayout();
@@ -119,17 +125,22 @@ private:
     void
     MergeDescriptorSetLayoutBindings(const std::vector<VkShader *> &shaders);
     void MergeBindingMaps(const std::vector<VkShader *> &shaders);
+    void MergePushConstantRanges(const std::vector<VkShader *> &shaders);
     void CreateDescriptorSetLayouts();
 
     VkCore *mVkCore;
     VkRenderPass *mRenderPass;
 
     VkPipelineLayout mPipelineLayout;
+
+    VkPipeline mPipeline;
+    VkExtent2D mExtent;
+
     std::vector<VkDescriptorSetLayout> mDescriptorSetLayouts;
     std::map<uint32_t, std::map<uint32_t, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
     std::map<std::string, std::pair<uint32_t, uint32_t>> mBindingMap;
-    VkPipeline mPipeline;
-    VkExtent2D mExtent;
+    std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
+        mPushConstantRanges;
 };
 } // namespace SnowEngine

@@ -1,5 +1,7 @@
 #include <SnowEngine.h>
 
+#include "ScenePanel.h"
+
 namespace SnowEditor {
 class Editor : public SnowEngine::Application {
 public:
@@ -37,6 +39,9 @@ public:
     virtual void OnRender() override;
 
 private:
+    void CreateSceneResources(uint32_t width, uint32_t height);
+    void CreateGuiResources();
+
     void OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers);
 
     void ResizeViewport(const ImVec2 &size);
@@ -47,13 +52,17 @@ private:
     SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
     uint32_t mSubscriptionId;
 
-    SnowEngine::VkRenderPass *mSceneRenderPass;
+    SnowEngine::VkRenderPass *mSceneRenderPass{nullptr};
     std::vector<SnowEngine::VkFramebuffer *> mSceneFramebuffers;
     std::vector<SnowEngine::VkImage *> mSceneImages;
     std::vector<SnowEngine::VkImage *> mSceneDepthImages;
 
+    SnowEngine::VkGraphicsPipeline *mScenePipeline{nullptr};
+
     std::vector<ImTextureID> mSceneTextureIds;
 
     SnowEngine::FramebufferResizedEvent mViewportResizedEvent;
+
+    ScenePanel mScenePanel;
 };
 } // namespace SnowEditor

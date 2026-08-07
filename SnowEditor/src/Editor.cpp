@@ -14,10 +14,20 @@ void Editor::OnInit() {
         RenderPass(), Framebuffers(), &Surface()->FramebufferResized());
     AddLayer(guiLayer);
 
+    std::vector<SnowEngine::VkShader *> shaders;
+    shaders.push_back(new SnowEngine::VkShader(
+        SnowEngine::Application::Get()->GraphicsCore(),
+        "SnowEngine/assets/shaders/default.vert", VK_SHADER_STAGE_VERTEX_BIT));
+    shaders.push_back(
+        new SnowEngine::VkShader(SnowEngine::Application::Get()->GraphicsCore(),
+                                 "SnowEngine/assets/shaders/default.frag",
+                                 VK_SHADER_STAGE_FRAGMENT_BIT));
+
     SnowEngine::Graphics *graphicsLayer = new SnowEngine::Graphics(
-        guiLayer->RenderPass(), guiLayer->Framebuffers(),
+        guiLayer->RenderPass(), shaders, guiLayer->Framebuffers(),
         &guiLayer->ViewportResized());
-    AddLayer(graphicsLayer);
+
+    AddGraphicsLayer(graphicsLayer);
 }
 
 void Editor::OnShutdown() {}
@@ -32,40 +42,10 @@ void GuiLayer::OnAttach() {
     mSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&GuiLayer::OnResize, this, std::placeholders::_1));
 
-    uint32_t imageCount =
-        SnowEngine::Application::Get()->Surface()->ImageCount();
-    SnowEngine::VkCore *core = SnowEngine::Application::Get()->GraphicsCore();
+    CreateSceneResources(1920, 1080);
+    CreateGuiResources();
 
-    mSceneImages.resize(imageCount);
-    mSceneDepthImages.resize(imageCount);
-    mSceneFramebuffers.resize(imageCount);
-    for (uint32_t i = 0; i < imageCount; i++) {
-        mSceneImages[i] = new SnowEngine::VkImage(
-            core, 1920, 1080, VK_FORMAT_R8G8B8A8_SRGB,
-            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        mSceneDepthImages[i] = new SnowEngine::VkImage(
-            core, 1920, 1080, VK_FORMAT_D32_SFLOAT,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-    }
-
-    mSceneRenderPass = new SnowEngine::VkRenderPass(core, mSceneImages[0],
-                                                    mSceneDepthImages[0]);
-
-    for (uint32_t i = 0; i < imageCount; i++) {
-        mSceneFramebuffers[i] = new SnowEngine::VkFramebuffer(
-            core, mSceneRenderPass, mSceneImages[i], mSceneDepthImages[i]);
-    }
-
-    mGui = new SnowEngine::VkGui(
-        core, SnowEngine::Application::Get()->GetWindow(), mRenderPass);
-
-    mSceneTextureIds.resize(imageCount);
-    for (uint32_t i = 0; i < imageCount; i++) {
-        mSceneTextureIds[i] = mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
-    }
+    mScenePanel.SetScene(SnowEngine::Application::Get()->ActiveScene());
 }
 
 void GuiLayer::OnDetach() {
@@ -118,16 +98,58 @@ void GuiLayer::OnRender() {
             viewportSize);
     }
     ImGui::End();
-
-    if (ImGui::Begin("Scene")) {
-    }
-    ImGui::End();
-
     ImGui::PopStyleVar(3);
+
+    mScenePanel.Render();
 
     mGui->End(commandBuffer);
 
     commandBuffer->EndRenderPass();
+}
+
+void GuiLayer::CreateGuiResources() {
+    uint32_t imageCount =
+        SnowEngine::Application::Get()->Surface()->ImageCount();
+    SnowEngine::VkCore *core = SnowEngine::Application::Get()->GraphicsCore();
+
+    mGui = new SnowEngine::VkGui(
+        core, SnowEngine::Application::Get()->GetWindow(), mRenderPass);
+
+    mSceneTextureIds.resize(imageCount);
+    for (uint32_t i = 0; i < imageCount; i++) {
+        mSceneTextureIds[i] = mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
+    }
+}
+
+void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {
+    uint32_t imageCount =
+        SnowEngine::Application::Get()->Surface()->ImageCount();
+    SnowEngine::VkCore *core = SnowEngine::Application::Get()->GraphicsCore();
+
+    mSceneImages.resize(imageCount);
+    mSceneDepthImages.resize(imageCount);
+    mSceneFramebuffers.resize(imageCount);
+    for (uint32_t i = 0; i < imageCount; i++) {
+        mSceneImages[i] = new SnowEngine::VkImage(
+            core, width, height, VK_FORMAT_R8G8B8A8_SRGB,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        mSceneDepthImages[i] = new SnowEngine::VkImage(
+            core, width, height, VK_FORMAT_D32_SFLOAT,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+    }
+
+    if (!mSceneRenderPass) {
+        mSceneRenderPass = new SnowEngine::VkRenderPass(core, mSceneImages[0],
+                                                        mSceneDepthImages[0]);
+    }
+
+    for (uint32_t i = 0; i < imageCount; i++) {
+        mSceneFramebuffers[i] = new SnowEngine::VkFramebuffer(
+            core, mSceneRenderPass, mSceneImages[i], mSceneDepthImages[i]);
+    }
 }
 
 void GuiLayer::OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers) {
@@ -144,28 +166,9 @@ void GuiLayer::ResizeViewport(const ImVec2 &size) {
         delete mSceneFramebuffers[i];
     }
 
-    mSceneImages.resize(mSceneImages.size());
-    mSceneDepthImages.resize(mSceneDepthImages.size());
-    mSceneFramebuffers.resize(mSceneFramebuffers.size());
+    CreateSceneResources(static_cast<uint32_t>(size.x),
+                         static_cast<uint32_t>(size.y));
 
-    for (uint32_t i = 0; i < mSceneImages.size(); i++) {
-        mSceneImages[i] = new SnowEngine::VkImage(
-            core, size.x, size.y, VK_FORMAT_R8G8B8A8_SRGB,
-            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        mSceneDepthImages[i] = new SnowEngine::VkImage(
-            core, size.x, size.y, VK_FORMAT_D32_SFLOAT,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-    }
-
-    for (uint32_t i = 0; i < mSceneFramebuffers.size(); i++) {
-        mSceneFramebuffers[i] = new SnowEngine::VkFramebuffer(
-            core, mSceneRenderPass, mSceneImages[i], mSceneDepthImages[i]);
-    }
-
-    SnowEngine::VkSurface *surface = SnowEngine::Application::Get()->Surface();
     mViewportResizedEvent(mSceneFramebuffers);
 
     for (uint32_t i = 0; i < mSceneFramebuffers.size(); i++) {

@@ -13,8 +13,8 @@ public:
     Texture(VkCore *core, const std::string &filePath);
     ~Texture();
 
-    void Bind(VkCommandBuffer *commandBuffer, VkDescriptorSet *descriptorSet,
-              const std::string &binding);
+    void Bind(VkDescriptorSet *descriptorSet, const std::string &binding,
+              uint32_t frameIndex);
 
 private:
     VkCore *mCore;

@@ -39,8 +39,33 @@ public:
                      uint32_t firstInstance = 0) const;
 
     void BindDescriptorSet(const VkGraphicsPipeline *pipeline,
-                           const VkDescriptorSet *descriptorSet,
-                           uint32_t setIndex = 0) const;
+                           const VkDescriptorSet *descriptorSet) const;
+
+    template <typename T>
+    void PushConstant(const VkGraphicsPipeline *pipeline,
+                      const std::string &name, const T &data) const {
+        std::map<std::string,
+                 std::pair<VkShaderStageFlags, VkPushConstantRange>>
+            pushConstantRanges = pipeline->PushConstantRanges();
+
+        auto it = pushConstantRanges.find(name);
+        if (it == pushConstantRanges.end()) {
+            LOG_WARNING("Push constant not found: {}", name);
+            return;
+        }
+        auto &[stageFlags, range] = it->second;
+
+        if (sizeof(T) > range.size) {
+            LOG_WARNING("Push constant size exceeds defined range for: {}. "
+                        "Defined size: {}, Pushed size: {}",
+                        name, range.size, sizeof(T));
+            return;
+        }
+
+        vkCmdPushConstants(mCommandBuffers[mCurrentCommandBufferIndex],
+                           pipeline->Layout(), stageFlags, range.offset,
+                           sizeof(T), &data);
+    }
 
 private:
     void CreateCommandPool(VkDevice device, uint32_t queueFamilyIndex);

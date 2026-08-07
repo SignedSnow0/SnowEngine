@@ -57,7 +57,7 @@ std::string readFile(const std::string &filePath) {
     return buffer;
 }
 
-VkShader::VkShader(const std::string &filePath, VkCore *vkCore,
+VkShader::VkShader(VkCore *vkCore, const std::string &filePath,
                    VkShaderStageFlagBits stage, const std::string &entryPoint)
     : mVkCore(vkCore), mStage(stage), mEntryPoint(entryPoint) {
     shaderc_shader_kind shaderKind = getShadercShaderKind(stage);
@@ -194,6 +194,23 @@ void VkShader::CreateDescriptorSetLayoutBindings(
 
         mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
         mBindingMap[resource.name] = {set, binding};
+    }
+
+    uint32_t pushConstantsOffset{0};
+    for (const spirv_cross::Resource &resource :
+         resources.push_constant_buffers) {
+        const spirv_cross::SPIRType &resourceType =
+            glslCompiler.get_type(resource.base_type_id);
+        uint32_t resourceSize =
+            glslCompiler.get_declared_struct_size(resourceType);
+
+        VkPushConstantRange range{};
+        range.stageFlags = mStage;
+        range.offset = pushConstantsOffset;
+        range.size = resourceSize;
+        mPushConstantRanges[resource.name] = range;
+
+        pushConstantsOffset += resourceSize;
     }
 }
 } // namespace SnowEngine
