@@ -16,6 +16,7 @@ struct ApplicationSettings {
     uint32_t WindowWidth{1280};
     uint32_t WindowHeight{720};
     bool WindowResizable{true};
+    bool WindowDecorated{true};
 
     bool UseDepth{false};
 };

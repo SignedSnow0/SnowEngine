@@ -13,6 +13,8 @@ public:
             SnowEngine::Application::CreateSettings();
 
         settings.WindowTitle = "SnowEditor";
+        settings.WindowDecorated = false;
+
         settings.UseDepth = false;
 
         return settings;
@@ -45,6 +47,8 @@ private:
     void OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers);
 
     void ResizeViewport(const ImVec2 &size);
+    void Begin();
+    void End();
 
     SnowEngine::VkGui *mGui;
     SnowEngine::VkRenderPass *mRenderPass;

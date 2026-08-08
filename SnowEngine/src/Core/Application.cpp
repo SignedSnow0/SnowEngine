@@ -22,7 +22,8 @@ void Application::Init(ApplicationSettings settings) {
 
     Window::Init();
     mWindow = new Window(settings.WindowTitle, settings.WindowWidth,
-                         settings.WindowHeight, settings.WindowResizable);
+                         settings.WindowHeight, settings.WindowResizable,
+                         settings.WindowDecorated);
 
     mVulkan = new VkCore(mWindow);
 

@@ -75,6 +75,7 @@ void GuiLayer::OnRender() {
         {{0.1f, 0.1f, 0.1f, 1.0f}});
 
     mGui->Begin(commandBuffer);
+    Begin();
 
     ImGui::DockSpaceOverViewport();
 
@@ -100,10 +101,10 @@ void GuiLayer::OnRender() {
     ImGui::End();
     ImGui::PopStyleVar(3);
 
+    End();
     mScenePanel.Render();
 
     mGui->End(commandBuffer);
-
     commandBuffer->EndRenderPass();
 }
 
@@ -175,4 +176,101 @@ void GuiLayer::ResizeViewport(const ImVec2 &size) {
         mSceneTextureIds[i] = mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
     }
 }
+
+void GuiLayer::Begin() {
+    SnowEngine::Window *window = SnowEngine::Application::Get()->GetWindow();
+
+    float titlebarHeight = 35.0f;
+
+    // 2. Create the DockSpace over the viewport, but pad the top so it doesn't
+    // overlap the titlebar
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImVec2 dockspacePos = viewport->Pos;
+    dockspacePos.y += titlebarHeight; // Push down past titlebar
+
+    ImVec2 dockspaceSize = viewport->Size;
+    dockspaceSize.y -= titlebarHeight; // Reduce height accordingly
+
+    ImGui::SetNextWindowPos(dockspacePos);
+    ImGui::SetNextWindowSize(dockspaceSize);
+    ImGui::SetNextWindowViewport(viewport->ID);
+
+    ImGuiWindowFlags host_window_flags =
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoNavFocus;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+
+    ImGui::Begin("DockSpaceHostWindow", NULL, host_window_flags);
+    ImGui::PopStyleVar(3);
+
+    // Submit the DockSpace (rest of your dockable panels will live inside this)
+    ImGuiID dockspace_id = ImGui::GetID("MyDockSpace");
+    ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+
+    ImGui::End(); // End DockSpaceHostWindow
+
+    // 3. Draw your Custom Titlebar on top (as a standalone window or overlay)
+    ImGui::SetNextWindowPos(viewport->Pos);
+    ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, titlebarHeight));
+
+    ImGuiWindowFlags titlebar_flags =
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar |
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::Begin("CustomTitleBarWindow", NULL, titlebar_flags);
+    ImGui::PopStyleVar();
+
+    // Titlebar text
+    ImGui::SetCursorPos(ImVec2(10, 8));
+    ImGui::Text(window->Title().c_str());
+
+    // Window Dragging logic via titlebar
+    if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) &&
+        ImGui::IsWindowHovered()) {
+        ImVec2 mouseDelta = ImGui::GetIO().MouseDelta;
+        uint32_t winX = window->PosX();
+        uint32_t winY = window->PosY();
+        window->SetPos((uint32_t)(winX + mouseDelta.x),
+                       (uint32_t)(winY + mouseDelta.y));
+    }
+
+    // Window Controls (Close / Minimize)
+    float buttonWidth = 40.0f;
+    ImGui::SameLine(viewport->Size.x - (buttonWidth * 3));
+    if (ImGui::Button("-", ImVec2(buttonWidth, titlebarHeight))) {
+        window->Minimize();
+    }
+
+    ImGui::SameLine();
+
+    // 2. Maximize / Restore Toggle Button
+    const char *maxButtonChar =
+        window->IsMaximized()
+            ? "r"
+            : "[ ]"; // Use "r" or restore symbol, or text like "1" / "2"
+    if (ImGui::Button(window->IsMaximized() ? "[]" : "[ ]",
+                      ImVec2(buttonWidth, titlebarHeight))) {
+        window->SetMaximized(!window->IsMaximized());
+    }
+
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                          ImVec4(1.0f, 0.3f, 0.3f, 1.0f));
+    if (ImGui::Button("X", ImVec2(buttonWidth, titlebarHeight))) {
+        window->SetShouldClose(true);
+    }
+    ImGui::PopStyleColor(2);
+
+    ImGui::End();
+}
+
+void GuiLayer::End() {}
 } // namespace SnowEditor
