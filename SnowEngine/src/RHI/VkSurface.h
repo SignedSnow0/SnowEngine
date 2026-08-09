@@ -39,7 +39,8 @@ public:
     ~VkSurface();
 
     static std::pair<VkSurface *, VkRenderPass *>
-    CreateSurface(VkCore *core, Window *window, bool useDepth = false);
+    CreateSurface(VkCore *core, Window *window, bool useDepth = false,
+                  VkFormat colorFormat = VK_FORMAT_B8G8R8A8_SRGB);
 
     VkExtent2D Extent() const { return mSwapchainExtent; }
     uint32_t ImageCount() const { return mImageCount; }
@@ -59,7 +60,7 @@ public:
 
 private:
     void CreateSurface();
-    void CreateSwapchain();
+    void CreateSwapchain(VkFormat preferedFormat);
     void CreateImages();
     void CreateFramebuffers();
     void CreateSyncObjects();

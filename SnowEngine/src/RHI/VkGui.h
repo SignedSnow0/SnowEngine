@@ -19,6 +19,12 @@ public:
     ImTextureID SetSceneFramebuffer(VkFramebuffer *sceneFramebuffers);
     void DeregisterSceneFramebuffer(ImTextureID textureId);
 
+    ImFont *LoadFont(const std::string &fontPath, bool isDefault = false,
+                     float size = 16.0f);
+
+    void LoadIconFont(const std::string &fontPath, const ImWchar *glyphRanges,
+                      float size = 16.0f);
+
 private:
     void CreateDescriptorPool();
     void CreateSceneSampler();

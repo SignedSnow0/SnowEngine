@@ -4,6 +4,9 @@
 
 #include <EntryPoint.h>
 
+#include "Colors.h"
+#include "Icons.h"
+
 SnowEngine::Application *SnowEngine::CreateApplication() {
     return new SnowEditor::Editor();
 }
@@ -46,6 +49,17 @@ void GuiLayer::OnAttach() {
     CreateGuiResources();
 
     mScenePanel.SetScene(SnowEngine::Application::Get()->ActiveScene());
+
+    mGui->LoadFont(
+        "SnowEditor/assets/fonts/Be_Vietnam_Pro/BeVietnamPro-Regular.ttf", true,
+        16.0f);
+
+    static const ImWchar glyphRanges[] = {ICON_MIN_CI, ICON_MAX_CI, 0};
+
+    mGui->LoadIconFont("SnowEditor/assets/fonts/codicon/codicon.ttf",
+                       glyphRanges, 16.0f);
+
+    SetColorTheme();
 }
 
 void GuiLayer::OnDetach() {
@@ -75,9 +89,8 @@ void GuiLayer::OnRender() {
         {{0.1f, 0.1f, 0.1f, 1.0f}});
 
     mGui->Begin(commandBuffer);
-    Begin();
 
-    ImGui::DockSpaceOverViewport();
+    DrawTitleBar();
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -101,7 +114,6 @@ void GuiLayer::OnRender() {
     ImGui::End();
     ImGui::PopStyleVar(3);
 
-    End();
     mScenePanel.Render();
 
     mGui->End(commandBuffer);
@@ -120,6 +132,56 @@ void GuiLayer::CreateGuiResources() {
     for (uint32_t i = 0; i < imageCount; i++) {
         mSceneTextureIds[i] = mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
     }
+}
+
+void GuiLayer::SetColorTheme() {
+    ImGuiStyle &style = ImGui::GetStyle();
+    ImVec4 *colors = style.Colors;
+
+    style.FrameRounding = 4.0f;
+    style.GrabRounding = 2.0f;
+
+    style.ScrollbarSize = 12.0f;
+    style.ScrollbarRounding = 4.0f;
+
+    style.TabRounding = 0.0f;
+
+    style.ColorButtonPosition = ImGuiDir_Left;
+
+    style.DockingSeparatorSize = 1.0f;
+
+    colors[ImGuiCol_Text] = Colors::Text;
+    colors[ImGuiCol_TextDisabled] = Colors::TextDisabled;
+    colors[ImGuiCol_PopupBg] = Colors::Background1; // Todo 240 alpha
+    colors[ImGuiCol_Border] = Colors::Foreground4;
+    colors[ImGuiCol_FrameBg] = Colors::Background3;
+    colors[ImGuiCol_FrameBgHovered] = Colors::Background4;
+    colors[ImGuiCol_FrameBgActive] = Colors::Background5;
+    colors[ImGuiCol_TitleBg] = Colors::Background1;
+    colors[ImGuiCol_TitleBgActive] = Colors::Background3;
+    colors[ImGuiCol_TitleBgCollapsed] = Colors::Background1;
+    colors[ImGuiCol_ScrollbarBg] = Colors::Transparent;
+    colors[ImGuiCol_ScrollbarGrab] = Colors::Background3;
+    colors[ImGuiCol_ScrollbarGrabHovered] = Colors::Background4;
+    colors[ImGuiCol_ScrollbarGrabActive] = Colors::Background5;
+    colors[ImGuiCol_CheckMark] = Colors::Foreground4;
+    colors[ImGuiCol_CheckboxSelectedBg] = Colors::Background3;
+    colors[ImGuiCol_SliderGrab] = Colors::Background5;
+    colors[ImGuiCol_SliderGrabActive] = Colors::Background4;
+    colors[ImGuiCol_Button] = Colors::Background3;
+    colors[ImGuiCol_ButtonHovered] = Colors::Background4;
+    colors[ImGuiCol_ButtonActive] = Colors::Background5;
+    colors[ImGuiCol_Header] = Colors::Background2;
+    colors[ImGuiCol_HeaderHovered] = Colors::Background3;
+    colors[ImGuiCol_HeaderActive] = Colors::Background4;
+    colors[ImGuiCol_ResizeGrip] = Colors::Transparent;
+    colors[ImGuiCol_ResizeGripHovered] = Colors::Transparent;
+    colors[ImGuiCol_ResizeGripActive] = Colors::Transparent;
+    colors[ImGuiCol_InputTextCursor] = Colors::Text;
+    colors[ImGuiCol_TabHovered] = Colors::Background4;
+    colors[ImGuiCol_Tab] = Colors::Background2;
+    colors[ImGuiCol_TabSelected] = Colors::Background3;
+    colors[ImGuiCol_TabSelectedOverline] = Colors::Background4;
 }
 
 void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {
@@ -177,100 +239,124 @@ void GuiLayer::ResizeViewport(const ImVec2 &size) {
     }
 }
 
-void GuiLayer::Begin() {
+void GuiLayer::DrawTitleBar() {
+    float titlebarHeight = 32.0f;
     SnowEngine::Window *window = SnowEngine::Application::Get()->GetWindow();
 
-    float titlebarHeight = 35.0f;
+    ImGuiViewport *viewport = ImGui::GetMainViewport();
 
-    // 2. Create the DockSpace over the viewport, but pad the top so it doesn't
-    // overlap the titlebar
-    const ImGuiViewport *viewport = ImGui::GetMainViewport();
-    ImVec2 dockspacePos = viewport->Pos;
-    dockspacePos.y += titlebarHeight; // Push down past titlebar
+    // Header
+    {
+        ImGui::SetNextWindowPos(viewport->Pos);
+        ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, titlebarHeight));
 
-    ImVec2 dockspaceSize = viewport->Size;
-    dockspaceSize.y -= titlebarHeight; // Reduce height accordingly
+        ImGuiWindowFlags titlebarFlags =
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar |
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
 
-    ImGui::SetNextWindowPos(dockspacePos);
-    ImGui::SetNextWindowSize(dockspaceSize);
-    ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 
-    ImGuiWindowFlags host_window_flags =
-        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar |
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
-        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
-        ImGuiWindowFlags_NoNavFocus;
+        ImGui::Begin("Header", nullptr, titlebarFlags);
+        // Title
+        {
+            ImVec2 textPos = ImGui::GetCursorScreenPos();
+            ImVec2 availSize = ImGui::GetContentRegionAvail();
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            const std::string text = window->Title();
+            ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
 
-    ImGui::Begin("DockSpaceHostWindow", NULL, host_window_flags);
-    ImGui::PopStyleVar(3);
+            float offsetX = (availSize.x - textSize.x) * 0.5f;
+            float offsetY = (availSize.y - textSize.y) * 0.5f;
 
-    // Submit the DockSpace (rest of your dockable panels will live inside this)
-    ImGuiID dockspace_id = ImGui::GetID("MyDockSpace");
-    ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+            ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPos().x + offsetX,
+                                       ImGui::GetCursorPos().y + offsetY));
 
-    ImGui::End(); // End DockSpaceHostWindow
+            ImGui::Text("%s", text.c_str());
+        }
 
-    // 3. Draw your Custom Titlebar on top (as a standalone window or overlay)
-    ImGui::SetNextWindowPos(viewport->Pos);
-    ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, titlebarHeight));
+        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) &&
+            ImGui::IsWindowHovered()) {
+            ImVec2 mouseDelta = ImGui::GetIO().MouseDelta;
+            uint32_t winX = window->PosX();
+            uint32_t winY = window->PosY();
+            window->SetPos((uint32_t)(winX + mouseDelta.x),
+                           (uint32_t)(winY + mouseDelta.y));
+        }
 
-    ImGuiWindowFlags titlebar_flags =
-        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar |
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
+        // Control buttons
+        {
+            float buttonWidth = 40.0f;
+            float buttonHeight = ImGui::GetWindowHeight();
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::Begin("CustomTitleBarWindow", NULL, titlebar_flags);
-    ImGui::PopStyleVar();
+            ImGui::SameLine(viewport->Size.x - (buttonWidth * 3));
 
-    // Titlebar text
-    ImGui::SetCursorPos(ImVec2(10, 8));
-    ImGui::Text(window->Title().c_str());
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+            ImGui::PushStyleColor(ImGuiCol_Button,
+                                  ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
-    // Window Dragging logic via titlebar
-    if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) &&
-        ImGui::IsWindowHovered()) {
-        ImVec2 mouseDelta = ImGui::GetIO().MouseDelta;
-        uint32_t winX = window->PosX();
-        uint32_t winY = window->PosY();
-        window->SetPos((uint32_t)(winX + mouseDelta.x),
-                       (uint32_t)(winY + mouseDelta.y));
+            ImGui::SetCursorPosY(0.0f);
+            if (ImGui::Button(ICON_CI_CHROME_MINIMIZE,
+                              ImVec2(buttonWidth, buttonHeight))) {
+                window->Minimize();
+            }
+
+            ImGui::SameLine();
+
+            ImGui::SetCursorPosY(0.0f);
+            if (ImGui::Button(window->IsMaximized() ? ICON_CI_CHROME_RESTORE
+                                                    : ICON_CI_CHROME_MAXIMIZE,
+                              ImVec2(buttonWidth, buttonHeight))) {
+                window->SetMaximized(!window->IsMaximized());
+            }
+
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Colors::Red);
+
+            ImGui::SetCursorPosY(0.0f);
+            if (ImGui::Button(ICON_CI_CHROME_CLOSE,
+                              ImVec2(buttonWidth, buttonHeight))) {
+                window->SetShouldClose(true);
+            }
+
+            ImGui::PopStyleColor(2);
+            ImGui::PopStyleVar(2);
+        }
+
+        ImGui::PopStyleVar(3);
+
+        ImGui::End();
     }
 
-    // Window Controls (Close / Minimize)
-    float buttonWidth = 40.0f;
-    ImGui::SameLine(viewport->Size.x - (buttonWidth * 3));
-    if (ImGui::Button("-", ImVec2(buttonWidth, titlebarHeight))) {
-        window->Minimize();
+    // Body
+    {
+        ImGui::SetNextWindowPos(
+            ImVec2(viewport->Pos.x, viewport->Pos.y + 30.0f));
+        ImGui::SetNextWindowSize(
+            ImVec2(viewport->Size.x, viewport->Size.y - 30.0f));
+        ImGui::SetNextWindowViewport(viewport->ID);
+
+        ImGuiWindowFlags windowFlags =
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar |
+            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
+            ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+
+        ImGui::Begin("BodyWindow", nullptr, windowFlags);
+
+        ImGui::PopStyleVar(3);
+
+        ImGui::DockSpace(ImGui::GetID("BodyDockSpace"), ImVec2(0.0f, 0.0f),
+                         ImGuiDockNodeFlags_None);
+
+        ImGui::End();
     }
-
-    ImGui::SameLine();
-
-    // 2. Maximize / Restore Toggle Button
-    const char *maxButtonChar =
-        window->IsMaximized()
-            ? "r"
-            : "[ ]"; // Use "r" or restore symbol, or text like "1" / "2"
-    if (ImGui::Button(window->IsMaximized() ? "[]" : "[ ]",
-                      ImVec2(buttonWidth, titlebarHeight))) {
-        window->SetMaximized(!window->IsMaximized());
-    }
-
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                          ImVec4(1.0f, 0.3f, 0.3f, 1.0f));
-    if (ImGui::Button("X", ImVec2(buttonWidth, titlebarHeight))) {
-        window->SetShouldClose(true);
-    }
-    ImGui::PopStyleColor(2);
-
-    ImGui::End();
 }
-
-void GuiLayer::End() {}
 } // namespace SnowEditor

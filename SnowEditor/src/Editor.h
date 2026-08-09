@@ -14,6 +14,10 @@ public:
 
         settings.WindowTitle = "SnowEditor";
         settings.WindowDecorated = false;
+        settings.WindowWidth = 1920;
+        settings.WindowHeight = 1080;
+
+        settings.WindowColorSpace = SnowEngine::ColorSpace::Linear;
 
         settings.UseDepth = false;
 
@@ -43,12 +47,12 @@ public:
 private:
     void CreateSceneResources(uint32_t width, uint32_t height);
     void CreateGuiResources();
+    void SetColorTheme();
 
     void OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers);
 
     void ResizeViewport(const ImVec2 &size);
-    void Begin();
-    void End();
+    void DrawTitleBar();
 
     SnowEngine::VkGui *mGui;
     SnowEngine::VkRenderPass *mRenderPass;

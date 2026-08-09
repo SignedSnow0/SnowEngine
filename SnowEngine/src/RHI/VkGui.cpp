@@ -50,6 +50,29 @@ void VkGui::DeregisterSceneFramebuffer(ImTextureID textureId) {
         reinterpret_cast<::VkDescriptorSet>(textureId));
 }
 
+ImFont *VkGui::LoadFont(const std::string &fontPath, bool isDefault,
+                        float size) {
+    ImGuiIO &io = ImGui::GetIO();
+    ImFont *font = io.Fonts->AddFontFromFileTTF(fontPath.c_str(), size);
+
+    ImGui::GetIO().Fonts->Build();
+
+    if (isDefault) {
+        io.FontDefault = font;
+    }
+    return font;
+}
+
+void VkGui::LoadIconFont(const std::string &fontPath,
+                         const ImWchar *glyphRanges, float size) {
+    ImGuiIO &io = ImGui::GetIO();
+    ImFontConfig config;
+    config.MergeMode = true;
+    config.PixelSnapH = true;
+
+    io.Fonts->AddFontFromFileTTF(fontPath.c_str(), size, &config, glyphRanges);
+}
+
 void VkGui::CreateDescriptorPool() {
     VkDescriptorPoolSize pool_sizes[] = {
         {VK_DESCRIPTOR_TYPE_SAMPLER, 1000},

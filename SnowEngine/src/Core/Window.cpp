@@ -69,6 +69,7 @@ void Window::SetMaximized(bool maximized) {
 
 void Window::SetShouldClose(bool shouldClose) {
     glfwSetWindowShouldClose(mWindow, shouldClose ? GLFW_TRUE : GLFW_FALSE);
+    
 }
 
 bool Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }

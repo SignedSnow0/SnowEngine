@@ -11,12 +11,15 @@
 #include "Window.h"
 
 namespace SnowEngine {
+enum class ColorSpace { Linear, sRGB };
+
 struct ApplicationSettings {
     std::string WindowTitle{"SnowEngine App"};
     uint32_t WindowWidth{1280};
     uint32_t WindowHeight{720};
     bool WindowResizable{true};
     bool WindowDecorated{true};
+    ColorSpace WindowColorSpace{ColorSpace::sRGB};
 
     bool UseDepth{false};
 };

@@ -60,14 +60,15 @@ VkSurface::~VkSurface() {
 }
 
 std::pair<VkSurface *, VkRenderPass *>
-VkSurface::CreateSurface(VkCore *core, Window *window, bool useDepth) {
+VkSurface::CreateSurface(VkCore *core, Window *window, bool useDepth,
+                         VkFormat colorFormat) {
     VkSurface *surface = new VkSurface();
     surface->mWindow = window;
     surface->mCore = core;
     surface->mUseDepth = useDepth;
 
     surface->CreateSurface();
-    surface->CreateSwapchain();
+    surface->CreateSwapchain(colorFormat);
     surface->CreateImages();
 
     VkRenderPass *renderPass =
@@ -154,7 +155,7 @@ void VkSurface::CreateSurface() {
                                      nullptr, &mSurface));
 }
 
-void VkSurface::CreateSwapchain() {
+void VkSurface::CreateSwapchain(VkFormat preferedFormat) {
     VkSurfaceCapabilitiesKHR capabilities;
     VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
         mCore->PhysicalDevice(), mSurface, &capabilities));
@@ -182,8 +183,7 @@ void VkSurface::CreateSwapchain() {
 
     VkSurfaceFormatKHR format = formats[0];
     for (const auto &availableFormat : formats) {
-        if (availableFormat.format == VK_FORMAT_B8G8R8A8_SRGB &&
-            availableFormat.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+        if (availableFormat.format == preferedFormat) {
             format = availableFormat;
         }
     }
@@ -318,7 +318,7 @@ void VkSurface::RecreateSwapchain() {
 
     vkDestroySwapchainKHR(mCore->Device(), mSwapchain, nullptr);
 
-    CreateSwapchain();
+    CreateSwapchain(mSwapchainImageFormat);
     CreateImages();
     CreateFramebuffers();
 

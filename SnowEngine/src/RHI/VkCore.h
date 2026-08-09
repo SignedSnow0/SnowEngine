@@ -41,7 +41,7 @@ public:
     Queue ComputeQueue() const { return mComputeQueue; }
 
     void WaitIdle() const;
-    void SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn);
+    void SubmitInstantCommand(std::function<void(::VkCommandBuffer)> fn);
 
 private:
     void CreateInstance();
@@ -67,7 +67,7 @@ private:
     VkDebugUtilsMessengerEXT mDebugMessenger;
 
     VkCommandPool mInstantCommandPool;
-    VkCommandBuffer mInstantCommandBuffer;
+    ::VkCommandBuffer mInstantCommandBuffer;
 
     Queue mGraphicsQueue;
     Queue mPresentQueue;

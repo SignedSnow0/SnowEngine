@@ -11,6 +11,18 @@
 namespace SnowEngine {
 Application *Application::sInstance{nullptr};
 
+VkFormat getImageFormat(ColorSpace colorSpace) {
+    switch (colorSpace) {
+    case ColorSpace::Linear:
+        return VK_FORMAT_B8G8R8A8_UNORM;
+    case ColorSpace::sRGB:
+        return VK_FORMAT_B8G8R8A8_SRGB;
+    default:
+        LOG_ERROR("Unsupported color space");
+        return VK_FORMAT_UNDEFINED;
+    }
+}
+
 void Application::Init(ApplicationSettings settings) {
     Logger::Init("SnowEngine.log");
 
@@ -28,7 +40,8 @@ void Application::Init(ApplicationSettings settings) {
     mVulkan = new VkCore(mWindow);
 
     auto [surface, renderPass] =
-        VkSurface::CreateSurface(mVulkan, mWindow, settings.UseDepth);
+        VkSurface::CreateSurface(mVulkan, mWindow, settings.UseDepth,
+                                 getImageFormat(settings.WindowColorSpace));
     mSurface = surface;
     mRenderPass = renderPass;
 
