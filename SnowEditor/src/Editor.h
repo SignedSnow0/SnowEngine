@@ -48,6 +48,7 @@ private:
     void CreateSceneResources(uint32_t width, uint32_t height);
     void CreateGuiResources();
     void SetColorTheme();
+    void DrawBorder(ImGuiViewport *viewport);
 
     void OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers);
 
@@ -70,6 +71,8 @@ private:
     std::vector<ImTextureID> mSceneTextureIds;
 
     SnowEngine::FramebufferResizedEvent mViewportResizedEvent;
+    bool mDraggingTitleBar{false};
+    ImVec2 mTitleBarDragOffset{0.0f, 0.0f};
 
     ScenePanel mScenePanel;
 };

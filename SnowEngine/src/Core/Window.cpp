@@ -21,32 +21,30 @@ Window::~Window() {
 }
 
 uint32_t Window::Width() const {
-    int width, height;
+    int32_t width, height;
     glfwGetFramebufferSize(mWindow, &width, &height);
     return static_cast<uint32_t>(width);
 }
 
 uint32_t Window::Height() const {
-    int width, height;
+    int32_t width, height;
     glfwGetFramebufferSize(mWindow, &width, &height);
     return static_cast<uint32_t>(height);
 }
 
-uint32_t Window::PosX() const {
-    int x, y;
+int32_t Window::PosX() const {
+    int32_t x, y;
     glfwGetWindowPos(mWindow, &x, &y);
-    return static_cast<uint32_t>(x);
+    return x;
 }
 
-uint32_t Window::PosY() const {
-    int x, y;
+int32_t Window::PosY() const {
+    int32_t x, y;
     glfwGetWindowPos(mWindow, &x, &y);
-    return static_cast<uint32_t>(y);
+    return y;
 }
 
-void Window::SetPos(uint32_t x, uint32_t y) {
-    glfwSetWindowPos(mWindow, static_cast<int>(x), static_cast<int>(y));
-}
+void Window::SetPos(int32_t x, int32_t y) { glfwSetWindowPos(mWindow, x, y); }
 
 void Window::Minimize() { glfwIconifyWindow(mWindow); }
 
@@ -69,7 +67,6 @@ void Window::SetMaximized(bool maximized) {
 
 void Window::SetShouldClose(bool shouldClose) {
     glfwSetWindowShouldClose(mWindow, shouldClose ? GLFW_TRUE : GLFW_FALSE);
-    
 }
 
 bool Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }

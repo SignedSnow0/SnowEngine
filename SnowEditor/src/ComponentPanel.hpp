@@ -4,6 +4,8 @@
 
 #include <SnowEngine.h>
 
+#include "Controls.h"
+
 namespace SnowEditor {
 class ComponentPanel {
 public:
@@ -65,9 +67,42 @@ private:
         SnowEngine::Entity entity, SnowEngine::TransformComponent &component) {
         bool modified = false;
 
-        modified |= ImGui::DragFloat3("Position", &component.Position.x, 0.1f);
-        modified |= ImGui::DragFloat3("Rotation", &component.Rotation.x, 0.1f);
-        modified |= ImGui::DragFloat3("Scale", &component.Scale.x, 0.1f);
+        ImGui::Text("Transform Component");
+
+        if (ImGui::BeginTable("TransformTable", 2,
+                              ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Translation");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Translation");
+            modified |= Controls::Vec3("", component.Position);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Rotation");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Rotation");
+            modified |=
+                Controls::Vec3("", component.Rotation, glm::vec3(0.0f), 1.0f,
+                               -360.0f, 360.0f, ImGuiSliderFlags_WrapAround);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Scale");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Scale");
+            modified |= Controls::Vec3("", component.Scale, glm::vec3(1.0f),
+                                       1.0f, 0.0f, FLT_MAX);
+            ImGui::PopID();
+
+            ImGui::EndTable();
+        }
 
         return modified;
     }

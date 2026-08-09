@@ -152,7 +152,7 @@ void GuiLayer::SetColorTheme() {
 
     colors[ImGuiCol_Text] = Colors::Text;
     colors[ImGuiCol_TextDisabled] = Colors::TextDisabled;
-    colors[ImGuiCol_PopupBg] = Colors::Background1; // Todo 240 alpha
+    colors[ImGuiCol_PopupBg] = Colors::Background1; // TODO: 240 alpha
     colors[ImGuiCol_Border] = Colors::Foreground4;
     colors[ImGuiCol_FrameBg] = Colors::Background3;
     colors[ImGuiCol_FrameBgHovered] = Colors::Background4;
@@ -277,13 +277,30 @@ void GuiLayer::DrawTitleBar() {
             ImGui::Text("%s", text.c_str());
         }
 
-        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) &&
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
             ImGui::IsWindowHovered()) {
-            ImVec2 mouseDelta = ImGui::GetIO().MouseDelta;
-            uint32_t winX = window->PosX();
-            uint32_t winY = window->PosY();
-            window->SetPos((uint32_t)(winX + mouseDelta.x),
-                           (uint32_t)(winY + mouseDelta.y));
+            ImVec2 mousePos = ImGui::GetMousePos();
+            ImVec2 windowPos(static_cast<float>(window->PosX()),
+                             static_cast<float>(window->PosY()));
+
+            mDraggingTitleBar = true;
+            mTitleBarDragOffset =
+                ImVec2(mousePos.x - windowPos.x, mousePos.y - windowPos.y);
+
+            if (window->IsMaximized()) {
+                window->SetMaximized(false);
+            }
+        }
+
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            mDraggingTitleBar = false;
+        }
+
+        if (mDraggingTitleBar && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            ImVec2 mousePos = ImGui::GetMousePos();
+            window->SetPos(
+                static_cast<int32_t>(mousePos.x - mTitleBarDragOffset.x),
+                static_cast<int32_t>(mousePos.y - mTitleBarDragOffset.y));
         }
 
         // Control buttons
@@ -331,12 +348,14 @@ void GuiLayer::DrawTitleBar() {
         ImGui::End();
     }
 
+    DrawBorder(viewport);
+
     // Body
     {
         ImGui::SetNextWindowPos(
-            ImVec2(viewport->Pos.x, viewport->Pos.y + 30.0f));
+            ImVec2(viewport->Pos.x, viewport->Pos.y + titlebarHeight));
         ImGui::SetNextWindowSize(
-            ImVec2(viewport->Size.x, viewport->Size.y - 30.0f));
+            ImVec2(viewport->Size.x, viewport->Size.y - titlebarHeight));
         ImGui::SetNextWindowViewport(viewport->ID);
 
         ImGuiWindowFlags windowFlags =
@@ -358,5 +377,20 @@ void GuiLayer::DrawTitleBar() {
 
         ImGui::End();
     }
+}
+
+void GuiLayer::DrawBorder(ImGuiViewport *viewport) {
+    SnowEngine::Window *window = SnowEngine::Application::Get()->GetWindow();
+    if (window->IsMaximized()) {
+        return;
+    }
+
+    ImDrawList *drawList = ImGui::GetForegroundDrawList(viewport);
+    ImVec2 min = viewport->Pos;
+    ImVec2 max(viewport->Pos.x + viewport->Size.x,
+               viewport->Pos.y + viewport->Size.y);
+
+    drawList->AddRect(min, max, ImGui::GetColorU32(Colors::Foreground4), 0.0f,
+                      0, 1.0f);
 }
 } // namespace SnowEditor

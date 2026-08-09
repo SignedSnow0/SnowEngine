@@ -14,12 +14,12 @@ public:
 
     uint32_t Width() const;
     uint32_t Height() const;
-    uint32_t PosX() const;
-    uint32_t PosY() const;
+    int32_t PosX() const;
+    int32_t PosY() const;
     bool IsMaximized() const;
     std::string Title() const;
 
-    void SetPos(uint32_t x, uint32_t y);
+    void SetPos(int32_t x, int32_t y);
 
     void Minimize();
     void SetMaximized(bool maximized);
