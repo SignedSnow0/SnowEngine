@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include <glm/glm.hpp>
@@ -22,14 +23,8 @@ struct TransformComponent {
 };
 
 struct ModelComponent {
-    ModelComponent(Model *model) : Model(model) {};
+    ModelComponent(std::shared_ptr<Model> model) : Model(model) {};
 
-    Model *Model;
-};
-
-struct MaterialComponent {
-    MaterialComponent(Material *material) : Material(material) {};
-
-    Material *Material;
+    std::shared_ptr<Model> Model;
 };
 } // namespace SnowEngine

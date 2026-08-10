@@ -9,10 +9,12 @@
 #include <GLFW/glfw3.h>
 
 namespace SnowEngine {
-VkFramebuffer::VkFramebuffer(VkCore *core, VkRenderPass *renderPass,
-                             VkImage *image, VkImage *depthImage)
-    : mCore(core), mImage(image), mRenderPass(renderPass),
-      mExtent(image->Extent()), mDepthImage(depthImage) {
+VkFramebuffer::VkFramebuffer(std::shared_ptr<VkCore> core,
+                             std::shared_ptr<VkRenderPass> renderPass,
+                             std::unique_ptr<VkImage> image,
+                             std::unique_ptr<VkImage> depthImage)
+    : mCore(core), mImage(std::move(image)), mRenderPass(renderPass),
+      mExtent(mImage->Extent()), mDepthImage(std::move(depthImage)) {
     CreateFramebuffer();
 }
 
@@ -39,43 +41,46 @@ void VkFramebuffer::CreateFramebuffer() {
                                  &mFramebuffer));
 }
 
+void VkFramebuffer::Resize(std::unique_ptr<VkImage> image,
+                           std::unique_ptr<VkImage> depthImage) {
+    mImage = std::move(image);
+    mDepthImage = std::move(depthImage);
+    mExtent = mImage->Extent();
+
+    vkDestroyFramebuffer(mCore->Device(), mFramebuffer, nullptr);
+    CreateFramebuffer();
+}
+
 VkSurface::~VkSurface() {
-    for (uint32_t i = 0; i < mSwapchainImages.size(); i++) {
+    for (uint32_t i = 0; i < mImageCount; i++) {
         vkDestroyFence(mCore->Device(), mInFlightFences[i], nullptr);
         vkDestroySemaphore(mCore->Device(), mImageAvailableSemaphores[i],
                            nullptr);
         vkDestroySemaphore(mCore->Device(), mRenderFinishedSemaphores[i],
                            nullptr);
-
-        delete mSwapchainFramebuffers[i];
-        delete mSwapchainImages[i];
-
-        if (mDepthImages[i]) {
-            delete mDepthImages[i];
-        }
     }
 
     vkDestroySwapchainKHR(mCore->Device(), mSwapchain, nullptr);
     vkDestroySurfaceKHR(mCore->Instance(), mSurface, nullptr);
 }
 
-std::pair<VkSurface *, VkRenderPass *>
-VkSurface::CreateSurface(VkCore *core, Window *window, bool useDepth,
+std::pair<std::shared_ptr<VkSurface>, std::shared_ptr<VkRenderPass>>
+VkSurface::CreateSurface(std::shared_ptr<VkCore> core,
+                         std::shared_ptr<Window> window, bool useDepth,
                          VkFormat colorFormat) {
-    VkSurface *surface = new VkSurface();
+    auto surface = std::make_shared<VkSurface>();
     surface->mWindow = window;
     surface->mCore = core;
     surface->mUseDepth = useDepth;
 
     surface->CreateSurface();
     surface->CreateSwapchain(colorFormat);
-    surface->CreateImages();
 
-    VkRenderPass *renderPass =
-        new VkRenderPass(core, surface, surface->mDepthImages[0]);
-    surface->mRenderPass = renderPass;
+    std::shared_ptr<VkRenderPass> renderPass = std::make_shared<VkRenderPass>(
+        core, surface->mColorFormat,
+        useDepth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED);
+    surface->CreateFramebuffers(renderPass);
 
-    surface->CreateFramebuffers();
     surface->CreateSyncObjects();
 
     return {surface, renderPass};
@@ -155,7 +160,7 @@ void VkSurface::CreateSurface() {
                                      nullptr, &mSurface));
 }
 
-void VkSurface::CreateSwapchain(VkFormat preferedFormat) {
+void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
     VkSurfaceCapabilitiesKHR capabilities;
     VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
         mCore->PhysicalDevice(), mSurface, &capabilities));
@@ -183,7 +188,7 @@ void VkSurface::CreateSwapchain(VkFormat preferedFormat) {
 
     VkSurfaceFormatKHR format = formats[0];
     for (const auto &availableFormat : formats) {
-        if (availableFormat.format == preferedFormat) {
+        if (availableFormat.format == preferredFormat) {
             format = availableFormat;
         }
     }
@@ -237,12 +242,14 @@ void VkSurface::CreateSwapchain(VkFormat preferedFormat) {
     VK_CHECK(vkCreateSwapchainKHR(mCore->Device(), &createInfo, nullptr,
                                   &mSwapchain));
 
-    mSwapchainImageFormat = format.format;
-    mSwapchainExtent = extent;
+    mColorFormat = format.format;
+    mExtent = extent;
     mMaxFramesInFlight = std::max(1u, mImageCount - 1);
 }
 
-void VkSurface::CreateImages() {
+void VkSurface::CreateImages(
+    std::vector<std::unique_ptr<VkImage>> &colorImages,
+    std::vector<std::unique_ptr<VkImage>> &depthImages) {
     uint32_t swapchainImageCount;
     VK_CHECK(vkGetSwapchainImagesKHR(mCore->Device(), mSwapchain,
                                      &swapchainImageCount, nullptr));
@@ -251,32 +258,35 @@ void VkSurface::CreateImages() {
                                      &swapchainImageCount,
                                      swapchainImages.data()));
 
-    mSwapchainImages.resize(swapchainImages.size());
-    mDepthImages.resize(swapchainImages.size());
+    colorImages.reserve(swapchainImageCount);
+    depthImages.reserve(swapchainImageCount);
 
-    for (uint32_t i = 0; i < mSwapchainImages.size(); i++) {
-        mSwapchainImages[i] =
-            new VkImage(mCore, swapchainImages[i], mSwapchainExtent.width,
-                        mSwapchainExtent.height, mSwapchainImageFormat);
+    for (uint32_t i = 0; i < swapchainImageCount; i++) {
+        colorImages.push_back(
+            std::make_unique<VkImage>(mCore, swapchainImages[i], mExtent.width,
+                                      mExtent.height, mColorFormat));
 
         if (mUseDepth) {
-            mDepthImages[i] =
-                new VkImage(mCore, mSwapchainExtent.width,
-                            mSwapchainExtent.height, VK_FORMAT_D32_SFLOAT,
-                            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            depthImages.push_back(std::make_unique<VkImage>(
+                mCore, mExtent.width, mExtent.height, VK_FORMAT_D32_SFLOAT,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL));
+
         } else {
-            mDepthImages[i] = nullptr;
+            depthImages.push_back(nullptr);
         }
     }
 }
 
-void VkSurface::CreateFramebuffers() {
-    mSwapchainFramebuffers.resize(mSwapchainImages.size());
+void VkSurface::CreateFramebuffers(std::shared_ptr<VkRenderPass> renderPass) {
+    std::vector<std::unique_ptr<VkImage>> colorImages;
+    std::vector<std::unique_ptr<VkImage>> depthImages;
+    CreateImages(colorImages, depthImages);
 
-    for (size_t i = 0; i < mSwapchainImages.size(); i++) {
-        mSwapchainFramebuffers[i] = new VkFramebuffer(
-            mCore, mRenderPass, mSwapchainImages[i], mDepthImages[i]);
+    for (size_t i = 0; i < colorImages.size(); i++) {
+        mFramebuffers.push_back(std::make_shared<VkFramebuffer>(
+            mCore, renderPass, std::move(colorImages[i]),
+            std::move(depthImages[i])));
     }
 }
 
@@ -284,7 +294,7 @@ void VkSurface::CreateSyncObjects() {
     VkSemaphoreCreateInfo semaphoreInfo{};
     semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 
-    for (size_t i = 0; i < mSwapchainImages.size(); i++) {
+    for (size_t i = 0; i < mImageCount; i++) {
         VkSemaphore imageAvailableSemaphore;
         VkSemaphore renderFinishedSemaphore;
         VkFence inFlightFence;
@@ -310,18 +320,19 @@ void VkSurface::CreateSyncObjects() {
 void VkSurface::RecreateSwapchain() {
     mCore->WaitIdle();
 
-    for (uint32_t i = 0; i < mSwapchainImages.size(); i++) {
-        delete mSwapchainFramebuffers[i];
-        delete mSwapchainImages[i];
-        delete mDepthImages[i];
-    }
-
     vkDestroySwapchainKHR(mCore->Device(), mSwapchain, nullptr);
 
-    CreateSwapchain(mSwapchainImageFormat);
-    CreateImages();
-    CreateFramebuffers();
+    CreateSwapchain(mColorFormat);
 
-    mFramebufferResizedEvent(mSwapchainFramebuffers);
+    std::vector<std::unique_ptr<VkImage>> colorImages;
+    std::vector<std::unique_ptr<VkImage>> depthImages;
+    CreateImages(colorImages, depthImages);
+
+    for (size_t i = 0; i < mFramebuffers.size(); i++) {
+        mFramebuffers[i]->Resize(std::move(colorImages[i]),
+                                 std::move(depthImages[i]));
+    }
+
+    mFramebufferResizedEvent(mFramebuffers);
 }
 } // namespace SnowEngine

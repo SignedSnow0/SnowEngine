@@ -48,23 +48,24 @@ struct Vertex {
     }
 };
 
-void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
-                VkDeviceSize size, VkDeviceSize srcOffset = 0,
-                VkDeviceSize dstOffset = 0);
-void CopyBufferToImage(VkCore *core, ::VkBuffer srcBuffer, ::VkImage dstImage,
-                       uint32_t width, uint32_t height);
+void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
+                ::VkBuffer dstBuffer, VkDeviceSize size,
+                VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
+void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
+                       ::VkImage dstImage, uint32_t width, uint32_t height);
 uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
                         VkMemoryPropertyFlags properties);
 VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
                               VkMemoryPropertyFlags properties,
                               VkMemoryRequirements memRequirements);
-void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
-                           VkImageLayout oldLayout, VkImageLayout newLayout);
+void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
+                           VkFormat format, VkImageLayout oldLayout,
+                           VkImageLayout newLayout);
 
 class VkBuffer {
 public:
-    VkBuffer(VkCore *core, VkDeviceSize size, VkBufferUsageFlags usage,
-             VkMemoryPropertyFlags properties);
+    VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
+             VkBufferUsageFlags usage, VkMemoryPropertyFlags properties);
     ~VkBuffer();
 
     ::VkBuffer Buffer() const { return mBuffer; }
@@ -72,7 +73,7 @@ public:
     VkDeviceSize Size() const { return mSize; }
 
 protected:
-    VkCore *mCore;
+    std::shared_ptr<VkCore> mCore;
     ::VkBuffer mBuffer;
     VkDeviceMemory mBufferMemory;
     VkDeviceSize mSize;
@@ -84,7 +85,8 @@ private:
 
 class VkVertexBuffer : public VkBuffer {
 public:
-    VkVertexBuffer(VkCore *core, const Vertex *data, uint32_t count);
+    VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
+                   uint32_t count);
 
     uint32_t Count() const { return mCount; }
 
@@ -94,7 +96,8 @@ private:
 
 class VkIndexBuffer : public VkBuffer {
 public:
-    VkIndexBuffer(VkCore *core, const uint32_t *data, uint32_t count);
+    VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
+                  uint32_t count);
 
     uint32_t Count() const { return mCount; }
 
@@ -104,11 +107,11 @@ private:
 
 template <typename T> class VkUniformBuffer : public VkBuffer {
 public:
-    VkUniformBuffer(VkCore *core)
+    VkUniformBuffer(std::shared_ptr<VkCore> core)
         : VkBuffer(core, sizeof(T), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {}
-    VkUniformBuffer(VkCore *core, const T *data)
+    VkUniformBuffer(std::shared_ptr<VkCore> core, const T *data)
         : VkBuffer(core, sizeof(T), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {
@@ -125,12 +128,12 @@ public:
 
 class VkImage {
 public:
-    VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
-            VkImageUsageFlags usage, VkImageLayout layout);
-    VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
-            const void *data);
-    VkImage(VkCore *core, ::VkImage image, uint32_t width, uint32_t height,
-            VkFormat format);
+    VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+            VkFormat format, VkImageUsageFlags usage, VkImageLayout layout);
+    VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+            VkFormat format, const void *data);
+    VkImage(std::shared_ptr<VkCore> core, ::VkImage image, uint32_t width,
+            uint32_t height, VkFormat format);
     ~VkImage();
 
     ::VkImage Image() const { return mImage; }
@@ -143,7 +146,7 @@ private:
     void CreateImage(VkImageUsageFlags usage);
     void CreateImageView(VkImageAspectFlags aspectFlags);
 
-    VkCore *mCore;
+    std::shared_ptr<VkCore> mCore;
 
     ::VkImage mImage;
     VkExtent2D mExtent;

@@ -11,12 +11,14 @@
 namespace SnowEngine {
 class VkGui {
 public:
-    VkGui(VkCore *core, Window *window, VkRenderPass *renderPass);
+    VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
+          std::shared_ptr<VkRenderPass> renderPass);
     ~VkGui();
 
-    void Begin(VkCommandBuffer *commandBuffer);
-    void End(VkCommandBuffer *commandBuffer);
-    ImTextureID SetSceneFramebuffer(VkFramebuffer *sceneFramebuffers);
+    void Begin(std::shared_ptr<VkCommandBuffer> commandBuffer);
+    void End(std::shared_ptr<VkCommandBuffer> commandBuffer);
+    ImTextureID
+    SetSceneFramebuffer(std::shared_ptr<VkFramebuffer> sceneFramebuffers);
     void DeregisterSceneFramebuffer(ImTextureID textureId);
 
     ImFont *LoadFont(const std::string &fontPath, bool isDefault = false,
@@ -30,9 +32,9 @@ private:
     void CreateSceneSampler();
     void InitImGui();
 
-    Window *mWindow;
-    VkCore *mCore;
-    VkRenderPass *mRenderPass;
+    std::shared_ptr<Window> mWindow;
+    std::shared_ptr<VkCore> mCore;
+    std::shared_ptr<VkRenderPass> mRenderPass;
 
     VkDescriptorPool mDescriptorPool;
     VkSampler mSceneSampler;

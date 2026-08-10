@@ -6,15 +6,14 @@
 namespace SnowEngine {
 class Mesh {
 public:
-    Mesh(const Vertex *vertices, size_t vertexCount);
-    Mesh(const Vertex *vertices, size_t vertexCount, const uint32_t *indices,
-         size_t indexCount);
-    ~Mesh();
+    Mesh(const Vertex *vertices, uint32_t vertexCount);
+    Mesh(const Vertex *vertices, uint32_t vertexCount, const uint32_t *indices,
+         uint32_t indexCount);
 
     void Draw(VkCommandBuffer *commandBuffer) const;
 
 private:
-    VkVertexBuffer *mVertexBuffer;
-    VkIndexBuffer *mIndexBuffer{nullptr};
+    std::shared_ptr<VkVertexBuffer> mVertexBuffer;
+    std::shared_ptr<VkIndexBuffer> mIndexBuffer{nullptr};
 };
 } // namespace SnowEngine

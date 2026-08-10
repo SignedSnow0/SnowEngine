@@ -3,7 +3,8 @@
 #include "VkBuffers.h"
 
 namespace SnowEngine {
-VkDescriptorSet::VkDescriptorSet(VkCore *vkCore, VkGraphicsPipeline *pipeline,
+VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
+                                 std::shared_ptr<VkGraphicsPipeline> pipeline,
                                  uint32_t setIndex, uint32_t count)
     : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex) {
     CreateDescriptorPool(count);
@@ -102,7 +103,8 @@ void VkDescriptorSet::CreateBindingMap() {
     }
 }
 
-VkImageSampler::VkImageSampler(VkCore *vkCore) : mVkCore(vkCore) {
+VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore)
+    : mVkCore(vkCore) {
     CreateSampler();
 }
 
@@ -129,11 +131,11 @@ void VkImageSampler::CreateSampler() {
         vkCreateSampler(mVkCore->Device(), &samplerInfo, nullptr, &mSampler));
 }
 
-VkGraphicsPipeline::VkGraphicsPipeline(VkCore *vkCore,
-                                       const std::vector<VkShader *> &shaders,
-                                       VkExtent2D extent,
-                                       VkRenderPass *renderPass)
-    : mVkCore(vkCore), mExtent(extent), mRenderPass(renderPass) {
+VkGraphicsPipeline::VkGraphicsPipeline(
+    std::shared_ptr<VkCore> vkCore,
+    const std::vector<std::shared_ptr<VkShader>> &shaders, VkExtent2D extent,
+    std::shared_ptr<VkRenderPass> renderPass)
+    : mVkCore(vkCore), mRenderPass(renderPass) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
 
@@ -141,7 +143,7 @@ VkGraphicsPipeline::VkGraphicsPipeline(VkCore *vkCore,
     MergePushConstantRanges(shaders);
 
     CreatePipelineLayout();
-    CreateGraphicsPipeline(shaders);
+    CreateGraphicsPipeline(shaders, extent);
 }
 
 VkGraphicsPipeline::~VkGraphicsPipeline() {
@@ -174,7 +176,7 @@ void VkGraphicsPipeline::CreatePipelineLayout() {
 }
 
 void VkGraphicsPipeline::CreateGraphicsPipeline(
-    const std::vector<VkShader *> &shaders) {
+    const std::vector<std::shared_ptr<VkShader>> &shaders, VkExtent2D extent) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
     for (const auto &shader : shaders) {
         shaderStages.push_back(shader->PipelineShaderStageCreateInfo());
@@ -213,14 +215,14 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
     VkViewport viewport{};
     viewport.x = 0.0f;
     viewport.y = 0.0f;
-    viewport.width = static_cast<float>(mExtent.width);
-    viewport.height = static_cast<float>(mExtent.height);
+    viewport.width = static_cast<float>(extent.width);
+    viewport.height = static_cast<float>(extent.height);
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
 
     VkRect2D scissor{};
     scissor.offset = {0, 0};
-    scissor.extent = mExtent;
+    scissor.extent = extent;
 
     VkPipelineViewportStateCreateInfo viewportState{};
     viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
@@ -315,7 +317,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
 }
 
 void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
-    const std::vector<VkShader *> &shaders) {
+    const std::vector<std::shared_ptr<VkShader>> &shaders) {
 
     for (const auto &shader : shaders) {
         const auto &shaderBindings = shader->DescriptorSetLayoutBindings();
@@ -356,7 +358,7 @@ void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
 }
 
 void VkGraphicsPipeline::MergeBindingMaps(
-    const std::vector<VkShader *> &shaders) {
+    const std::vector<std::shared_ptr<VkShader>> &shaders) {
     for (const auto &shader : shaders) {
         const auto &shaderBindingMap = shader->BindingMap();
         for (const auto &[name, setBinding] : shaderBindingMap) {
@@ -370,7 +372,7 @@ void VkGraphicsPipeline::MergeBindingMaps(
 }
 
 void VkGraphicsPipeline::MergePushConstantRanges(
-    const std::vector<VkShader *> &shaders) {
+    const std::vector<std::shared_ptr<VkShader>> &shaders) {
     uint32_t currentOffset{0};
     for (const auto &shader : shaders) {
         const auto &shaderPushConstantRanges = shader->PushConstantRanges();

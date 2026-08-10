@@ -28,15 +28,17 @@ class Application {
 public:
     virtual ~Application() = default;
 
-    Window *GetWindow() const { return mWindow; }
-    VkCommandBuffer *CommandBuffer() const { return mCommandBuffer; }
-    VkSurface *Surface() const { return mSurface; }
-    VkRenderPass *RenderPass() const { return mRenderPass; }
-    std::vector<VkFramebuffer *> Framebuffers() const {
+    std::shared_ptr<Window> GetWindow() const { return mWindow; }
+    std::shared_ptr<VkCommandBuffer> CommandBuffer() const {
+        return mCommandBuffer;
+    }
+    std::shared_ptr<VkSurface> Surface() const { return mSurface; }
+    std::shared_ptr<VkRenderPass> RenderPass() const { return mRenderPass; }
+    std::vector<std::shared_ptr<VkFramebuffer>> Framebuffers() const {
         return mSurface->Framebuffers();
     }
-    VkCore *GraphicsCore() const { return mVulkan; }
-    Scene *ActiveScene() const { return mScene; }
+    std::shared_ptr<VkCore> GraphicsCore() const { return mVulkan; }
+    std::shared_ptr<Scene> ActiveScene() const { return mScene; }
     Graphics *GraphicsLayer() const { return mGraphicsLayer; }
 
     void Run();
@@ -50,7 +52,7 @@ protected:
     virtual void OnInit() {};
     virtual void OnShutdown() {};
 
-    void AddGraphicsLayer(Graphics *graphicsLayer);
+    void AddGraphicsLayer(Graphics *qgraphicsLayer);
 
     void AddLayer(ILayer *layer);
     void RemoveLayer(ILayer *layer);
@@ -63,14 +65,14 @@ private:
     void Init(ApplicationSettings settings);
     void Shutdown();
 
-    Window *mWindow;
+    std::shared_ptr<Window> mWindow;
 
-    VkCore *mVulkan;
-    VkSurface *mSurface;
-    VkRenderPass *mRenderPass;
-    VkCommandBuffer *mCommandBuffer;
+    std::shared_ptr<VkCore> mVulkan;
+    std::shared_ptr<VkSurface> mSurface;
+    std::shared_ptr<VkRenderPass> mRenderPass;
+    std::shared_ptr<VkCommandBuffer> mCommandBuffer;
 
-    Scene *mScene;
+    std::shared_ptr<Scene> mScene;
 
     std::vector<ILayer *> mLayers;
     Graphics *mGraphicsLayer;

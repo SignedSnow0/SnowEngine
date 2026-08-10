@@ -8,9 +8,10 @@ class VkImage;
 
 class VkRenderPass {
 public:
-    VkRenderPass(VkCore *vkCore, VkSurface *surface,
+    VkRenderPass(std::shared_ptr<VkCore> vkCore, VkFormat colorFormat,
+                 VkFormat depthFormat = VK_FORMAT_UNDEFINED);
+    VkRenderPass(std::shared_ptr<VkCore> vkCore, VkImage *image,
                  VkImage *depthImage = nullptr);
-    VkRenderPass(VkCore *vkCore, VkImage *image, VkImage *depthImage = nullptr);
     ~VkRenderPass();
 
     ::VkRenderPass RenderPass() const { return mRenderPass; }
@@ -24,9 +25,9 @@ private:
                           VkAccessFlags dstAccessMask,
                           VkPipelineStageFlags srcStageMask,
                           VkPipelineStageFlags dstStageMas,
-                          VkImage *depthImage);
+                          VkFormat depthFormat);
 
-    VkCore *mVkCore;
+    std::shared_ptr<VkCore> mVkCore;
     ::VkRenderPass mRenderPass;
     bool mHasDepthAttachment;
 };

@@ -1,7 +1,8 @@
 #include "VkCommandBuffer.h"
 
 namespace SnowEngine {
-VkCommandBuffer::VkCommandBuffer(VkCore *core, uint32_t queueFamilyIndex,
+VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
+                                 uint32_t queueFamilyIndex,
                                  uint32_t commandBufferCount)
     : mCore(core) {
     CreateCommandPool(mCore->Device(), queueFamilyIndex);
@@ -74,8 +75,9 @@ void VkCommandBuffer::BindPipeline(const VkGraphicsPipeline *pipeline,
                     &scissor);
 }
 
-void VkCommandBuffer::Draw(VkVertexBuffer *vertexBuffer, uint32_t instanceCount,
-                           uint32_t firstVertex, uint32_t firstInstance) const {
+void VkCommandBuffer::Draw(const VkVertexBuffer *vertexBuffer,
+                           uint32_t instanceCount, uint32_t firstVertex,
+                           uint32_t firstInstance) const {
     ::VkBuffer vertexBuffers[] = {vertexBuffer->Buffer()};
     VkDeviceSize offsets[] = {0};
     vkCmdBindVertexBuffers(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
@@ -85,8 +87,8 @@ void VkCommandBuffer::Draw(VkVertexBuffer *vertexBuffer, uint32_t instanceCount,
               vertexBuffer->Count(), instanceCount, firstVertex, firstInstance);
 }
 
-void VkCommandBuffer::DrawIndexed(VkVertexBuffer *vertexBuffer,
-                                  VkIndexBuffer *indexBuffer,
+void VkCommandBuffer::DrawIndexed(const VkVertexBuffer *vertexBuffer,
+                                  const VkIndexBuffer *indexBuffer,
                                   uint32_t instanceCount, uint32_t firstIndex,
                                   int32_t vertexOffset,
                                   uint32_t firstInstance) const {

@@ -33,11 +33,11 @@ void Application::Init(ApplicationSettings settings) {
     sInstance = this;
 
     Window::Init();
-    mWindow = new Window(settings.WindowTitle, settings.WindowWidth,
-                         settings.WindowHeight, settings.WindowResizable,
-                         settings.WindowDecorated);
+    mWindow = std::make_shared<Window>(
+        settings.WindowTitle, settings.WindowWidth, settings.WindowHeight,
+        settings.WindowResizable, settings.WindowDecorated);
 
-    mVulkan = new VkCore(mWindow);
+    mVulkan = std::make_shared<VkCore>(mWindow);
 
     auto [surface, renderPass] =
         VkSurface::CreateSurface(mVulkan, mWindow, settings.UseDepth,
@@ -45,10 +45,10 @@ void Application::Init(ApplicationSettings settings) {
     mSurface = surface;
     mRenderPass = renderPass;
 
-    mCommandBuffer = new VkCommandBuffer(
+    mCommandBuffer = std::make_shared<VkCommandBuffer>(
         mVulkan, mVulkan->GraphicsQueue().Index, mSurface->ImageCount());
 
-    mScene = new Scene();
+    mScene = std::make_shared<Scene>();
 
     OnInit();
 }
@@ -64,13 +64,6 @@ void Application::Shutdown() {
     for (ILayer *layer : mLayers) {
         delete layer;
     }
-
-    delete mCommandBuffer;
-    delete mSurface;
-    delete mRenderPass;
-    delete mVulkan;
-
-    delete mWindow;
 
     Window::Shutdown();
     Logger::Shutdown();
@@ -110,7 +103,7 @@ void Application::Run() {
         }
 
         mCommandBuffer->EndCommandBuffer();
-        mSurface->SubmitCommandBuffer(mCommandBuffer);
+        mSurface->SubmitCommandBuffer(mCommandBuffer.get());
     }
 
     mVulkan->WaitIdle();

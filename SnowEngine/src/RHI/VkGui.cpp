@@ -6,7 +6,8 @@
 #include <backends/imgui_impl_vulkan.h>
 
 namespace SnowEngine {
-VkGui::VkGui(VkCore *core, Window *window, VkRenderPass *renderPass)
+VkGui::VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
+             std::shared_ptr<VkRenderPass> renderPass)
     : mCore(core), mWindow(window), mRenderPass(renderPass) {
     CreateDescriptorPool();
     CreateSceneSampler();
@@ -21,13 +22,13 @@ VkGui::~VkGui() {
     vkDestroyDescriptorPool(mCore->Device(), mDescriptorPool, nullptr);
 }
 
-void VkGui::Begin(VkCommandBuffer *commandBuffer) {
+void VkGui::Begin(std::shared_ptr<VkCommandBuffer> commandBuffer) {
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
 }
 
-void VkGui::End(VkCommandBuffer *commandBuffer) {
+void VkGui::End(std::shared_ptr<VkCommandBuffer> commandBuffer) {
     ImGui::Render();
 
     if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
@@ -39,7 +40,8 @@ void VkGui::End(VkCommandBuffer *commandBuffer) {
                                     commandBuffer->CommandBuffer());
 }
 
-ImTextureID VkGui::SetSceneFramebuffer(VkFramebuffer *sceneFramebuffer) {
+ImTextureID
+VkGui::SetSceneFramebuffer(std::shared_ptr<VkFramebuffer> sceneFramebuffer) {
     return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
         mSceneSampler, sceneFramebuffer->Image()->ImageView(),
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));

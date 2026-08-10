@@ -44,10 +44,6 @@ int32_t Window::PosY() const {
     return y;
 }
 
-void Window::SetPos(int32_t x, int32_t y) { glfwSetWindowPos(mWindow, x, y); }
-
-void Window::Minimize() { glfwIconifyWindow(mWindow); }
-
 bool Window::IsMaximized() const {
     return glfwGetWindowAttrib(mWindow, GLFW_MAXIMIZED) == GLFW_TRUE;
 }
@@ -56,6 +52,8 @@ std::string Window::Title() const {
     const char *title = glfwGetWindowTitle(mWindow);
     return title ? std::string(title) : std::string();
 }
+
+bool Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }
 
 void Window::SetMaximized(bool maximized) {
     if (maximized) {
@@ -69,7 +67,9 @@ void Window::SetShouldClose(bool shouldClose) {
     glfwSetWindowShouldClose(mWindow, shouldClose ? GLFW_TRUE : GLFW_FALSE);
 }
 
-bool Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }
+void Window::SetPos(int32_t x, int32_t y) { glfwSetWindowPos(mWindow, x, y); }
+
+void Window::Minimize() { glfwIconifyWindow(mWindow); }
 
 void Window::PollEvents() { glfwPollEvents(); }
 

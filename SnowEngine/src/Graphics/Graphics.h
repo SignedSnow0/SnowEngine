@@ -10,12 +10,17 @@
 namespace SnowEngine {
 class Graphics : public ILayer {
 public:
-    Graphics(VkRenderPass *renderPass, std::vector<VkShader *> shaders,
-             const std::vector<VkFramebuffer *> &framebuffers,
+    Graphics(const std::shared_ptr<VkRenderPass> &renderPass,
+             const std::vector<std::shared_ptr<VkShader>> &shaders,
+             const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers,
              FramebufferResizedEvent *framebufferResizedEvent);
 
-    VkRenderPass *RenderPass() const { return mRenderPass; }
-    VkGraphicsPipeline *Pipeline() const { return mPipeline; }
+    const std::shared_ptr<VkRenderPass> &RenderPass() const {
+        return mRenderPass;
+    }
+    const std::shared_ptr<VkGraphicsPipeline> &Pipeline() const {
+        return mPipeline;
+    }
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -28,15 +33,16 @@ private:
         glm::mat4 projection;
     } mCameraData;
 
-    void OnResize(std::vector<VkFramebuffer *> framebuffers);
+    void
+    OnResize(const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers);
 
-    VkRenderPass *mRenderPass;
-    std::vector<VkFramebuffer *> mFramebuffers;
+    std::shared_ptr<VkRenderPass> mRenderPass;
+    std::vector<std::shared_ptr<VkFramebuffer>> mFramebuffers;
     FramebufferResizedEvent *mFramebufferResizedEvent;
     uint32_t mSubscriptionId;
 
-    VkGraphicsPipeline *mPipeline;
-    VkDescriptorSet *mGlobalDescriptorSet;
-    VkUniformBuffer<Camera> *mCameraUniformBuffer;
+    std::shared_ptr<VkGraphicsPipeline> mPipeline;
+    std::unique_ptr<VkDescriptorSet> mGlobalDescriptorSet;
+    std::unique_ptr<VkUniformBuffer<Camera>> mCameraUniformBuffer;
 };
 } // namespace SnowEngine

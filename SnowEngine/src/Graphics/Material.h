@@ -10,10 +10,12 @@
 namespace SnowEngine {
 class Material {
 public:
-    Material(VkGraphicsPipeline *pipeline, uint32_t setIndex);
-    ~Material();
+    Material(const std::shared_ptr<VkGraphicsPipeline> &pipeline,
+             uint32_t setIndex);
 
-    VkGraphicsPipeline *Pipeline() const { return mPipeline; }
+    const std::shared_ptr<VkGraphicsPipeline> &Pipeline() const {
+        return mPipeline;
+    }
 
     void Bind(VkCommandBuffer *commandBuffer) const;
 
@@ -29,7 +31,7 @@ public:
     }
 
 private:
-    VkGraphicsPipeline *mPipeline;
-    VkDescriptorSet *mDescriptorSet;
+    std::shared_ptr<VkGraphicsPipeline> mPipeline;
+    std::unique_ptr<VkDescriptorSet> mDescriptorSet;
 };
 } // namespace SnowEngine

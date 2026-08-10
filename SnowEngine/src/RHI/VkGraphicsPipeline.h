@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,8 @@ class VkImageSampler;
 
 class VkDescriptorSet {
 public:
-    VkDescriptorSet(VkCore *vkCore, VkGraphicsPipeline *pipeline,
+    VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
+                    std::shared_ptr<VkGraphicsPipeline> pipeline,
                     uint32_t setIndex, uint32_t count);
     ~VkDescriptorSet();
 
@@ -24,6 +26,7 @@ public:
         return mDescriptorSets[index];
     }
     uint32_t SetIndex() const { return mSetIndex; }
+    std::shared_ptr<VkGraphicsPipeline> Pipeline() const { return mPipeline; }
 
     template <typename T>
     void BindUniformBuffer(uint32_t binding, VkUniformBuffer<T> *buffer,
@@ -72,8 +75,8 @@ private:
     void CreateDescriptorSets(uint32_t count);
     void CreateBindingMap();
 
-    VkCore *mVkCore;
-    VkGraphicsPipeline *mPipeline;
+    std::shared_ptr<VkCore> mVkCore;
+    std::shared_ptr<VkGraphicsPipeline> mPipeline;
 
     uint32_t mSetIndex;
     std::map<std::string, uint32_t> mBindingMap;
@@ -83,7 +86,7 @@ private:
 
 class VkImageSampler {
 public:
-    VkImageSampler(VkCore *vkCore);
+    VkImageSampler(std::shared_ptr<VkCore> vkCore);
     ~VkImageSampler();
 
     VkSampler Sampler() const { return mSampler; }
@@ -91,19 +94,21 @@ public:
 private:
     void CreateSampler();
 
-    VkCore *mVkCore;
+    std::shared_ptr<VkCore> mVkCore;
     VkSampler mSampler;
 };
 
 class VkGraphicsPipeline {
 public:
-    VkGraphicsPipeline(VkCore *vkCore, const std::vector<VkShader *> &shaders,
-                       VkExtent2D extent, VkRenderPass *renderPass);
+    VkGraphicsPipeline(std::shared_ptr<VkCore> vkCore,
+                       const std::vector<std::shared_ptr<VkShader>> &shaders,
+                       VkExtent2D extent,
+                       std::shared_ptr<VkRenderPass> renderPass);
     ~VkGraphicsPipeline();
 
     ::VkPipeline Pipeline() const { return mPipeline; }
     VkPipelineLayout Layout() const { return mPipelineLayout; }
-    VkRenderPass *RenderPass() const { return mRenderPass; }
+    std::shared_ptr<VkRenderPass> RenderPass() const { return mRenderPass; }
     VkDescriptorSetLayout DescriptorSetLayout(uint32_t setIndex) const {
         return mDescriptorSetLayouts.at(setIndex);
     }
@@ -121,20 +126,23 @@ public:
 
 private:
     void CreatePipelineLayout();
-    void CreateGraphicsPipeline(const std::vector<VkShader *> &shaders);
+    void CreateGraphicsPipeline(
+        const std::vector<std::shared_ptr<VkShader>> &shaders,
+        VkExtent2D extent);
+
+    void MergeDescriptorSetLayoutBindings(
+        const std::vector<std::shared_ptr<VkShader>> &shaders);
     void
-    MergeDescriptorSetLayoutBindings(const std::vector<VkShader *> &shaders);
-    void MergeBindingMaps(const std::vector<VkShader *> &shaders);
-    void MergePushConstantRanges(const std::vector<VkShader *> &shaders);
+    MergeBindingMaps(const std::vector<std::shared_ptr<VkShader>> &shaders);
+    void MergePushConstantRanges(
+        const std::vector<std::shared_ptr<VkShader>> &shaders);
     void CreateDescriptorSetLayouts();
 
-    VkCore *mVkCore;
-    VkRenderPass *mRenderPass;
+    std::shared_ptr<VkCore> mVkCore;
+    std::shared_ptr<VkRenderPass> mRenderPass;
 
     VkPipelineLayout mPipelineLayout;
-
     VkPipeline mPipeline;
-    VkExtent2D mExtent;
 
     std::vector<VkDescriptorSetLayout> mDescriptorSetLayouts;
     std::map<uint32_t, std::map<uint32_t, VkDescriptorSetLayoutBinding>>

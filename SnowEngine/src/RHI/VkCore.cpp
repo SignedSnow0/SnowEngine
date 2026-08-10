@@ -12,6 +12,7 @@ VkResult createDebugUtilsMessengerEXT(
     auto func = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(
         instance, "vkCreateDebugUtilsMessengerEXT");
     if (func != nullptr) {
+        LOG_INFO("Vulkan debug messenger created");
         return func(instance, pCreateInfo, pAllocator, pDebugMessenger);
     } else {
         return VK_ERROR_EXTENSION_NOT_PRESENT;
@@ -25,6 +26,7 @@ void destroyDebugUtilsMessengerEXT(VkInstance instance,
         instance, "vkDestroyDebugUtilsMessengerEXT");
     if (func != nullptr) {
         func(instance, debugMessenger, pAllocator);
+        LOG_INFO("Vulkan debug messenger destroyed");
     }
 }
 
@@ -62,14 +64,14 @@ debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
     return VK_FALSE;
 }
 
-VkCore::VkCore(Window *window)
-    : mInstance(VK_NULL_HANDLE), mPhysicalDevice(VK_NULL_HANDLE),
-      mDevice(VK_NULL_HANDLE) {
+VkCore::VkCore(std::weak_ptr<Window> window) {
     CreateInstance();
 
     VkSurfaceKHR surface;
-    if (glfwCreateWindowSurface(mInstance, window->NativeWindow(), nullptr,
-                                &surface) != VK_SUCCESS) {
+    if (glfwCreateWindowSurface(mInstance, window.lock()->NativeWindow(),
+                                nullptr, &surface) != VK_SUCCESS) {
+        LOG_ERROR("Failed to create window surface");
+        return;
     }
 
     const std::vector<const char *> requiredExtensions = {

@@ -15,24 +15,21 @@ stbi_uc *LoadImage(const std::string &filePath, int *width, int *height,
     return data;
 }
 
-Texture::Texture(VkCore *core, const std::string &filePath) : mCore(core) {
+Texture::Texture(std::shared_ptr<VkCore> core, const std::string &filePath)
+    : mCore(core) {
     int width, height, channels;
     stbi_uc *data = LoadImage(filePath, &width, &height, &channels);
 
-    mImage = new VkImage(mCore, width, height, VK_FORMAT_R8G8B8A8_SRGB, data);
+    mImage = std::make_unique<VkImage>(mCore, width, height,
+                                       VK_FORMAT_R8G8B8A8_SRGB, data);
 
     stbi_image_free(data);
 
-    mSampler = new VkImageSampler(mCore);
-}
-
-Texture::~Texture() {
-    delete mImage;
-    delete mSampler;
+    mSampler = std::make_unique<VkImageSampler>(mCore);
 }
 
 void Texture::Bind(VkDescriptorSet *descriptorSet, const std::string &binding,
                    uint32_t frameIndex) {
-    descriptorSet->BindImage(binding, mImage, mSampler, frameIndex);
+    descriptorSet->BindImage(binding, mImage.get(), mSampler.get(), frameIndex);
 }
 } // namespace SnowEngine

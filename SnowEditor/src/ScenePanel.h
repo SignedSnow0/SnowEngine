@@ -11,12 +11,12 @@ class ScenePanel {
 public:
     ScenePanel() : mComponentPanel(&mSelectedEntity) {}
 
-    void SetScene(SnowEngine::Scene *scene) { mScene = scene; }
+    void SetScene(std::shared_ptr<SnowEngine::Scene> scene) { mScene = scene; }
 
     void Render();
 
 private:
-    SnowEngine::Scene *mScene{nullptr};
+    std::shared_ptr<SnowEngine::Scene> mScene{nullptr};
     std::optional<SnowEngine::Entity> mSelectedEntity;
     ComponentPanel mComponentPanel;
 };

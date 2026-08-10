@@ -42,7 +42,7 @@ void ScenePanel::Render() {
                             ImGui::MenuItem("Model Component")) {
                             std::string filePath;
                             if (SnowEngine::OpenFileDialog(filePath)) {
-                                SnowEngine::Model *model =
+                                std::shared_ptr<SnowEngine::Model> model =
                                     SnowEngine::AssetLoader::LoadModel(
                                         filePath.c_str());
                                 entity.AddComponent<SnowEngine::ModelComponent>(
@@ -74,15 +74,6 @@ void ScenePanel::Render() {
                     if (ImGui::IsItemClicked()) {
                         mComponentPanel
                             .SetSelectedComponent<SnowEngine::ModelComponent>();
-                        mSelectedEntity.emplace(entity);
-                    }
-                }
-
-                if (entity.HasComponent<SnowEngine::MaterialComponent>()) {
-                    ImGui::Text("Material");
-                    if (ImGui::IsItemClicked()) {
-                        mComponentPanel.SetSelectedComponent<
-                            SnowEngine::MaterialComponent>();
                         mSelectedEntity.emplace(entity);
                     }
                 }

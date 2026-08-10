@@ -29,7 +29,7 @@ struct Queue {
 
 class VkCore {
 public:
-    VkCore(Window *window);
+    VkCore(std::weak_ptr<Window> window);
     ~VkCore();
 
     VkInstance Instance() const { return mInstance; }

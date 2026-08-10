@@ -14,10 +14,11 @@ class AssetLoader {
 public:
     AssetLoader() = delete;
 
-    static Model *LoadModel(const std::string &path);
+    static std::shared_ptr<Model> LoadModel(const std::string &path);
 
 private:
     static Model *ProcessNode(aiNode *node, const aiScene *scene);
-    static Mesh *ProcessMesh(aiMesh *mesh, const aiScene *scene);
+    static std::shared_ptr<Mesh> ProcessMesh(aiMesh *mesh,
+                                             const aiScene *scene);
 };
 } // namespace SnowEngine

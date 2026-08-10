@@ -29,12 +29,6 @@ public:
                 SnowEngine::ModelComponent &modelComponent =
                     entity.GetComponent<SnowEngine::ModelComponent>();
                 modified |= Draw(entity, modelComponent);
-            } else if (std::any_cast<SnowEngine::MaterialComponent>(
-                           &mSelectedComponent) &&
-                       entity.HasComponent<SnowEngine::MaterialComponent>()) {
-                SnowEngine::MaterialComponent &materialComponent =
-                    entity.GetComponent<SnowEngine::MaterialComponent>();
-                modified |= Draw(entity, materialComponent);
             }
         }
         ImGui::End();
@@ -116,20 +110,9 @@ private:
         if (ImGui::Button("Change Model")) {
             std::string filePath;
             if (SnowEngine::OpenFileDialog(filePath)) {
-                SnowEngine::Model *model =
+                std::shared_ptr<SnowEngine::Model> model =
                     SnowEngine::AssetLoader::LoadModel(filePath.c_str());
             }
-        }
-
-        return modified;
-    }
-
-    template <>
-    bool Draw<SnowEngine::MaterialComponent>(
-        SnowEngine::Entity entity, SnowEngine::MaterialComponent &component) {
-        bool modified = false;
-
-        if (ImGui::Button("Change Material")) {
         }
 
         return modified;

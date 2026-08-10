@@ -10,15 +10,15 @@
 namespace SnowEngine {
 class Texture {
 public:
-    Texture(VkCore *core, const std::string &filePath);
-    ~Texture();
+    Texture(std::shared_ptr<VkCore> core, const std::string &filePath);
 
     void Bind(VkDescriptorSet *descriptorSet, const std::string &binding,
               uint32_t frameIndex);
 
 private:
-    VkCore *mCore;
-    VkImage *mImage;
-    VkImageSampler *mSampler;
+    std::shared_ptr<VkCore> mCore;
+
+    std::unique_ptr<VkImage> mImage;
+    std::unique_ptr<VkImageSampler> mSampler;
 };
 } // namespace SnowEngine

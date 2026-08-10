@@ -6,17 +6,15 @@
 namespace SnowEngine {
 class Model {
 public:
-    ~Model();
-
     void Draw(VkCommandBuffer *commandBuffer) const;
 
 private:
     Model() = default;
 
-    std::vector<Mesh *> mMeshes;
-    std::vector<Material *> mMaterials;
+    std::vector<std::shared_ptr<Mesh>> mMeshes;
+    std::vector<std::shared_ptr<Material>> mMaterials;
 
-    std::vector<Model *> mChildren;
+    std::vector<std::unique_ptr<Model>> mChildren;
 
     friend class AssetLoader;
 };

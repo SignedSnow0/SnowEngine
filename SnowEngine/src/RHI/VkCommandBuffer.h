@@ -9,7 +9,7 @@
 namespace SnowEngine {
 class VkCommandBuffer {
 public:
-    VkCommandBuffer(VkCore *core, uint32_t queueFamilyIndex,
+    VkCommandBuffer(std::shared_ptr<VkCore> core, uint32_t queueFamilyIndex,
                     uint32_t commandBufferCount = 1);
     ~VkCommandBuffer();
 
@@ -31,9 +31,10 @@ public:
     void EndRenderPass() const;
     void BindPipeline(const VkGraphicsPipeline *pipeline, VkExtent2D extent,
                       VkExtent2D offset) const;
-    void Draw(VkVertexBuffer *vertexBuffer, uint32_t instanceCount = 1,
+    void Draw(const VkVertexBuffer *vertexBuffer, uint32_t instanceCount = 1,
               uint32_t firstVertex = 0, uint32_t firstInstance = 0) const;
-    void DrawIndexed(VkVertexBuffer *vertexBuffer, VkIndexBuffer *indexBuffer,
+    void DrawIndexed(const VkVertexBuffer *vertexBuffer,
+                     const VkIndexBuffer *indexBuffer,
                      uint32_t instanceCount = 1, uint32_t firstIndex = 0,
                      int32_t vertexOffset = 0,
                      uint32_t firstInstance = 0) const;
@@ -71,7 +72,7 @@ private:
     void CreateCommandPool(VkDevice device, uint32_t queueFamilyIndex);
     void CreateCommandBuffers(VkDevice device, uint32_t commandBufferCount);
 
-    VkCore *mCore;
+    std::shared_ptr<VkCore> mCore;
 
     uint32_t mCurrentCommandBufferIndex{0};
     VkCommandPool mCommandPool;

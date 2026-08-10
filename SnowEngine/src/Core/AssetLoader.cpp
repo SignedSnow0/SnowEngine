@@ -40,26 +40,32 @@ void FillTextureCache(const std::string &directory, const aiScene *scene) {
     }
 }
 
-Material *CreateMaterial(const aiMesh *mesh, const aiScene *scene) {
+std::shared_ptr<Material> CreateMaterial(const aiMesh *mesh,
+                                         const aiScene *scene) {
     aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
 
-    static VkShader *vertexShader = new VkShader(
+    static std::shared_ptr<VkShader> vertexShader = std::make_shared<VkShader>(
         Application::Get()->GraphicsCore(),
         "SnowEngine/assets/shaders/default.vert", VK_SHADER_STAGE_VERTEX_BIT);
-    static VkShader *fragmentShader = new VkShader(
-        Application::Get()->GraphicsCore(),
-        "SnowEngine/assets/shaders/default.frag", VK_SHADER_STAGE_FRAGMENT_BIT);
+    static std::shared_ptr<VkShader> fragmentShader =
+        std::make_shared<VkShader>(Application::Get()->GraphicsCore(),
+                                   "SnowEngine/assets/shaders/default.frag",
+                                   VK_SHADER_STAGE_FRAGMENT_BIT);
 
-    static VkGraphicsPipeline *pipeline = new VkGraphicsPipeline(
-        Application::Get()->GraphicsCore(), {vertexShader, fragmentShader},
-        Application::Get()->Surface()->Extent(),
-        Application::Get()->RenderPass());
+    static std::shared_ptr<VkGraphicsPipeline> pipeline =
+        std::make_shared<VkGraphicsPipeline>(
+            Application::Get()->GraphicsCore(),
+            std::vector<std::shared_ptr<VkShader>>{vertexShader,
+                                                   fragmentShader},
+            Application::Get()->Surface()->Extent(),
+            Application::Get()->RenderPass());
     uint32_t setIndex = 1;
 
     if (sTextureCache.find(mesh->mMaterialIndex) != sTextureCache.end()) {
         Texture *texture = sTextureCache[mesh->mMaterialIndex];
 
-        Material *newMaterial = new Material(pipeline, setIndex);
+        std::shared_ptr<Material> newMaterial =
+            std::make_shared<Material>(pipeline, setIndex);
         newMaterial->SetTexture("albedo", texture);
 
         return newMaterial;
@@ -71,7 +77,7 @@ Material *CreateMaterial(const aiMesh *mesh, const aiScene *scene) {
     }
 }
 
-Model *AssetLoader::LoadModel(const std::string &path) {
+std::shared_ptr<Model> AssetLoader::LoadModel(const std::string &path) {
     Assimp::Importer importer;
 
     const aiScene *scene = importer.ReadFile(
@@ -88,22 +94,23 @@ Model *AssetLoader::LoadModel(const std::string &path) {
     std::string directory = std::filesystem::path(path).parent_path().string();
     FillTextureCache(directory, scene);
 
-    return ProcessNode(scene->mRootNode, scene);
+    return std::shared_ptr<Model>(ProcessNode(scene->mRootNode, scene));
 }
 
 Model *AssetLoader::ProcessNode(aiNode *node, const aiScene *scene) {
     Model *model = new Model();
     model->mChildren.reserve(node->mNumChildren);
     for (uint32_t i = 0; i < node->mNumChildren; i++) {
-        model->mChildren.push_back(ProcessNode(node->mChildren[i], scene));
+        model->mChildren.push_back(
+            std::unique_ptr<Model>(ProcessNode(node->mChildren[i], scene)));
     }
 
     model->mMeshes.reserve(node->mNumMeshes);
     for (uint32_t i = 0; i < node->mNumMeshes; i++) {
         aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
 
-        Mesh *newMesh = ProcessMesh(mesh, scene);
-        Material *newMaterial = CreateMaterial(mesh, scene);
+        std::shared_ptr<Mesh> newMesh = ProcessMesh(mesh, scene);
+        std::shared_ptr<Material> newMaterial = CreateMaterial(mesh, scene);
 
         model->mMeshes.push_back(newMesh);
         model->mMaterials.push_back(newMaterial);
@@ -112,7 +119,8 @@ Model *AssetLoader::ProcessNode(aiNode *node, const aiScene *scene) {
     return model;
 }
 
-Mesh *AssetLoader::ProcessMesh(aiMesh *mesh, const aiScene *scene) {
+std::shared_ptr<Mesh> AssetLoader::ProcessMesh(aiMesh *mesh,
+                                               const aiScene *scene) {
     std::vector<Vertex> vertices(mesh->mNumVertices);
     for (uint32_t i = 0; i < mesh->mNumVertices; i++) {
         Vertex vertex;
@@ -140,7 +148,8 @@ Mesh *AssetLoader::ProcessMesh(aiMesh *mesh, const aiScene *scene) {
         }
     }
 
-    return new Mesh(vertices.data(), vertices.size(), indices.data(),
-                    indices.size());
+    return std::make_shared<Mesh>(
+        vertices.data(), static_cast<uint32_t>(vertices.size()), indices.data(),
+        static_cast<uint32_t>(indices.size()));
 }
 } // namespace SnowEngine

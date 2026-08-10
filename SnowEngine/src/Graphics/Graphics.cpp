@@ -8,40 +8,38 @@
 #include "Mesh.h"
 
 namespace SnowEngine {
-Graphics::Graphics(VkRenderPass *renderPass, std::vector<VkShader *> shaders,
-                   const std::vector<VkFramebuffer *> &framebuffers,
-                   FramebufferResizedEvent *framebufferResizedEvent)
+Graphics::Graphics(
+    const std::shared_ptr<VkRenderPass> &renderPass,
+    const std::vector<std::shared_ptr<VkShader>> &shaders,
+    const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers,
+    FramebufferResizedEvent *framebufferResizedEvent)
     : mRenderPass(renderPass), mFramebuffers(framebuffers),
       mFramebufferResizedEvent(framebufferResizedEvent) {
-    mPipeline =
-        new VkGraphicsPipeline(Application::Get()->GraphicsCore(), shaders,
-                               mFramebuffers[0]->Extent(), mRenderPass);
+    mPipeline = std::make_shared<VkGraphicsPipeline>(
+        Application::Get()->GraphicsCore(), shaders, mFramebuffers[0]->Extent(),
+        mRenderPass);
 }
 
 void Graphics::OnAttach() {
     mSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&Graphics::OnResize, this, std::placeholders::_1));
 
-    SnowEngine::VkCore *core = SnowEngine::Application::Get()->GraphicsCore();
+    std::shared_ptr<SnowEngine::VkCore> core =
+        SnowEngine::Application::Get()->GraphicsCore();
 
-    mCameraUniformBuffer = new VkUniformBuffer<Camera>(core);
+    mCameraUniformBuffer = std::make_unique<VkUniformBuffer<Camera>>(core);
 
-    mGlobalDescriptorSet = new VkDescriptorSet(
+    mGlobalDescriptorSet = std::make_unique<VkDescriptorSet>(
         core, mPipeline, 0, Application::Get()->Surface()->ImageCount());
 
     for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
-        mGlobalDescriptorSet->BindUniformBuffer("Camera", mCameraUniformBuffer,
-                                                i);
+        mGlobalDescriptorSet->BindUniformBuffer("Camera",
+                                                mCameraUniformBuffer.get(), i);
     }
 }
 
 void Graphics::OnDetach() {
     mFramebufferResizedEvent->Unsubscribe(mSubscriptionId);
-
-    delete mPipeline;
-    delete mCameraUniformBuffer;
-    delete mGlobalDescriptorSet;
-    delete mRenderPass;
 }
 
 void Graphics::OnUpdate(float dt) {
@@ -59,34 +57,39 @@ void Graphics::OnUpdate(float dt) {
 }
 
 void Graphics::OnRender() {
-    VkCommandBuffer *commandBuffer = Application::Get()->CommandBuffer();
+    std::shared_ptr<SnowEngine::VkCommandBuffer> commandBuffer =
+        Application::Get()->CommandBuffer();
 
     commandBuffer->BeginRenderPass(
-        mRenderPass, mFramebuffers[commandBuffer->CurrentCommandBufferIndex()],
+        mRenderPass.get(),
+        mFramebuffers[commandBuffer->CurrentCommandBufferIndex()].get(),
         {{0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 0}});
 
-    Scene *scene = Application::Get()->ActiveScene();
+    std::shared_ptr<SnowEngine::Scene> scene =
+        Application::Get()->ActiveScene();
 
     commandBuffer->BindPipeline(
-        mPipeline, Application::Get()->Surface()->Extent(), {0, 0});
+        mPipeline.get(), Application::Get()->Surface()->Extent(), {0, 0});
 
-    commandBuffer->BindDescriptorSet(mPipeline, mGlobalDescriptorSet);
+    commandBuffer->BindDescriptorSet(mPipeline.get(),
+                                     mGlobalDescriptorSet.get());
 
     scene->ForEach<TransformComponent, ModelComponent>(
         [&](Entity entity, const TransformComponent &transform,
             const ModelComponent &model) {
             glm::mat4 modelMatrix = transform.Model();
 
-            commandBuffer->PushConstant(mPipeline, "pushConstants",
+            commandBuffer->PushConstant(mPipeline.get(), "pushConstants",
                                         modelMatrix);
 
-            model.Model->Draw(commandBuffer);
+            model.Model->Draw(commandBuffer.get());
         });
 
     commandBuffer->EndRenderPass();
 }
 
-void Graphics::OnResize(std::vector<VkFramebuffer *> framebuffers) {
+void Graphics::OnResize(
+    const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers) {
     mFramebuffers = framebuffers;
 }
 } // namespace SnowEngine

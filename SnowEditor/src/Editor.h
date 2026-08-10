@@ -27,12 +27,16 @@ public:
 
 class GuiLayer : public SnowEngine::ILayer {
 public:
-    GuiLayer(SnowEngine::VkRenderPass *renderPass,
-             const std::vector<SnowEngine::VkFramebuffer *> &framebuffers,
+    GuiLayer(std::shared_ptr<SnowEngine::VkRenderPass> renderPass,
+             const std::vector<std::shared_ptr<SnowEngine::VkFramebuffer>>
+                 &framebuffers,
              SnowEngine::FramebufferResizedEvent *framebufferResizedEvent);
 
-    SnowEngine::VkRenderPass *RenderPass() const { return mSceneRenderPass; }
-    std::vector<SnowEngine::VkFramebuffer *> Framebuffers() const {
+    std::shared_ptr<SnowEngine::VkRenderPass> RenderPass() const {
+        return mSceneRenderPass;
+    }
+    std::vector<std::shared_ptr<SnowEngine::VkFramebuffer>>
+    Framebuffers() const {
         return mSceneFramebuffers;
     }
     SnowEngine::FramebufferResizedEvent &ViewportResized() {
@@ -50,23 +54,22 @@ private:
     void SetColorTheme();
     void DrawBorder(ImGuiViewport *viewport);
 
-    void OnResize(std::vector<SnowEngine::VkFramebuffer *> framebuffers);
+    void OnResize(const std::vector<std::shared_ptr<SnowEngine::VkFramebuffer>>
+                      &framebuffers);
 
     void ResizeViewport(const ImVec2 &size);
     void DrawTitleBar();
 
-    SnowEngine::VkGui *mGui;
-    SnowEngine::VkRenderPass *mRenderPass;
-    std::vector<SnowEngine::VkFramebuffer *> mFramebuffers;
+    std::unique_ptr<SnowEngine::VkGui> mGui;
+    std::shared_ptr<SnowEngine::VkRenderPass> mRenderPass;
+    std::vector<std::shared_ptr<SnowEngine::VkFramebuffer>> mFramebuffers;
     SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
     uint32_t mSubscriptionId;
 
-    SnowEngine::VkRenderPass *mSceneRenderPass{nullptr};
-    std::vector<SnowEngine::VkFramebuffer *> mSceneFramebuffers;
-    std::vector<SnowEngine::VkImage *> mSceneImages;
-    std::vector<SnowEngine::VkImage *> mSceneDepthImages;
+    std::shared_ptr<SnowEngine::VkRenderPass> mSceneRenderPass;
+    std::vector<std::shared_ptr<SnowEngine::VkFramebuffer>> mSceneFramebuffers;
 
-    SnowEngine::VkGraphicsPipeline *mScenePipeline{nullptr};
+    std::unique_ptr<SnowEngine::VkGraphicsPipeline> mScenePipeline;
 
     std::vector<ImTextureID> mSceneTextureIds;
 

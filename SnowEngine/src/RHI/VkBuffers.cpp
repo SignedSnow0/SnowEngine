@@ -3,8 +3,8 @@
 #include <vulkan/vk_enum_string_helper.h>
 
 namespace SnowEngine {
-void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
-                VkDeviceSize size, VkDeviceSize srcOffset,
+void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
+                ::VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
         VkBufferCopy copyRegion{};
@@ -15,8 +15,8 @@ void CopyBuffer(VkCore *core, ::VkBuffer srcBuffer, ::VkBuffer dstBuffer,
     });
 }
 
-void CopyBufferToImage(VkCore *core, ::VkBuffer srcBuffer, ::VkImage dstImage,
-                       uint32_t width, uint32_t height) {
+void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
+                       ::VkImage dstImage, uint32_t width, uint32_t height) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
         VkBufferImageCopy region{};
         region.bufferOffset = 0;
@@ -68,8 +68,9 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
     return deviceMemory;
 }
 
-void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
-                           VkImageLayout oldLayout, VkImageLayout newLayout) {
+void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
+                           VkFormat format, VkImageLayout oldLayout,
+                           VkImageLayout newLayout) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
         VkPipelineStageFlags sourceStage;
         VkPipelineStageFlags destinationStage;
@@ -138,8 +139,8 @@ void TransitionImageLayout(VkCore *core, ::VkImage image, VkFormat format,
     });
 }
 
-VkBuffer::VkBuffer(VkCore *core, VkDeviceSize size, VkBufferUsageFlags usage,
-                   VkMemoryPropertyFlags properties)
+VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
+                   VkBufferUsageFlags usage, VkMemoryPropertyFlags properties)
     : mCore(core), mSize(size) {
     CreateBuffer(usage, properties);
 }
@@ -168,7 +169,8 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
     VK_CHECK(vkBindBufferMemory(mCore->Device(), mBuffer, mBufferMemory, 0));
 }
 
-VkVertexBuffer::VkVertexBuffer(VkCore *core, const Vertex *data, uint32_t count)
+VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
+                               uint32_t count)
     : VkBuffer(core, sizeof(Vertex) * count,
                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -189,7 +191,8 @@ VkVertexBuffer::VkVertexBuffer(VkCore *core, const Vertex *data, uint32_t count)
     CopyBuffer(core, stagingBuffer.Buffer(), mBuffer, bufferSize);
 }
 
-VkIndexBuffer::VkIndexBuffer(VkCore *core, const uint32_t *data, uint32_t count)
+VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
+                             uint32_t count)
     : VkBuffer(core, sizeof(uint32_t) * count,
                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -210,8 +213,8 @@ VkIndexBuffer::VkIndexBuffer(VkCore *core, const uint32_t *data, uint32_t count)
     CopyBuffer(core, stagingBuffer.Buffer(), mBuffer, bufferSize);
 }
 
-VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
-                 VkImageUsageFlags usage, VkImageLayout layout)
+VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+                 VkFormat format, VkImageUsageFlags usage, VkImageLayout layout)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mImageLayout(layout) {
     CreateImage(usage);
@@ -224,8 +227,8 @@ VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
     CreateImageView(aspectFlags);
 }
 
-VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
-                 const void *data)
+VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+                 VkFormat format, const void *data)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mImageLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
     CreateImage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
@@ -252,8 +255,8 @@ VkImage::VkImage(VkCore *core, uint32_t width, uint32_t height, VkFormat format,
     CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
 }
 
-VkImage::VkImage(VkCore *core, ::VkImage image, uint32_t width, uint32_t height,
-                 VkFormat format)
+VkImage::VkImage(std::shared_ptr<VkCore> core, ::VkImage image, uint32_t width,
+                 uint32_t height, VkFormat format)
     : mCore(core), mImage(image), mExtent({width, height}), mFormat(format) {
     CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
 }

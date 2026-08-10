@@ -41,6 +41,7 @@ shaderc_shader_kind getShadercShaderKind(VkShaderStageFlagBits stage) {
     }
 }
 
+// TODO: Create utils file
 std::string readFile(const std::string &filePath) {
     std::ifstream file(filePath, std::ios::ate | std::ios::binary);
     if (!file.is_open()) {
@@ -57,7 +58,7 @@ std::string readFile(const std::string &filePath) {
     return buffer;
 }
 
-VkShader::VkShader(VkCore *vkCore, const std::string &filePath,
+VkShader::VkShader(std::shared_ptr<VkCore> vkCore, const std::string &filePath,
                    VkShaderStageFlagBits stage, const std::string &entryPoint)
     : mVkCore(vkCore), mStage(stage), mEntryPoint(entryPoint) {
     shaderc_shader_kind shaderKind = getShadercShaderKind(stage);

@@ -18,15 +18,14 @@ public:
     int32_t PosY() const;
     bool IsMaximized() const;
     std::string Title() const;
+    bool ShouldClose() const;
+    GLFWwindow *NativeWindow() const { return mWindow; }
 
+    void SetMaximized(bool maximized);
+    void SetShouldClose(bool shouldClose);
     void SetPos(int32_t x, int32_t y);
 
     void Minimize();
-    void SetMaximized(bool maximized);
-    void SetShouldClose(bool shouldClose);
-
-    bool ShouldClose() const;
-    GLFWwindow *NativeWindow() const { return mWindow; }
 
     static void PollEvents();
     static void Init();

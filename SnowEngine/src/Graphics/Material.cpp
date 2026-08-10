@@ -1,23 +1,23 @@
 #include "Material.h"
 
 namespace SnowEngine {
-Material::Material(VkGraphicsPipeline *pipeline, uint32_t setIndex)
+Material::Material(const std::shared_ptr<VkGraphicsPipeline> &pipeline,
+                   uint32_t setIndex)
     : mPipeline(pipeline) {
-    VkCore *vkCore = Application::Get()->GraphicsCore();
+    std::shared_ptr<VkCore> vkCore = Application::Get()->GraphicsCore();
     uint32_t count = Application::Get()->Surface()->ImageCount();
 
-    mDescriptorSet = new VkDescriptorSet(vkCore, mPipeline, setIndex, count);
+    mDescriptorSet =
+        std::make_unique<VkDescriptorSet>(vkCore, mPipeline, setIndex, count);
 }
 
-Material::~Material() { delete mDescriptorSet; }
-
 void Material::Bind(VkCommandBuffer *commandBuffer) const {
-    commandBuffer->BindDescriptorSet(mPipeline, mDescriptorSet);
+    commandBuffer->BindDescriptorSet(mPipeline.get(), mDescriptorSet.get());
 }
 
 void Material::SetTexture(const std::string &binding, Texture *texture) {
     for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
-        texture->Bind(mDescriptorSet, binding, i);
+        texture->Bind(mDescriptorSet.get(), binding, i);
     }
 }
 } // namespace SnowEngine
