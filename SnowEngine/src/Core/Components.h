@@ -6,6 +6,7 @@
 
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
+#include "Graphics/Model.h"
 
 namespace SnowEngine {
 struct TagComponent {
@@ -20,10 +21,10 @@ struct TransformComponent {
     glm::mat4 Model() const;
 };
 
-struct MeshComponent {
-    MeshComponent(Mesh *mesh) : Mesh(mesh) {};
+struct ModelComponent {
+    ModelComponent(Model *model) : Model(model) {};
 
-    Mesh *Mesh;
+    Model *Model;
 };
 
 struct MaterialComponent {

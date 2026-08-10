@@ -23,12 +23,12 @@ public:
                 SnowEngine::TransformComponent &transformComponent =
                     entity.GetComponent<SnowEngine::TransformComponent>();
                 modified |= Draw(entity, transformComponent);
-            } else if (std::any_cast<SnowEngine::MeshComponent>(
+            } else if (std::any_cast<SnowEngine::ModelComponent>(
                            &mSelectedComponent) &&
-                       entity.HasComponent<SnowEngine::MeshComponent>()) {
-                SnowEngine::MeshComponent &meshComponent =
-                    entity.GetComponent<SnowEngine::MeshComponent>();
-                modified |= Draw(entity, meshComponent);
+                       entity.HasComponent<SnowEngine::ModelComponent>()) {
+                SnowEngine::ModelComponent &modelComponent =
+                    entity.GetComponent<SnowEngine::ModelComponent>();
+                modified |= Draw(entity, modelComponent);
             } else if (std::any_cast<SnowEngine::MaterialComponent>(
                            &mSelectedComponent) &&
                        entity.HasComponent<SnowEngine::MaterialComponent>()) {
@@ -108,11 +108,17 @@ private:
     }
 
     template <>
-    bool Draw<SnowEngine::MeshComponent>(SnowEngine::Entity entity,
-                                         SnowEngine::MeshComponent &component) {
+    bool
+    Draw<SnowEngine::ModelComponent>(SnowEngine::Entity entity,
+                                     SnowEngine::ModelComponent &component) {
         bool modified = false;
 
-        if (ImGui::Button("Change Mesh")) {
+        if (ImGui::Button("Change Model")) {
+            std::string filePath;
+            if (SnowEngine::OpenFileDialog(filePath)) {
+                SnowEngine::Model *model =
+                    SnowEngine::AssetLoader::LoadModel(filePath.c_str());
+            }
         }
 
         return modified;

@@ -72,16 +72,15 @@ void Graphics::OnRender() {
 
     commandBuffer->BindDescriptorSet(mPipeline, mGlobalDescriptorSet);
 
-    scene->ForEach<TransformComponent, MeshComponent, MaterialComponent>(
+    scene->ForEach<TransformComponent, ModelComponent>(
         [&](Entity entity, const TransformComponent &transform,
-            const MeshComponent &mesh, const MaterialComponent &material) {
+            const ModelComponent &model) {
             glm::mat4 modelMatrix = transform.Model();
 
-            commandBuffer->PushConstant(material.Material->Pipeline(),
-                                        "pushConstants", modelMatrix);
+            commandBuffer->PushConstant(mPipeline, "pushConstants",
+                                        modelMatrix);
 
-            material.Material->Bind(commandBuffer);
-            mesh.Mesh->Draw(commandBuffer);
+            model.Model->Draw(commandBuffer);
         });
 
     commandBuffer->EndRenderPass();

@@ -17,3 +17,6 @@
 [submodule "SnowEngine/external/nativefiledialog"]
 	path = SnowEngine/external/nativefiledialog
 	url = https://github.com/mlabbe/nativefiledialog.git
+[submodule "SnowEngine/external/assimp"]
+	path = SnowEngine/external/assimp
+	url = https://github.com/assimp/assimp.git
