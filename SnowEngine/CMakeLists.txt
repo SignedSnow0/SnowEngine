@@ -13,7 +13,10 @@ add_library(SnowEngine STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui_widgets.cpp"
 
     "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_vulkan.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_glfw.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_glfw.cpp"
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/nfd_common.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/nfd_win.cpp")
 
 find_package(Vulkan REQUIRED COMPONENTS glslc shaderc_combined)
 
@@ -54,6 +57,8 @@ if(NOT DEFINED Vulkan_GLSLC_EXECUTABLE AND NOT TARGET Vulkan::glslc)
     message(FATAL_ERROR "glslc (Vulkan GLSL compiler) not found. Install the Vulkan SDK or set Vulkan_GLSLC_EXECUTABLE.")
 endif()
 
+add_subdirectory(external/glfw)
+
 target_link_libraries(SnowEngine
     PUBLIC
     glfw
@@ -76,8 +81,7 @@ target_include_directories(SnowEngine
     "${CMAKE_CURRENT_SOURCE_DIR}/external/glm"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/stb"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/entt/single_include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/include"
 
     "${Vulkan_INCLUDE_DIRS}"
 )
-
-add_subdirectory(external/glfw)

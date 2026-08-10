@@ -14,3 +14,6 @@
 [submodule "SnowEngine/external/entt"]
 	path = SnowEngine/external/entt
 	url = https://github.com/skypjack/entt.git
+[submodule "SnowEngine/external/nativefiledialog"]
+	path = SnowEngine/external/nativefiledialog
+	url = https://github.com/mlabbe/nativefiledialog.git
