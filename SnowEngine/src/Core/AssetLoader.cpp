@@ -16,6 +16,8 @@ static std::map<uint32_t, Texture *> sTextureCache;
 void ClearTextureCache() { sTextureCache.clear(); }
 
 void FillTextureCache(const std::string &directory, const aiScene *scene) {
+    LOG_INFO("Filling texture cache for directory: {} with {} materials",
+             directory, scene->mNumMaterials);
     for (uint32_t i = 0; i < scene->mNumMaterials; i++) {
         aiMaterial *material = scene->mMaterials[i];
         aiString texturePath;
@@ -27,14 +29,13 @@ void FillTextureCache(const std::string &directory, const aiScene *scene) {
 
             std::string pathStr = texturePath.C_Str();
             if (!pathStr.empty()) {
-                if (pathStr[0] == '*') {
-                    // Handle embedded texture case if necessary using
-                    // scene->GetEmbeddedTexture(pathStr.c_str())
-                } else {
-                    std::string fullPath = directory + "/" + pathStr;
-                    sTextureCache[i] = new Texture(
-                        Application::Get()->GraphicsCore(), fullPath);
-                }
+                std::string fullPath = directory + "/" + pathStr;
+                sTextureCache[i] =
+                    new Texture(Application::Get()->GraphicsCore(), fullPath);
+
+                LOG_INFO(
+                    "Loaded texture for material index {} (base color): {}", i,
+                    fullPath);
             }
         }
     }
@@ -90,7 +91,6 @@ std::shared_ptr<Model> AssetLoader::LoadModel(const std::string &path) {
         return nullptr;
     }
 
-    ClearTextureCache();
     std::string directory = std::filesystem::path(path).parent_path().string();
     FillTextureCache(directory, scene);
 

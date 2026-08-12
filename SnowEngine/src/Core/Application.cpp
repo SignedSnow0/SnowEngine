@@ -78,7 +78,7 @@ void Application::Run() {
         std::chrono::high_resolution_clock::now();
 
     while (!mWindow->ShouldClose()) {
-        Window::PollEvents();
+        mWindow->PollEvents();
 
         std::chrono::high_resolution_clock::time_point currentTime =
             std::chrono::high_resolution_clock::now();

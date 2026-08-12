@@ -39,6 +39,7 @@ public:
     }
     std::shared_ptr<VkCore> GraphicsCore() const { return mVulkan; }
     std::shared_ptr<Scene> ActiveScene() const { return mScene; }
+    void SetActiveScene(std::shared_ptr<Scene> scene) { mScene = scene; }
     Graphics *GraphicsLayer() const { return mGraphicsLayer; }
 
     void Run();

@@ -7,7 +7,14 @@
 #include "RHI/VkRenderPass.h"
 #include "RHI/VkSurface.h"
 
+#include <glfw/glfw3.h>
+
 namespace SnowEngine {
+struct Camera {
+    glm::mat4 View;
+    glm::mat4 Projection;
+};
+
 class Graphics : public ILayer {
 public:
     Graphics(const std::shared_ptr<VkRenderPass> &renderPass,
@@ -21,6 +28,8 @@ public:
     const std::shared_ptr<VkGraphicsPipeline> &Pipeline() const {
         return mPipeline;
     }
+    const Camera &CameraData() const { return mCameraData; }
+    void SetCameraData(const Camera &cameraData) { mCameraData = cameraData; }
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -28,21 +37,19 @@ public:
     virtual void OnRender() override;
 
 private:
-    struct Camera {
-        glm::mat4 view;
-        glm::mat4 projection;
-    } mCameraData;
-
     void
     OnResize(const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers);
 
     std::shared_ptr<VkRenderPass> mRenderPass;
     std::vector<std::shared_ptr<VkFramebuffer>> mFramebuffers;
+
     FramebufferResizedEvent *mFramebufferResizedEvent;
-    uint32_t mSubscriptionId;
+    uint32_t mResizedSubscriptionId;
 
     std::shared_ptr<VkGraphicsPipeline> mPipeline;
     std::unique_ptr<VkDescriptorSet> mGlobalDescriptorSet;
     std::unique_ptr<VkUniformBuffer<Camera>> mCameraUniformBuffer;
+
+    Camera mCameraData;
 };
 } // namespace SnowEngine

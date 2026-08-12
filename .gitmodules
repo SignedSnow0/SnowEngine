@@ -20,3 +20,6 @@
 [submodule "SnowEngine/external/assimp"]
 	path = SnowEngine/external/assimp
 	url = https://github.com/assimp/assimp.git
+[submodule "SnowEditor/external/yaml-cpp"]
+	path = SnowEditor/external/yaml-cpp
+	url = https://github.com/jbeder/yaml-cpp.git

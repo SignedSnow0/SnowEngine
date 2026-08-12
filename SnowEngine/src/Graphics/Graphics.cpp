@@ -21,7 +21,7 @@ Graphics::Graphics(
 }
 
 void Graphics::OnAttach() {
-    mSubscriptionId = mFramebufferResizedEvent->Subscribe(
+    mResizedSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&Graphics::OnResize, this, std::placeholders::_1));
 
     std::shared_ptr<SnowEngine::VkCore> core =
@@ -39,20 +39,10 @@ void Graphics::OnAttach() {
 }
 
 void Graphics::OnDetach() {
-    mFramebufferResizedEvent->Unsubscribe(mSubscriptionId);
+    mFramebufferResizedEvent->Unsubscribe(mResizedSubscriptionId);
 }
 
 void Graphics::OnUpdate(float dt) {
-    mCameraData.view =
-        glm::lookAt(glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, 0.0f),
-                    glm::vec3(0.0f, 1.0f, 0.0f));
-
-    float aspectRatio = mFramebuffers[0]->Extent().width /
-                        static_cast<float>(mFramebuffers[0]->Extent().height);
-    mCameraData.projection =
-        glm::perspective(glm::radians(45.0f), aspectRatio, 0.1f, 100.0f);
-    mCameraData.projection[1][1] *= -1;
-
     mCameraUniformBuffer->Update(&mCameraData);
 }
 

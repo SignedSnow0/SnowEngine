@@ -51,8 +51,6 @@ void GuiLayer::OnAttach() {
     CreateSceneResources(1920, 1080);
     CreateGuiResources();
 
-    mScenePanel.SetScene(SnowEngine::Application::Get()->ActiveScene());
-
     mGui->LoadFont(
         "SnowEditor/assets/fonts/Be_Vietnam_Pro/BeVietnamPro-Regular.ttf", true,
         16.0f);
@@ -101,7 +99,17 @@ void GuiLayer::OnRender() {
         if (viewportSize.x != frambufferSize.x ||
             viewportSize.y != frambufferSize.y) {
             ResizeViewport(viewportSize);
+
+            mEditorCamera.Width = viewportSize.x;
+            mEditorCamera.Height = viewportSize.y;
         }
+
+        if (ImGui::IsWindowFocused()) {
+            mEditorCamera.Update();
+        }
+
+        SnowEngine::Application::Get()->GraphicsLayer()->SetCameraData(
+            {mEditorCamera.ViewMatrix(), mEditorCamera.ProjectionMatrix()});
 
         ImGui::Image(
             mSceneTextureIds[commandBuffer->CurrentCommandBufferIndex()],
@@ -111,6 +119,7 @@ void GuiLayer::OnRender() {
     ImGui::PopStyleVar(3);
 
     mScenePanel.Render();
+    mAssetsPanel.Render();
 
     mGui->End(commandBuffer);
     commandBuffer->EndRenderPass();
@@ -258,6 +267,76 @@ void GuiLayer::DrawTitleBar() {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 
         ImGui::Begin("Header", nullptr, titlebarFlags);
+
+        // Context menu
+        {
+            ImVec2 textSize = ImGui::CalcTextSize("File");
+            if (ImGui::Selectable("File", false,
+                                  ImGuiSelectableFlags_DontClosePopups,
+                                  textSize)) {
+                ImGui::OpenPopup("FilesDropdownMenu");
+            }
+
+            if (ImGui::BeginPopup("FilesDropdownMenu")) {
+
+                if (ImGui::Selectable("New Project")) {
+                    std::string projectPath;
+                    if (SnowEngine::OpenFolderDialog(projectPath)) {
+                        std::string projectName =
+                            std::filesystem::path(projectPath)
+                                .filename()
+                                .string();
+
+                        mProject = std::make_unique<Project>(
+                            Project::Create(projectPath, projectName));
+
+                        SnowEngine::Application::Get()->SetActiveScene(
+                            mProject->AddScene());
+
+                        std::string title = SnowEngine::Application::Get()
+                                                ->GetWindow()
+                                                ->Title();
+                        title += " | " + mProject->Name();
+                        SnowEngine::Application::Get()->GetWindow()->SetTitle(
+                            title);
+                    }
+                }
+
+                if (ImGui::Selectable("Load Project")) {
+                    std::string projectPath;
+                    if (SnowEngine::OpenFolderDialog(projectPath)) {
+                        mProject = std::make_unique<Project>(
+                            Project::Load(projectPath));
+                        SnowEngine::Application::Get()->SetActiveScene(
+                            mProject->ActiveScene());
+
+                        std::string projectName =
+                            std::filesystem::path(projectPath)
+                                .filename()
+                                .string();
+
+                        std::string title = SnowEngine::Application::Get()
+                                                ->GetWindow()
+                                                ->Title();
+                        title += " | " + projectName;
+                        SnowEngine::Application::Get()->GetWindow()->SetTitle(
+                            title);
+                    }
+                }
+
+                if (ImGui::Selectable("Save Project", false,
+                                      mProject
+                                          ? ImGuiSelectableFlags_None
+                                          : ImGuiSelectableFlags_Disabled)) {
+                    mProject->Serialize();
+                }
+
+                ImGui::EndPopup();
+            }
+
+            ImGui::SameLine();
+        }
+
         // Title
         {
             ImVec2 textPos = ImGui::GetCursorScreenPos();

@@ -5,22 +5,24 @@
 namespace SnowEditor {
 
 void ScenePanel::Render() {
-    if (!mScene) {
-        return;
-    }
+    std::shared_ptr<SnowEngine::Scene> scene =
+        SnowEngine::Application::Get()->ActiveScene();
 
     if (ImGui::Begin("Scene")) {
-        if (ImGui::Button("Add Entity")) {
-            SnowEngine::Entity entity = mScene->CreateEntity();
-            entity.AddComponent<SnowEngine::TagComponent>("New Entity");
-
-            mSelectedEntity.emplace(entity);
+        if (ImGui::BeginPopupContextWindow("SceneContextMenu",
+                                           ImGuiPopupFlags_MouseButtonRight)) {
+            if (ImGui::MenuItem("Add entity")) {
+                SnowEngine::Entity newEntity = scene->CreateEntity();
+                newEntity.AddComponent<SnowEngine::TagComponent>("New Entity");
+                mSelectedEntity.emplace(newEntity);
+            }
+            ImGui::EndPopup();
         }
 
         uint32_t i{0};
-        mScene->ForEach<SnowEngine::TagComponent>([&](SnowEngine::Entity entity,
-                                                      SnowEngine::TagComponent
-                                                          &tagComponent) {
+        scene->ForEach<SnowEngine::TagComponent>([&](SnowEngine::Entity entity,
+                                                     SnowEngine::TagComponent
+                                                         &tagComponent) {
             ImGui::PushID(i++);
             if (ImGui::TreeNode(tagComponent.Tag.c_str())) {
                 if (ImGui::IsItemClicked()) {
@@ -52,7 +54,7 @@ void ScenePanel::Render() {
                         ImGui::EndMenu();
                     }
                     if (ImGui::MenuItem("Delete Entity")) {
-                        mScene->RemoveEntity(entity);
+                        scene->RemoveEntity(entity);
                         if (mSelectedEntity == entity) {
                             mSelectedEntity.reset();
                         }
