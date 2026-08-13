@@ -3,6 +3,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "Core/Application.h"
+#include "Core/AssetLoader.h"
 #include "Core/Components.h"
 #include "Material.h"
 #include "Mesh.h"
@@ -10,7 +11,7 @@
 namespace SnowEngine {
 Graphics::Graphics(
     const std::shared_ptr<VkRenderPass> &renderPass,
-    const std::vector<std::shared_ptr<VkShader>> &shaders,
+    const std::vector<VkShader *> &shaders,
     const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers,
     FramebufferResizedEvent *framebufferResizedEvent)
     : mRenderPass(renderPass), mFramebuffers(framebuffers),
@@ -36,6 +37,31 @@ void Graphics::OnAttach() {
         mGlobalDescriptorSet->BindUniformBuffer("Camera",
                                                 mCameraUniformBuffer.get(), i);
     }
+
+    Asset<VkShader> skyVertexShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/sky.vert", VK_SHADER_STAGE_VERTEX_BIT);
+    Asset<VkShader> skyFragmentShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/sky.frag", VK_SHADER_STAGE_FRAGMENT_BIT);
+
+    VkGraphicsPipeline::Settings skySettings;
+    skySettings.CullMode = VkGraphicsPipeline::CullMode::None;
+    skySettings.DepthTest = VkGraphicsPipeline::DepthTest::LessEqual;
+    skySettings.DepthWrite = VkGraphicsPipeline::DepthWrite::None;
+    skySettings.VertexType = new EmptyVertex();
+
+    VkGraphicsPipeline *skyPipeline = new VkGraphicsPipeline(
+        core, {skyVertexShader.Get(), skyFragmentShader.Get()},
+        Application::Get()->Surface()->Extent(), mRenderPass, skySettings);
+    mSkyPipeline = std::shared_ptr<VkGraphicsPipeline>(std::move(skyPipeline));
+
+    mSkyUniformBuffer = std::make_unique<VkUniformBuffer<SkySettings>>(core);
+    mSkyDescriptorSet = std::make_unique<VkDescriptorSet>(
+        core, mSkyPipeline, 0, Application::Get()->Surface()->ImageCount());
+
+    for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
+        mSkyDescriptorSet->BindUniformBuffer("SkySettings",
+                                             mSkyUniformBuffer.get(), i);
+    }
 }
 
 void Graphics::OnDetach() {
@@ -44,6 +70,14 @@ void Graphics::OnDetach() {
 
 void Graphics::OnUpdate(float dt) {
     mCameraUniformBuffer->Update(&mCameraData);
+
+    mSkySettings.InverseViewProjection =
+        glm::inverse(mCameraData.Projection * mCameraData.View);
+
+    mSkySettings.SunDirection = glm::normalize(glm::vec3(0.0f, 1.0f, 0.0f));
+    mSkySettings.Time += dt;
+
+    mSkyUniformBuffer->Update(&mSkySettings);
 }
 
 void Graphics::OnRender() {
@@ -74,6 +108,14 @@ void Graphics::OnRender() {
 
             model.Model->Draw(commandBuffer.get());
         });
+
+    commandBuffer->BindPipeline(
+        mSkyPipeline.get(), Application::Get()->Surface()->Extent(), {0, 0});
+
+    commandBuffer->BindDescriptorSet(mSkyPipeline.get(),
+                                     mSkyDescriptorSet.get());
+
+    commandBuffer->Draw(3);
 
     commandBuffer->EndRenderPass();
 }

@@ -11,24 +11,48 @@
 namespace SnowEngine {
 class VkSurface;
 
-struct Vertex {
+class IVertex {
+public:
+    virtual ~IVertex() = default;
+
+    virtual std::vector<VkVertexInputBindingDescription>
+    GetBindingDescription() const = 0;
+    virtual std::vector<VkVertexInputAttributeDescription>
+    GetAttributeDescriptions() const = 0;
+};
+
+struct EmptyVertex : public IVertex {
+    std::vector<VkVertexInputBindingDescription>
+    GetBindingDescription() const override {
+        return {};
+    }
+
+    std::vector<VkVertexInputAttributeDescription>
+    GetAttributeDescriptions() const override {
+        return {};
+    }
+};
+
+struct Vertex : public IVertex {
     glm::vec3 Position;
     glm::vec3 Normal;
     glm::vec2 UV;
 
-    static VkVertexInputBindingDescription GetBindingDescription() {
+    std::vector<VkVertexInputBindingDescription>
+    GetBindingDescription() const override {
         VkVertexInputBindingDescription bindingDescription{};
         bindingDescription.binding = 0;
         bindingDescription.stride = sizeof(Vertex);
         bindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 
-        return bindingDescription;
+        return {bindingDescription};
     }
 
-    static std::array<VkVertexInputAttributeDescription, 3>
-    GetAttributeDescriptions() {
-        std::array<VkVertexInputAttributeDescription, 3>
-            attributeDescriptions{};
+    std::vector<VkVertexInputAttributeDescription>
+    GetAttributeDescriptions() const override {
+        std::vector<VkVertexInputAttributeDescription> attributeDescriptions;
+        attributeDescriptions.resize(3);
+
         attributeDescriptions[0].binding = 0;
         attributeDescriptions[0].location = 0;
         attributeDescriptions[0].format = VK_FORMAT_R32G32B32_SFLOAT;

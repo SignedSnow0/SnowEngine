@@ -23,8 +23,8 @@ struct TransformComponent {
 };
 
 struct ModelComponent {
-    ModelComponent(std::shared_ptr<Model> model) : Model(model) {};
+    ModelComponent(Asset<SnowEngine::Model> model) : Model(model) {};
 
-    std::shared_ptr<Model> Model;
+    Asset<SnowEngine::Model> Model;
 };
 } // namespace SnowEngine

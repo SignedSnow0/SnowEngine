@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "VkBuffers.h"
 #include "VkCore.h"
 #include "VkRenderPass.h"
 #include "VkShader.h"
@@ -100,10 +101,34 @@ private:
 
 class VkGraphicsPipeline {
 public:
+    enum class CullMode { None, Front, Back };
+    enum class FrontFace { Clockwise, CounterClockwise };
+    enum class DepthTest {
+        None,
+        Less,
+        LessEqual,
+        Greater,
+        GreaterEqual,
+        Equal
+    };
+    enum class DepthWrite { None, Write };
+
+    struct Settings {
+        CullMode CullMode{CullMode::Back};
+        FrontFace FrontFace{FrontFace::CounterClockwise};
+        DepthTest DepthTest{DepthTest::LessEqual};
+        DepthWrite DepthWrite{DepthWrite::Write};
+
+        IVertex *VertexType{new Vertex()};
+
+        ~Settings() { delete VertexType; }
+    };
+
     VkGraphicsPipeline(std::shared_ptr<VkCore> vkCore,
-                       const std::vector<std::shared_ptr<VkShader>> &shaders,
+                       const std::vector<VkShader *> &shaders,
                        VkExtent2D extent,
-                       std::shared_ptr<VkRenderPass> renderPass);
+                       std::shared_ptr<VkRenderPass> renderPass,
+                       const Settings &settings = Settings());
     ~VkGraphicsPipeline();
 
     ::VkPipeline Pipeline() const { return mPipeline; }
@@ -126,16 +151,13 @@ public:
 
 private:
     void CreatePipelineLayout();
-    void CreateGraphicsPipeline(
-        const std::vector<std::shared_ptr<VkShader>> &shaders,
-        VkExtent2D extent);
+    void CreateGraphicsPipeline(const std::vector<VkShader *> &shaders,
+                                VkExtent2D extent, const Settings &settings);
 
-    void MergeDescriptorSetLayoutBindings(
-        const std::vector<std::shared_ptr<VkShader>> &shaders);
     void
-    MergeBindingMaps(const std::vector<std::shared_ptr<VkShader>> &shaders);
-    void MergePushConstantRanges(
-        const std::vector<std::shared_ptr<VkShader>> &shaders);
+    MergeDescriptorSetLayoutBindings(const std::vector<VkShader *> &shaders);
+    void MergeBindingMaps(const std::vector<VkShader *> &shaders);
+    void MergePushConstantRanges(const std::vector<VkShader *> &shaders);
     void CreateDescriptorSetLayouts();
 
     std::shared_ptr<VkCore> mVkCore;

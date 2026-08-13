@@ -23,6 +23,8 @@ public:
 
     void Serialize() const;
 
+    void ImportAsset(const std::filesystem::path &path);
+
 private:
     Project() = default;
 

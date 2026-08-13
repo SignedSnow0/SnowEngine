@@ -3,6 +3,8 @@
 #include "Material.h"
 #include "Mesh.h"
 
+#include "Core/AssetPool.hpp"
+
 namespace SnowEngine {
 class Model {
 public:
@@ -11,10 +13,10 @@ public:
 private:
     Model() = default;
 
-    std::vector<std::shared_ptr<Mesh>> mMeshes;
-    std::vector<std::shared_ptr<Material>> mMaterials;
+    std::vector<Asset<Mesh>> mMeshes;
+    std::vector<Asset<Material>> mMaterials;
 
-    std::vector<std::unique_ptr<Model>> mChildren;
+    std::vector<Asset<Model>> mChildren;
 
     friend class AssetLoader;
 };

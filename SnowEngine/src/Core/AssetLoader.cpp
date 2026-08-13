@@ -10,75 +10,17 @@
 #include "Graphics/Texture.h"
 
 namespace SnowEngine {
+AssetPool<Texture> AssetLoader::mTexturePool;
+AssetPool<Material> AssetLoader::mMaterialPool;
+AssetPool<Mesh> AssetLoader::mMeshPool;
+AssetPool<VkShader> AssetLoader::mShaderPool;
+AssetPool<Model> AssetLoader::mModelPool;
 
-static std::map<uint32_t, Texture *> sTextureCache;
-
-void ClearTextureCache() { sTextureCache.clear(); }
-
-void FillTextureCache(const std::string &directory, const aiScene *scene) {
-    LOG_INFO("Filling texture cache for directory: {} with {} materials",
-             directory, scene->mNumMaterials);
-    for (uint32_t i = 0; i < scene->mNumMaterials; i++) {
-        aiMaterial *material = scene->mMaterials[i];
-        aiString texturePath;
-
-        if (aiGetMaterialTexture(material, aiTextureType_DIFFUSE, 0,
-                                 &texturePath) == AI_SUCCESS ||
-            aiGetMaterialTexture(material, aiTextureType_BASE_COLOR, 0,
-                                 &texturePath) == AI_SUCCESS) {
-
-            std::string pathStr = texturePath.C_Str();
-            if (!pathStr.empty()) {
-                std::string fullPath = directory + "/" + pathStr;
-                sTextureCache[i] =
-                    new Texture(Application::Get()->GraphicsCore(), fullPath);
-
-                LOG_INFO(
-                    "Loaded texture for material index {} (base color): {}", i,
-                    fullPath);
-            }
-        }
+Asset<Model> AssetLoader::LoadModel(const std::string &path) {
+    if (mModelPool.Contains(path)) {
+        return mModelPool.Get(path);
     }
-}
 
-std::shared_ptr<Material> CreateMaterial(const aiMesh *mesh,
-                                         const aiScene *scene) {
-    aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
-
-    static std::shared_ptr<VkShader> vertexShader = std::make_shared<VkShader>(
-        Application::Get()->GraphicsCore(),
-        "SnowEngine/assets/shaders/default.vert", VK_SHADER_STAGE_VERTEX_BIT);
-    static std::shared_ptr<VkShader> fragmentShader =
-        std::make_shared<VkShader>(Application::Get()->GraphicsCore(),
-                                   "SnowEngine/assets/shaders/default.frag",
-                                   VK_SHADER_STAGE_FRAGMENT_BIT);
-
-    static std::shared_ptr<VkGraphicsPipeline> pipeline =
-        std::make_shared<VkGraphicsPipeline>(
-            Application::Get()->GraphicsCore(),
-            std::vector<std::shared_ptr<VkShader>>{vertexShader,
-                                                   fragmentShader},
-            Application::Get()->Surface()->Extent(),
-            Application::Get()->RenderPass());
-    uint32_t setIndex = 1;
-
-    if (sTextureCache.find(mesh->mMaterialIndex) != sTextureCache.end()) {
-        Texture *texture = sTextureCache[mesh->mMaterialIndex];
-
-        std::shared_ptr<Material> newMaterial =
-            std::make_shared<Material>(pipeline, setIndex);
-        newMaterial->SetTexture("albedo", texture);
-
-        return newMaterial;
-
-    } else {
-        LOG_WARNING("No texture found for material index: {}",
-                    mesh->mMaterialIndex);
-        return nullptr;
-    }
-}
-
-std::shared_ptr<Model> AssetLoader::LoadModel(const std::string &path) {
     Assimp::Importer importer;
 
     const aiScene *scene = importer.ReadFile(
@@ -88,39 +30,60 @@ std::shared_ptr<Model> AssetLoader::LoadModel(const std::string &path) {
     if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
         !scene->mRootNode) {
         LOG_ERROR("Assimp error: {}", importer.GetErrorString());
-        return nullptr;
+        return Asset<Model>();
     }
 
     std::string directory = std::filesystem::path(path).parent_path().string();
-    FillTextureCache(directory, scene);
-
-    return std::shared_ptr<Model>(ProcessNode(scene->mRootNode, scene));
+    return ProcessNode(scene->mRootNode, scene, directory);
 }
 
-Model *AssetLoader::ProcessNode(aiNode *node, const aiScene *scene) {
+Asset<VkShader> AssetLoader::LoadShader(const std::string &path,
+                                        VkShaderStageFlagBits stage) {
+    if (mShaderPool.Contains(path)) {
+        return mShaderPool.Get(path);
+    }
+
+    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+    auto shader = std::make_shared<VkShader>(graphics, path, stage);
+    return mShaderPool.Add(path, shader);
+}
+
+Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
+                                      const std::string &directory) {
     Model *model = new Model();
+
     model->mChildren.reserve(node->mNumChildren);
     for (uint32_t i = 0; i < node->mNumChildren; i++) {
-        model->mChildren.push_back(
-            std::unique_ptr<Model>(ProcessNode(node->mChildren[i], scene)));
+        auto childModel = ProcessNode(node->mChildren[i], scene, directory);
+        model->mChildren.push_back(childModel);
     }
 
     model->mMeshes.reserve(node->mNumMeshes);
     for (uint32_t i = 0; i < node->mNumMeshes; i++) {
         aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
 
-        std::shared_ptr<Mesh> newMesh = ProcessMesh(mesh, scene);
-        std::shared_ptr<Material> newMaterial = CreateMaterial(mesh, scene);
+        Asset<Material> materialAsset = ImportMaterial(mesh, scene, directory);
+        Asset<Mesh> meshAsset = ImportMesh(mesh, scene, directory);
 
-        model->mMeshes.push_back(newMesh);
-        model->mMaterials.push_back(newMaterial);
+        model->mMeshes.push_back(meshAsset);
+
+        model->mMaterials.push_back(materialAsset);
     }
 
-    return model;
+    std::string assetEntry = directory + "/" + node->mName.C_Str();
+    return mModelPool.Add(assetEntry, std::shared_ptr<Model>(model));
 }
 
-std::shared_ptr<Mesh> AssetLoader::ProcessMesh(aiMesh *mesh,
-                                               const aiScene *scene) {
+Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
+                                    const std::string &directory) {
+    std::string assetEntry = directory + "/" + mesh->mName.C_Str();
+    if (mMeshPool.Contains(assetEntry)) {
+        return mMeshPool.Get(assetEntry);
+    }
+
+    LOG_INFO("Processing mesh {} with {} vertices and {} faces", assetEntry,
+             mesh->mNumVertices, mesh->mNumFaces);
+
     std::vector<Vertex> vertices(mesh->mNumVertices);
     for (uint32_t i = 0; i < mesh->mNumVertices; i++) {
         Vertex vertex;
@@ -148,8 +111,82 @@ std::shared_ptr<Mesh> AssetLoader::ProcessMesh(aiMesh *mesh,
         }
     }
 
-    return std::make_shared<Mesh>(
+    auto meshAsset = std::make_shared<Mesh>(
         vertices.data(), static_cast<uint32_t>(vertices.size()), indices.data(),
         static_cast<uint32_t>(indices.size()));
+    return mMeshPool.Add(assetEntry, meshAsset);
+}
+
+Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
+                                            const std::string &directory) {
+    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+
+    aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
+
+    for (uint32_t i = 0; i < material->GetTextureCount(aiTextureType_DIFFUSE);
+         i++) {
+        aiString str;
+        material->GetTexture(aiTextureType_DIFFUSE, i, &str);
+
+        std::string texturePath = directory + "/" + str.C_Str();
+        Asset<Texture> texture = Asset<Texture>();
+        if (mTexturePool.Contains(texturePath)) {
+            texture = mTexturePool.Get(texturePath);
+        } else {
+            texture = mTexturePool.Add(
+                texturePath, std::make_shared<Texture>(graphics, texturePath));
+
+            LOG_INFO("Added texture {}", texturePath);
+        }
+
+        Asset<Material> materialAsset = Asset<Material>();
+        aiString materialName = material->GetName();
+        if (mMaterialPool.Contains(materialName.C_Str())) {
+            materialAsset = mMaterialPool.Get(materialName.C_Str());
+        } else {
+            Asset<VkShader> vertexShader = Asset<VkShader>();
+            Asset<VkShader> fragmentShader = Asset<VkShader>();
+            if (mShaderPool.Contains(
+                    "SnowEngine/assets/shaders/default.vert")) {
+                vertexShader =
+                    mShaderPool.Get("SnowEngine/assets/shaders/default.vert");
+            } else {
+                vertexShader = mShaderPool.Add(
+                    "SnowEngine/assets/shaders/default.vert",
+                    std::make_shared<VkShader>(
+                        graphics, "SnowEngine/assets/shaders/default.vert",
+                        VK_SHADER_STAGE_VERTEX_BIT));
+            }
+            if (mShaderPool.Contains(
+                    "SnowEngine/assets/shaders/default.frag")) {
+                fragmentShader =
+                    mShaderPool.Get("SnowEngine/assets/shaders/default.frag");
+            } else {
+                fragmentShader = mShaderPool.Add(
+                    "SnowEngine/assets/shaders/default.frag",
+                    std::make_shared<VkShader>(
+                        graphics, "SnowEngine/assets/shaders/default.frag",
+                        VK_SHADER_STAGE_FRAGMENT_BIT));
+            }
+
+            std::shared_ptr<VkGraphicsPipeline> pipeline =
+                std::make_shared<VkGraphicsPipeline>(
+                    graphics,
+                    std::vector<VkShader *>{vertexShader.Get(),
+                                            fragmentShader.Get()},
+                    VkExtent2D{1920, 1080}, Application::Get()->RenderPass());
+
+            materialAsset = mMaterialPool.Add(
+                materialName.C_Str(), std::make_shared<Material>(pipeline, 1));
+
+            LOG_INFO("Added material {}", materialName.C_Str());
+        }
+
+        materialAsset->SetTexture("albedo", texture);
+
+        return materialAsset;
+    }
+
+    return Asset<Material>();
 }
 } // namespace SnowEngine

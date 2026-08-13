@@ -1,9 +1,10 @@
 #pragma once
 
-#include <map>
 #include <string>
+#include <unordered_map>
 
 #include "Core/Application.h"
+#include "Core/AssetPool.hpp"
 #include "RHI/VkGraphicsPipeline.h"
 #include "Texture.h"
 
@@ -19,7 +20,7 @@ public:
 
     void Bind(VkCommandBuffer *commandBuffer) const;
 
-    void SetTexture(const std::string &binding, Texture *texture);
+    void SetTexture(const std::string &binding, Asset<Texture> texture);
 
     template <typename T>
     void SetUniformBuffer(const std::string &binding,
@@ -33,5 +34,7 @@ public:
 private:
     std::shared_ptr<VkGraphicsPipeline> mPipeline;
     std::unique_ptr<VkDescriptorSet> mDescriptorSet;
+
+    std::unordered_map<std::string, Asset<Texture>> mBoundTextures;
 };
 } // namespace SnowEngine

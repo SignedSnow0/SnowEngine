@@ -110,7 +110,7 @@ private:
         if (ImGui::Button("Change Model")) {
             std::string filePath;
             if (SnowEngine::OpenFileDialog(filePath)) {
-                std::shared_ptr<SnowEngine::Model> model =
+                SnowEngine::Asset<SnowEngine::Model> model =
                     SnowEngine::AssetLoader::LoadModel(filePath.c_str());
             }
         }

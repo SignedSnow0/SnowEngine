@@ -8,7 +8,7 @@ void Model::Draw(VkCommandBuffer *commandBuffer) const {
         mMeshes[i]->Draw(commandBuffer);
     }
 
-    for (const std::unique_ptr<Model> &child : mChildren) {
+    for (const auto &child : mChildren) {
         child->Draw(commandBuffer);
     }
 }

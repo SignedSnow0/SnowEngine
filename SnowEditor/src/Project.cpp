@@ -86,6 +86,9 @@ void Project::SetActiveScene(std::shared_ptr<SnowEngine::Scene> scene) {
 }
 
 void Project::Serialize() const {
+    std::filesystem::create_directories(mProjectPath / ".snow");
+    std::filesystem::create_directories(mProjectPath / "Imported");
+
     YAML::Node config;
     config["name"] = mName;
     for (const auto &scene : mScenes) {
@@ -113,8 +116,24 @@ void Project::Serialize() const {
         config["scenes"].push_back(sceneNode);
     }
 
-    std::filesystem::create_directories(mProjectPath / ".snow");
     std::ofstream fout((mProjectPath / ".snow/project.yaml").string());
     fout << config;
+}
+
+void Project::ImportAsset(const std::filesystem::path &path) {
+    std::filesystem::path destination =
+        mProjectPath / "Imported" / path.filename().string();
+
+    for (auto &item : std::filesystem::recursive_directory_iterator(path)) {
+        if (item.is_regular_file()) {
+            std::filesystem::path relativePath =
+                std::filesystem::relative(item.path(), path);
+            std::filesystem::path destinationPath = destination / relativePath;
+            std::filesystem::create_directories(destinationPath.parent_path());
+            std::filesystem::copy_file(
+                item.path(), destinationPath,
+                std::filesystem::copy_options::overwrite_existing);
+        }
+    }
 }
 } // namespace SnowEditor

@@ -18,7 +18,7 @@ struct Camera {
 class Graphics : public ILayer {
 public:
     Graphics(const std::shared_ptr<VkRenderPass> &renderPass,
-             const std::vector<std::shared_ptr<VkShader>> &shaders,
+             const std::vector<VkShader *> &shaders,
              const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers,
              FramebufferResizedEvent *framebufferResizedEvent);
 
@@ -49,6 +49,16 @@ private:
     std::shared_ptr<VkGraphicsPipeline> mPipeline;
     std::unique_ptr<VkDescriptorSet> mGlobalDescriptorSet;
     std::unique_ptr<VkUniformBuffer<Camera>> mCameraUniformBuffer;
+
+    struct SkySettings {
+        glm::mat4 InverseViewProjection;
+        glm::vec3 SunDirection;
+        float Time;
+    } mSkySettings;
+
+    std::shared_ptr<VkGraphicsPipeline> mSkyPipeline;
+    std::unique_ptr<VkDescriptorSet> mSkyDescriptorSet;
+    std::unique_ptr<VkUniformBuffer<SkySettings>> mSkyUniformBuffer;
 
     Camera mCameraData;
 };

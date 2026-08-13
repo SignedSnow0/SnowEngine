@@ -3,6 +3,64 @@
 #include "VkBuffers.h"
 
 namespace SnowEngine {
+VkCullModeFlags ConvertCullMode(VkGraphicsPipeline::CullMode cullMode) {
+    switch (cullMode) {
+    case VkGraphicsPipeline::CullMode::None:
+        return VK_CULL_MODE_NONE;
+    case VkGraphicsPipeline::CullMode::Front:
+        return VK_CULL_MODE_FRONT_BIT;
+    case VkGraphicsPipeline::CullMode::Back:
+        return VK_CULL_MODE_BACK_BIT;
+    default:
+        LOG_ERROR("Unhandled cull mode: {}", static_cast<int>(cullMode));
+        return VK_CULL_MODE_NONE;
+    }
+};
+
+VkFrontFace ConvertFrontFace(VkGraphicsPipeline::FrontFace frontFace) {
+    switch (frontFace) {
+    case VkGraphicsPipeline::FrontFace::Clockwise:
+        return VK_FRONT_FACE_CLOCKWISE;
+    case VkGraphicsPipeline::FrontFace::CounterClockwise:
+        return VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    default:
+        LOG_ERROR("Unhandled front face: {}", static_cast<int>(frontFace));
+        return VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    }
+};
+
+VkCompareOp ConvertDepthTest(VkGraphicsPipeline::DepthTest depthTest) {
+    switch (depthTest) {
+    case VkGraphicsPipeline::DepthTest::None:
+        return VK_COMPARE_OP_NEVER;
+    case VkGraphicsPipeline::DepthTest::Less:
+        return VK_COMPARE_OP_LESS;
+    case VkGraphicsPipeline::DepthTest::LessEqual:
+        return VK_COMPARE_OP_LESS_OR_EQUAL;
+    case VkGraphicsPipeline::DepthTest::Greater:
+        return VK_COMPARE_OP_GREATER;
+    case VkGraphicsPipeline::DepthTest::GreaterEqual:
+        return VK_COMPARE_OP_GREATER_OR_EQUAL;
+    case VkGraphicsPipeline::DepthTest::Equal:
+        return VK_COMPARE_OP_EQUAL;
+    default:
+        LOG_ERROR("Unhandled depth test: {}", static_cast<int>(depthTest));
+        return VK_COMPARE_OP_NEVER;
+    }
+};
+
+VkBool32 ConvertDepthWrite(VkGraphicsPipeline::DepthWrite depthWrite) {
+    switch (depthWrite) {
+    case VkGraphicsPipeline::DepthWrite::None:
+        return VK_FALSE;
+    case VkGraphicsPipeline::DepthWrite::Write:
+        return VK_TRUE;
+    default:
+        LOG_ERROR("Unhandled depth write: {}", static_cast<int>(depthWrite));
+        return VK_FALSE;
+    }
+}
+
 VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
                                  std::shared_ptr<VkGraphicsPipeline> pipeline,
                                  uint32_t setIndex, uint32_t count)
@@ -131,10 +189,11 @@ void VkImageSampler::CreateSampler() {
         vkCreateSampler(mVkCore->Device(), &samplerInfo, nullptr, &mSampler));
 }
 
-VkGraphicsPipeline::VkGraphicsPipeline(
-    std::shared_ptr<VkCore> vkCore,
-    const std::vector<std::shared_ptr<VkShader>> &shaders, VkExtent2D extent,
-    std::shared_ptr<VkRenderPass> renderPass)
+VkGraphicsPipeline::VkGraphicsPipeline(std::shared_ptr<VkCore> vkCore,
+                                       const std::vector<VkShader *> &shaders,
+                                       VkExtent2D extent,
+                                       std::shared_ptr<VkRenderPass> renderPass,
+                                       const Settings &settings)
     : mVkCore(vkCore), mRenderPass(renderPass) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
@@ -143,7 +202,7 @@ VkGraphicsPipeline::VkGraphicsPipeline(
     MergePushConstantRanges(shaders);
 
     CreatePipelineLayout();
-    CreateGraphicsPipeline(shaders, extent);
+    CreateGraphicsPipeline(shaders, extent, settings);
 }
 
 VkGraphicsPipeline::~VkGraphicsPipeline() {
@@ -176,7 +235,8 @@ void VkGraphicsPipeline::CreatePipelineLayout() {
 }
 
 void VkGraphicsPipeline::CreateGraphicsPipeline(
-    const std::vector<std::shared_ptr<VkShader>> &shaders, VkExtent2D extent) {
+    const std::vector<VkShader *> &shaders, VkExtent2D extent,
+    const Settings &settings) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
     for (const auto &shader : shaders) {
         shaderStages.push_back(shader->PipelineShaderStageCreateInfo());
@@ -191,17 +251,17 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
         static_cast<uint32_t>(dynamicStates.size());
     dynamicState.pDynamicStates = dynamicStates.data();
 
-    VkVertexInputBindingDescription bindingDescription =
-        Vertex::GetBindingDescription();
+    std::vector<VkVertexInputBindingDescription> bindingDescriptions =
+        settings.VertexType->GetBindingDescription();
 
-    std::array<VkVertexInputAttributeDescription, 3> attributeDescriptions =
-        Vertex::GetAttributeDescriptions();
+    std::vector<VkVertexInputAttributeDescription> attributeDescriptions =
+        settings.VertexType->GetAttributeDescriptions();
 
     VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
     vertexInputInfo.sType =
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInputInfo.vertexBindingDescriptionCount = 1;
-    vertexInputInfo.pVertexBindingDescriptions = &bindingDescription;
+    vertexInputInfo.vertexBindingDescriptionCount = bindingDescriptions.size();
+    vertexInputInfo.pVertexBindingDescriptions = bindingDescriptions.data();
     vertexInputInfo.vertexAttributeDescriptionCount =
         attributeDescriptions.size();
     vertexInputInfo.pVertexAttributeDescriptions = attributeDescriptions.data();
@@ -238,8 +298,8 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
     rasterizer.rasterizerDiscardEnable = VK_FALSE;
     rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
     rasterizer.lineWidth = 1.0f;
-    rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
-    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.cullMode = ConvertCullMode(settings.CullMode);
+    rasterizer.frontFace = ConvertFrontFace(settings.FrontFace);
     rasterizer.depthBiasEnable = VK_FALSE;
     rasterizer.depthBiasConstantFactor = 0.0f;
     rasterizer.depthBiasClamp = 0.0f;
@@ -302,8 +362,8 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
         depthStencil.sType =
             VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         depthStencil.depthTestEnable = VK_TRUE;
-        depthStencil.depthWriteEnable = VK_TRUE;
-        depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
+        depthStencil.depthWriteEnable = ConvertDepthWrite(settings.DepthWrite);
+        depthStencil.depthCompareOp = ConvertDepthTest(settings.DepthTest);
         depthStencil.depthBoundsTestEnable = VK_FALSE;
         depthStencil.minDepthBounds = 0.0f;
         depthStencil.maxDepthBounds = 1.0f;
@@ -317,7 +377,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
 }
 
 void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
-    const std::vector<std::shared_ptr<VkShader>> &shaders) {
+    const std::vector<VkShader *> &shaders) {
 
     for (const auto &shader : shaders) {
         const auto &shaderBindings = shader->DescriptorSetLayoutBindings();
@@ -358,7 +418,7 @@ void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
 }
 
 void VkGraphicsPipeline::MergeBindingMaps(
-    const std::vector<std::shared_ptr<VkShader>> &shaders) {
+    const std::vector<VkShader *> &shaders) {
     for (const auto &shader : shaders) {
         const auto &shaderBindingMap = shader->BindingMap();
         for (const auto &[name, setBinding] : shaderBindingMap) {
@@ -372,7 +432,7 @@ void VkGraphicsPipeline::MergeBindingMaps(
 }
 
 void VkGraphicsPipeline::MergePushConstantRanges(
-    const std::vector<std::shared_ptr<VkShader>> &shaders) {
+    const std::vector<VkShader *> &shaders) {
     uint32_t currentOffset{0};
     for (const auto &shader : shaders) {
         const auto &shaderPushConstantRanges = shader->PushConstantRanges();

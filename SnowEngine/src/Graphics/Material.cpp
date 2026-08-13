@@ -15,9 +15,11 @@ void Material::Bind(VkCommandBuffer *commandBuffer) const {
     commandBuffer->BindDescriptorSet(mPipeline.get(), mDescriptorSet.get());
 }
 
-void Material::SetTexture(const std::string &binding, Texture *texture) {
+void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {
     for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
         texture->Bind(mDescriptorSet.get(), binding, i);
     }
+
+    mBoundTextures[binding] = texture;
 }
 } // namespace SnowEngine

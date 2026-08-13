@@ -75,6 +75,12 @@ void VkCommandBuffer::BindPipeline(const VkGraphicsPipeline *pipeline,
                     &scissor);
 }
 
+void VkCommandBuffer::Draw(uint32_t vertexCount, uint32_t instanceCount,
+                           uint32_t firstVertex, uint32_t firstInstance) const {
+    vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex], vertexCount,
+              instanceCount, firstVertex, firstInstance);
+}
+
 void VkCommandBuffer::Draw(const VkVertexBuffer *vertexBuffer,
                            uint32_t instanceCount, uint32_t firstVertex,
                            uint32_t firstInstance) const {

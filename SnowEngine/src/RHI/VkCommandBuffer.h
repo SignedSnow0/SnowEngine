@@ -31,6 +31,8 @@ public:
     void EndRenderPass() const;
     void BindPipeline(const VkGraphicsPipeline *pipeline, VkExtent2D extent,
                       VkExtent2D offset) const;
+    void Draw(uint32_t vertexCount, uint32_t instanceCount = 1,
+              uint32_t firstVertex = 0, uint32_t firstInstance = 0) const;
     void Draw(const VkVertexBuffer *vertexBuffer, uint32_t instanceCount = 1,
               uint32_t firstVertex = 0, uint32_t firstInstance = 0) const;
     void DrawIndexed(const VkVertexBuffer *vertexBuffer,

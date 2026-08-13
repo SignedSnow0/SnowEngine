@@ -19,20 +19,23 @@ void Editor::OnInit() {
             .release();
     AddLayer(guiLayer);
 
-    std::vector<std::shared_ptr<SnowEngine::VkShader>> shaders;
-    shaders.push_back(std::make_shared<SnowEngine::VkShader>(
+    std::vector<SnowEngine::VkShader *> shaders;
+    shaders.push_back(new SnowEngine::VkShader(
         SnowEngine::Application::Get()->GraphicsCore(),
         "SnowEngine/assets/shaders/default.vert", VK_SHADER_STAGE_VERTEX_BIT));
-    shaders.push_back(std::make_shared<SnowEngine::VkShader>(
-        SnowEngine::Application::Get()->GraphicsCore(),
-        "SnowEngine/assets/shaders/default.frag",
-        VK_SHADER_STAGE_FRAGMENT_BIT));
+    shaders.push_back(
+        new SnowEngine::VkShader(SnowEngine::Application::Get()->GraphicsCore(),
+                                 "SnowEngine/assets/shaders/default.frag",
+                                 VK_SHADER_STAGE_FRAGMENT_BIT));
 
     SnowEngine::Graphics *graphicsLayer = new SnowEngine::Graphics(
         guiLayer->RenderPass(), shaders, guiLayer->Framebuffers(),
         &guiLayer->ViewportResized());
 
     AddGraphicsLayer(graphicsLayer);
+
+    delete shaders[0];
+    delete shaders[1];
 }
 
 void Editor::OnShutdown() {}
@@ -329,6 +332,29 @@ void GuiLayer::DrawTitleBar() {
                                           ? ImGuiSelectableFlags_None
                                           : ImGuiSelectableFlags_Disabled)) {
                     mProject->Serialize();
+                }
+
+                ImGui::EndPopup();
+            }
+
+            ImGui::SameLine();
+
+            textSize = ImGui::CalcTextSize("Asset");
+            if (ImGui::Selectable("Asset", false,
+                                  ImGuiSelectableFlags_DontClosePopups,
+                                  textSize)) {
+                ImGui::OpenPopup("AssetsDropdownMenu");
+            }
+
+            if (ImGui::BeginPopup("AssetsDropdownMenu")) {
+                if (ImGui::Selectable("Import Asset", false,
+                                      mProject
+                                          ? ImGuiSelectableFlags_None
+                                          : ImGuiSelectableFlags_Disabled)) {
+                    std::string assetPath;
+                    if (SnowEngine::OpenFolderDialog(assetPath)) {
+                        mProject->ImportAsset(assetPath);
+                    }
                 }
 
                 ImGui::EndPopup();
