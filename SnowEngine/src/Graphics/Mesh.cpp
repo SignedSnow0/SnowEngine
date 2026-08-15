@@ -19,6 +19,13 @@ Mesh::Mesh(const Vertex *vertices, uint32_t vertexCount,
     mIndexBuffer = std::make_shared<VkIndexBuffer>(vkCore, indices, indexCount);
 }
 
+void Mesh::Bind(VkCommandBuffer *commandBuffer) const {
+    commandBuffer->BindVertexBuffer(mVertexBuffer.get());
+    if (mIndexBuffer) {
+        commandBuffer->BindIndexBuffer(mIndexBuffer.get());
+    }
+}
+
 void Mesh::Draw(VkCommandBuffer *commandBuffer) const {
     if (mIndexBuffer) {
         commandBuffer->DrawIndexed(mVertexBuffer.get(), mIndexBuffer.get());

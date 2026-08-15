@@ -75,6 +75,19 @@ void VkCommandBuffer::BindPipeline(const VkGraphicsPipeline *pipeline,
                     &scissor);
 }
 
+void VkCommandBuffer::BindVertexBuffer(
+    const VkVertexBuffer *vertexBuffer) const {
+    ::VkBuffer vertexBuffers[] = {vertexBuffer->Buffer()};
+    VkDeviceSize offsets[] = {0};
+    vkCmdBindVertexBuffers(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
+                           vertexBuffers, offsets);
+}
+
+void VkCommandBuffer::BindIndexBuffer(const VkIndexBuffer *indexBuffer) const {
+    vkCmdBindIndexBuffer(mCommandBuffers[mCurrentCommandBufferIndex],
+                         indexBuffer->Buffer(), 0, VK_INDEX_TYPE_UINT32);
+}
+
 void VkCommandBuffer::Draw(uint32_t vertexCount, uint32_t instanceCount,
                            uint32_t firstVertex, uint32_t firstInstance) const {
     vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex], vertexCount,
@@ -84,11 +97,6 @@ void VkCommandBuffer::Draw(uint32_t vertexCount, uint32_t instanceCount,
 void VkCommandBuffer::Draw(const VkVertexBuffer *vertexBuffer,
                            uint32_t instanceCount, uint32_t firstVertex,
                            uint32_t firstInstance) const {
-    ::VkBuffer vertexBuffers[] = {vertexBuffer->Buffer()};
-    VkDeviceSize offsets[] = {0};
-    vkCmdBindVertexBuffers(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
-                           vertexBuffers, offsets);
-
     vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex],
               vertexBuffer->Count(), instanceCount, firstVertex, firstInstance);
 }
@@ -98,14 +106,6 @@ void VkCommandBuffer::DrawIndexed(const VkVertexBuffer *vertexBuffer,
                                   uint32_t instanceCount, uint32_t firstIndex,
                                   int32_t vertexOffset,
                                   uint32_t firstInstance) const {
-    ::VkBuffer vertexBuffers[] = {vertexBuffer->Buffer()};
-    VkDeviceSize offsets[] = {0};
-    vkCmdBindVertexBuffers(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
-                           vertexBuffers, offsets);
-
-    vkCmdBindIndexBuffer(mCommandBuffers[mCurrentCommandBufferIndex],
-                         indexBuffer->Buffer(), 0, VK_INDEX_TYPE_UINT32);
-
     vkCmdDrawIndexed(mCommandBuffers[mCurrentCommandBufferIndex],
                      indexBuffer->Count(), instanceCount, firstIndex,
                      vertexOffset, firstInstance);

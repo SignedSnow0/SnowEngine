@@ -9,17 +9,95 @@
 #include "Mesh.h"
 
 namespace SnowEngine {
+
+struct DrawData {
+    Asset<VkGraphicsPipeline> pipeline;
+    Asset<Material> material;
+    Asset<Mesh> mesh;
+
+    struct PushConstants {
+        glm::mat4 Model;
+        glm::mat4 TransposeInverseModel;
+    } pushConstants;
+};
+
+void SortDrawData(std::vector<DrawData> &drawData) {
+    std::sort(drawData.begin(), drawData.end(),
+              [](const DrawData &a, const DrawData &b) {
+                  if (a.pipeline.GetId() != b.pipeline.GetId())
+                      return a.pipeline.GetId() < b.pipeline.GetId();
+                  if (a.material.GetId() != b.material.GetId())
+                      return a.material.GetId() < b.material.GetId();
+                  return a.mesh.GetId() < b.mesh.GetId();
+              });
+}
+
+void DrawMinBindings(VkCommandBuffer *commandBuffer,
+                     const std::unique_ptr<VkDescriptorSet> &descriptorSet,
+                     const std::vector<DrawData> &drawData) {
+    Asset<VkGraphicsPipeline> currentPipeline;
+    Asset<Material> currentMaterial;
+    Asset<Mesh> currentMesh;
+
+    for (const DrawData &data : drawData) {
+        if (data.pipeline != currentPipeline) {
+            commandBuffer->BindPipeline(data.pipeline.Get(),
+                                        Application::Get()->Surface()->Extent(),
+                                        {0, 0});
+            currentPipeline = data.pipeline;
+
+            commandBuffer->BindDescriptorSet(currentPipeline.Get(),
+                                             descriptorSet.get());
+        }
+
+        if (data.material != currentMaterial) {
+            data.material->Bind(commandBuffer);
+            currentMaterial = data.material;
+        }
+
+        if (data.mesh != currentMesh) {
+            data.mesh->Bind(commandBuffer);
+            currentMesh = data.mesh;
+        }
+
+        commandBuffer->PushConstant(currentPipeline.Get(), "pushConstants",
+                                    data.pushConstants);
+
+        data.mesh->Draw(commandBuffer);
+    }
+}
+
+void FlattenModel(const Asset<Model> &model, const glm::mat4 &parentTransform,
+                  std::vector<DrawData> &drawList) {
+    const auto &meshes = model->Meshes();
+    const auto &materials = model->Materials();
+    const auto &children = model->Children();
+
+    for (size_t i = 0; i < meshes.size(); ++i) {
+        const auto &mesh = meshes[i];
+        const auto &material = materials[i];
+        const auto &pipeline = material->Pipeline();
+
+        DrawData cmd =
+            DrawData{pipeline, material, mesh,
+                     DrawData::PushConstants{
+                         parentTransform,
+                         glm::transpose(glm::inverse(parentTransform))}};
+
+        drawList.push_back(cmd);
+    }
+
+    for (const auto &child : children) {
+        FlattenModel(child, parentTransform, drawList);
+    }
+}
+
 Graphics::Graphics(
     const std::shared_ptr<VkRenderPass> &renderPass,
-    const std::vector<VkShader *> &shaders,
     const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers,
     FramebufferResizedEvent *framebufferResizedEvent)
     : mRenderPass(renderPass), mFramebuffers(framebuffers),
-      mFramebufferResizedEvent(framebufferResizedEvent) {
-    mPipeline = std::make_shared<VkGraphicsPipeline>(
-        Application::Get()->GraphicsCore(), shaders, mFramebuffers[0]->Extent(),
-        mRenderPass);
-}
+      mFramebufferResizedEvent(framebufferResizedEvent) {}
 
 void Graphics::OnAttach() {
     mResizedSubscriptionId = mFramebufferResizedEvent->Subscribe(
@@ -29,14 +107,8 @@ void Graphics::OnAttach() {
         SnowEngine::Application::Get()->GraphicsCore();
 
     mCameraUniformBuffer = std::make_unique<VkUniformBuffer<Camera>>(core);
-
-    mGlobalDescriptorSet = std::make_unique<VkDescriptorSet>(
-        core, mPipeline, 0, Application::Get()->Surface()->ImageCount());
-
-    for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
-        mGlobalDescriptorSet->BindUniformBuffer("Camera",
-                                                mCameraUniformBuffer.get(), i);
-    }
+    mCameraFragUniformBuffer =
+        std::make_unique<VkUniformBuffer<glm::vec3>>(core);
 
     Asset<VkShader> skyVertexShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/sky.vert", VK_SHADER_STAGE_VERTEX_BIT);
@@ -56,7 +128,8 @@ void Graphics::OnAttach() {
 
     mSkyUniformBuffer = std::make_unique<VkUniformBuffer<SkySettings>>(core);
     mSkyDescriptorSet = std::make_unique<VkDescriptorSet>(
-        core, mSkyPipeline, 0, Application::Get()->Surface()->ImageCount());
+        core, mSkyPipeline.get(), 0,
+        Application::Get()->Surface()->ImageCount());
 
     for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
         mSkyDescriptorSet->BindUniformBuffer("SkySettings",
@@ -70,6 +143,9 @@ void Graphics::OnDetach() {
 
 void Graphics::OnUpdate(float dt) {
     mCameraUniformBuffer->Update(&mCameraData);
+
+    glm::vec3 cameraPosition = glm::vec3(glm::inverse(mCameraData.View)[3]);
+    mCameraFragUniformBuffer->Update(&cameraPosition);
 
     mSkySettings.InverseViewProjection =
         glm::inverse(mCameraData.Projection * mCameraData.View);
@@ -92,22 +168,35 @@ void Graphics::OnRender() {
     std::shared_ptr<SnowEngine::Scene> scene =
         Application::Get()->ActiveScene();
 
-    commandBuffer->BindPipeline(
-        mPipeline.get(), Application::Get()->Surface()->Extent(), {0, 0});
-
-    commandBuffer->BindDescriptorSet(mPipeline.get(),
-                                     mGlobalDescriptorSet.get());
-
+    std::vector<DrawData> drawData;
     scene->ForEach<TransformComponent, ModelComponent>(
         [&](Entity entity, const TransformComponent &transform,
             const ModelComponent &model) {
-            glm::mat4 modelMatrix = transform.Model();
-
-            commandBuffer->PushConstant(mPipeline.get(), "pushConstants",
-                                        modelMatrix);
-
-            model.Model->Draw(commandBuffer.get());
+            FlattenModel(model.Model, transform.Model(), drawData);
         });
+
+    if (!drawData.empty()) {
+        SortDrawData(drawData);
+
+        if (!mGlobalDescriptorSet) {
+            std::shared_ptr<SnowEngine::VkCore> core =
+                SnowEngine::Application::Get()->GraphicsCore();
+            mGlobalDescriptorSet = std::make_unique<VkDescriptorSet>(
+                core, drawData[0].pipeline.Get(), 0,
+                Application::Get()->Surface()->ImageCount());
+
+            for (uint32_t i = 0;
+                 i < Application::Get()->Surface()->ImageCount(); i++) {
+                mGlobalDescriptorSet->BindUniformBuffer(
+                    "Camera", mCameraUniformBuffer.get(), i);
+
+                mGlobalDescriptorSet->BindUniformBuffer(
+                    "CameraFrag", mCameraFragUniformBuffer.get(), i);
+            }
+        }
+
+        DrawMinBindings(commandBuffer.get(), mGlobalDescriptorSet, drawData);
+    }
 
     commandBuffer->BindPipeline(
         mSkyPipeline.get(), Application::Get()->Surface()->Extent(), {0, 0});

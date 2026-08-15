@@ -66,6 +66,18 @@ Project Project::Load(const std::filesystem::path &path) {
                         componentNode.second["rotation"].as<glm::vec3>();
                     transform.Scale =
                         componentNode.second["scale"].as<glm::vec3>();
+                } else if (componentType == "model") {
+                    std::string modelPath =
+                        componentNode.second.as<std::string>();
+
+                    std::filesystem::path absoluteModelPath =
+                        project.mProjectPath / modelPath;
+
+                    SnowEngine::Asset<SnowEngine::Model> model =
+                        SnowEngine::AssetLoader::LoadModel(
+                            absoluteModelPath.string());
+                    entity.AddComponent<SnowEngine::ModelComponent>(
+                        model, absoluteModelPath.string());
                 }
             }
         }
@@ -108,6 +120,13 @@ void Project::Serialize() const {
                     entityNode["transform"]["position"] = transform.Position;
                     entityNode["transform"]["rotation"] = transform.Rotation;
                     entityNode["transform"]["scale"] = transform.Scale;
+                }
+                if (entity.HasComponent<SnowEngine::ModelComponent>()) {
+                    auto &model =
+                        entity.GetComponent<SnowEngine::ModelComponent>();
+                    entityNode["model"] =
+                        std::filesystem::relative(model.Path, mProjectPath)
+                            .string();
                 }
 
                 sceneNode["entities"].push_back(entityNode);

@@ -112,6 +112,11 @@ private:
             if (SnowEngine::OpenFileDialog(filePath)) {
                 SnowEngine::Asset<SnowEngine::Model> model =
                     SnowEngine::AssetLoader::LoadModel(filePath.c_str());
+
+                component.Model = model;
+                component.Path = filePath;
+
+                modified = true;
             }
         }
 

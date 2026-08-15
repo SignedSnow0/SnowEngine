@@ -10,15 +10,93 @@
 #include "Graphics/Texture.h"
 
 namespace SnowEngine {
-AssetPool<Texture> AssetLoader::mTexturePool;
-AssetPool<Material> AssetLoader::mMaterialPool;
-AssetPool<Mesh> AssetLoader::mMeshPool;
-AssetPool<VkShader> AssetLoader::mShaderPool;
-AssetPool<Model> AssetLoader::mModelPool;
+const char *GetMaterialTextureBindingStr(const aiTextureType type) {
+    switch (type) {
+    case aiTextureType_DIFFUSE:
+        return "Diffuse";
+    case aiTextureType_NORMALS:
+        return "Normal";
+    case aiTextureType_GLTF_METALLIC_ROUGHNESS:
+        return "MetallicRoughness";
+    case aiTextureType_SPECULAR:
+        return "Specular";
+    case aiTextureType_AMBIENT:
+        return "Ambient";
+    case aiTextureType_EMISSIVE:
+        return "Emissive";
+    case aiTextureType_HEIGHT:
+        return "Height";
+    case aiTextureType_SHININESS:
+        return "Shininess";
+    case aiTextureType_OPACITY:
+        return "Opacity";
+    case aiTextureType_DISPLACEMENT:
+        return "Displacement";
+    case aiTextureType_LIGHTMAP:
+        return "Lightmap";
+    case aiTextureType_REFLECTION:
+        return "Reflection";
+    case aiTextureType_UNKNOWN:
+        return "Unknown";
+    case aiTextureType_AMBIENT_OCCLUSION:
+        return "AmbientOcclusion";
+    case aiTextureType_METALNESS:
+        return "Metalness";
+    case aiTextureType_DIFFUSE_ROUGHNESS:
+        return "DiffuseRoughness";
+    case aiTextureType_BASE_COLOR:
+        return "BaseColor";
+    case aiTextureType_NORMAL_CAMERA:
+        return "NormalCamera";
+    case aiTextureType_EMISSION_COLOR:
+        return "EmissionColor";
+    default:
+        return "";
+    }
+}
+
+bool GetPbrMaterialTextureBinding(const aiTextureType type,
+                                  std::string &binding) {
+    switch (type) {
+    case aiTextureType_DIFFUSE:
+    case aiTextureType_BASE_COLOR:
+        binding = "albedo";
+        return true;
+    case aiTextureType_NORMALS:
+        binding = "normal";
+        return true;
+    case aiTextureType_GLTF_METALLIC_ROUGHNESS:
+    case aiTextureType_METALNESS:
+    case aiTextureType_DIFFUSE_ROUGHNESS:
+        binding = "metallicRoughness";
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool GetBlinnPhongMaterialTextureBinding(const aiTextureType type,
+                                         std::string &binding) {
+    switch (type) {
+    case aiTextureType_DIFFUSE:
+    case aiTextureType_BASE_COLOR:
+        binding = "albedo";
+        return true;
+    default:
+        return false;
+    }
+}
+
+AssetPool<Texture> AssetLoader::sTexturePool;
+AssetPool<Material> AssetLoader::sMaterialPool;
+AssetPool<Mesh> AssetLoader::sMeshPool;
+AssetPool<VkShader> AssetLoader::sShaderPool;
+AssetPool<Model> AssetLoader::sModelPool;
+AssetPool<VkGraphicsPipeline> AssetLoader::sGraphicsPipelinePool;
 
 Asset<Model> AssetLoader::LoadModel(const std::string &path) {
-    if (mModelPool.Contains(path)) {
-        return mModelPool.Get(path);
+    if (sModelPool.Contains(path)) {
+        return sModelPool.Get(path);
     }
 
     Assimp::Importer importer;
@@ -39,13 +117,13 @@ Asset<Model> AssetLoader::LoadModel(const std::string &path) {
 
 Asset<VkShader> AssetLoader::LoadShader(const std::string &path,
                                         VkShaderStageFlagBits stage) {
-    if (mShaderPool.Contains(path)) {
-        return mShaderPool.Get(path);
+    if (sShaderPool.Contains(path)) {
+        return sShaderPool.Get(path);
     }
 
     std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
     auto shader = std::make_shared<VkShader>(graphics, path, stage);
-    return mShaderPool.Add(path, shader);
+    return sShaderPool.Add(path, shader);
 }
 
 Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
@@ -71,18 +149,15 @@ Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
     }
 
     std::string assetEntry = directory + "/" + node->mName.C_Str();
-    return mModelPool.Add(assetEntry, std::shared_ptr<Model>(model));
+    return sModelPool.Add(assetEntry, std::shared_ptr<Model>(model));
 }
 
 Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
                                     const std::string &directory) {
     std::string assetEntry = directory + "/" + mesh->mName.C_Str();
-    if (mMeshPool.Contains(assetEntry)) {
-        return mMeshPool.Get(assetEntry);
+    if (sMeshPool.Contains(assetEntry)) {
+        return sMeshPool.Get(assetEntry);
     }
-
-    LOG_INFO("Processing mesh {} with {} vertices and {} faces", assetEntry,
-             mesh->mNumVertices, mesh->mNumFaces);
 
     std::vector<Vertex> vertices(mesh->mNumVertices);
     for (uint32_t i = 0; i < mesh->mNumVertices; i++) {
@@ -91,6 +166,8 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
                            mesh->mVertices[i].z};
         vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
                          mesh->mNormals[i].z};
+        vertex.Tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
+                          mesh->mTangents[i].z};
 
         if (mesh->HasTextureCoords(0)) {
             vertex.UV = {mesh->mTextureCoords[0][i].x,
@@ -114,7 +191,7 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
     auto meshAsset = std::make_shared<Mesh>(
         vertices.data(), static_cast<uint32_t>(vertices.size()), indices.data(),
         static_cast<uint32_t>(indices.size()));
-    return mMeshPool.Add(assetEntry, meshAsset);
+    return sMeshPool.Add(assetEntry, meshAsset);
 }
 
 Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
@@ -122,71 +199,185 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
 
     aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
+    aiString materialName = material->GetName();
 
-    for (uint32_t i = 0; i < material->GetTextureCount(aiTextureType_DIFFUSE);
-         i++) {
-        aiString str;
-        material->GetTexture(aiTextureType_DIFFUSE, i, &str);
+    int shadingMode;
+    if (material->Get(AI_MATKEY_SHADING_MODEL, shadingMode) != AI_SUCCESS) {
+        LOG_WARNING("Failed to get shading model for material: {}",
+                    materialName.C_Str());
+    }
 
+    Asset<Material> materialAsset = Asset<Material>();
+    if (shadingMode == aiShadingMode_PBR_BRDF) {
+        materialAsset = CreatePbrMaterial(materialName.C_Str());
+
+        for (uint32_t i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
+            aiTextureType textureType = static_cast<aiTextureType>(i);
+            if (material->GetTextureCount(textureType) == 0) {
+                continue;
+            }
+
+            std::string binding;
+            if (!GetPbrMaterialTextureBinding(textureType, binding)) {
+                LOG_WARNING("Unsupported texture type for PBR material: {}",
+                            GetMaterialTextureBindingStr(textureType));
+                continue;
+            }
+
+            LoadTextureInMaterial(materialAsset, textureType, material,
+                                  directory, binding);
+        }
+    } else {
+        materialAsset = CreateBlinnPhongMaterial(materialName.C_Str());
+
+        for (uint32_t i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
+            aiTextureType textureType = static_cast<aiTextureType>(i);
+            if (material->GetTextureCount(textureType) == 0) {
+                continue;
+            }
+
+            std::string binding;
+            if (!GetBlinnPhongMaterialTextureBinding(textureType, binding)) {
+                LOG_WARNING(
+                    "Unsupported texture type for Blinn-Phong material: {}",
+                    GetMaterialTextureBindingStr(textureType));
+                continue;
+            }
+
+            LoadTextureInMaterial(materialAsset, textureType, material,
+                                  directory, binding);
+        }
+    }
+
+    return materialAsset;
+}
+
+void AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
+                                        const aiTextureType type,
+                                        const aiMaterial *material,
+                                        const std::string &directory,
+                                        const std::string &binding) {
+    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+
+    aiString str;
+    if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
         std::string texturePath = directory + "/" + str.C_Str();
-        Asset<Texture> texture = Asset<Texture>();
-        if (mTexturePool.Contains(texturePath)) {
-            texture = mTexturePool.Get(texturePath);
+        Asset<Texture> albedo = Asset<Texture>();
+        if (sTexturePool.Contains(texturePath)) {
+            albedo = sTexturePool.Get(texturePath);
         } else {
-            texture = mTexturePool.Add(
+            albedo = sTexturePool.Add(
                 texturePath, std::make_shared<Texture>(graphics, texturePath));
-
-            LOG_INFO("Added texture {}", texturePath);
         }
 
-        Asset<Material> materialAsset = Asset<Material>();
-        aiString materialName = material->GetName();
-        if (mMaterialPool.Contains(materialName.C_Str())) {
-            materialAsset = mMaterialPool.Get(materialName.C_Str());
-        } else {
-            Asset<VkShader> vertexShader = Asset<VkShader>();
-            Asset<VkShader> fragmentShader = Asset<VkShader>();
-            if (mShaderPool.Contains(
-                    "SnowEngine/assets/shaders/default.vert")) {
-                vertexShader =
-                    mShaderPool.Get("SnowEngine/assets/shaders/default.vert");
-            } else {
-                vertexShader = mShaderPool.Add(
-                    "SnowEngine/assets/shaders/default.vert",
-                    std::make_shared<VkShader>(
-                        graphics, "SnowEngine/assets/shaders/default.vert",
-                        VK_SHADER_STAGE_VERTEX_BIT));
-            }
-            if (mShaderPool.Contains(
-                    "SnowEngine/assets/shaders/default.frag")) {
-                fragmentShader =
-                    mShaderPool.Get("SnowEngine/assets/shaders/default.frag");
-            } else {
-                fragmentShader = mShaderPool.Add(
-                    "SnowEngine/assets/shaders/default.frag",
-                    std::make_shared<VkShader>(
-                        graphics, "SnowEngine/assets/shaders/default.frag",
-                        VK_SHADER_STAGE_FRAGMENT_BIT));
-            }
+        materialAsset->SetTexture(binding, albedo);
+    }
+}
 
-            std::shared_ptr<VkGraphicsPipeline> pipeline =
+Asset<Material>
+AssetLoader::CreatePbrMaterial(const std::string &materialName) {
+    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+
+    Asset<Material> materialAsset;
+    if (sMaterialPool.Contains(materialName)) {
+        materialAsset = sMaterialPool.Get(materialName);
+    } else {
+        Asset<VkShader> vertexShader = Asset<VkShader>();
+        Asset<VkShader> fragmentShader = Asset<VkShader>();
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.vert")) {
+            vertexShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/pbr.vert");
+        } else {
+            vertexShader = sShaderPool.Add(
+                "SnowEngine/assets/shaders/pbr.vert",
+                std::make_shared<VkShader>(graphics,
+                                           "SnowEngine/assets/shaders/pbr.vert",
+                                           VK_SHADER_STAGE_VERTEX_BIT));
+        }
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.frag")) {
+            fragmentShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/pbr.frag");
+        } else {
+            fragmentShader = sShaderPool.Add(
+                "SnowEngine/assets/shaders/pbr.frag",
+                std::make_shared<VkShader>(graphics,
+                                           "SnowEngine/assets/shaders/pbr.frag",
+                                           VK_SHADER_STAGE_FRAGMENT_BIT));
+        }
+
+        Asset<VkGraphicsPipeline> pipeline = Asset<VkGraphicsPipeline>();
+        if (sGraphicsPipelinePool.Contains(
+                "SnowEngine/assets/pipelines/pbr.pipeline")) {
+            pipeline = sGraphicsPipelinePool.Get(
+                "SnowEngine/assets/pipelines/pbr.pipeline");
+        } else {
+            pipeline = sGraphicsPipelinePool.Add(
+                "SnowEngine/assets/pipelines/pbr.pipeline",
                 std::make_shared<VkGraphicsPipeline>(
                     graphics,
                     std::vector<VkShader *>{vertexShader.Get(),
                                             fragmentShader.Get()},
-                    VkExtent2D{1920, 1080}, Application::Get()->RenderPass());
-
-            materialAsset = mMaterialPool.Add(
-                materialName.C_Str(), std::make_shared<Material>(pipeline, 1));
-
-            LOG_INFO("Added material {}", materialName.C_Str());
+                    Application::Get()->Surface()->Extent(),
+                    Application::Get()->GraphicsLayer()->RenderPass()));
         }
 
-        materialAsset->SetTexture("albedo", texture);
-
-        return materialAsset;
+        materialAsset = sMaterialPool.Add(
+            materialName, std::make_shared<Material>(pipeline, 1));
     }
 
-    return Asset<Material>();
+    return materialAsset;
+}
+
+Asset<Material>
+AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
+    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+
+    Asset<Material> materialAsset;
+    if (sMaterialPool.Contains(materialName)) {
+        materialAsset = sMaterialPool.Get(materialName);
+    } else {
+        Asset<VkShader> vertexShader = Asset<VkShader>();
+        Asset<VkShader> fragmentShader = Asset<VkShader>();
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.vert")) {
+            vertexShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/default.vert");
+        } else {
+            vertexShader = sShaderPool.Add(
+                "SnowEngine/assets/shaders/default.vert",
+                std::make_shared<VkShader>(
+                    graphics, "SnowEngine/assets/shaders/default.vert",
+                    VK_SHADER_STAGE_VERTEX_BIT));
+        }
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.frag")) {
+            fragmentShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/default.frag");
+        } else {
+            fragmentShader = sShaderPool.Add(
+                "SnowEngine/assets/shaders/default.frag",
+                std::make_shared<VkShader>(
+                    graphics, "SnowEngine/assets/shaders/default.frag",
+                    VK_SHADER_STAGE_FRAGMENT_BIT));
+        }
+
+        Asset<VkGraphicsPipeline> pipeline = Asset<VkGraphicsPipeline>();
+        if (sGraphicsPipelinePool.Contains(
+                "SnowEngine/assets/pipelines/default.pipeline")) {
+            pipeline = sGraphicsPipelinePool.Get(
+                "SnowEngine/assets/pipelines/default.pipeline");
+        } else {
+            pipeline = sGraphicsPipelinePool.Add(
+                "SnowEngine/assets/pipelines/default.pipeline",
+                std::make_shared<VkGraphicsPipeline>(
+                    graphics,
+                    std::vector<VkShader *>{vertexShader.Get(),
+                                            fragmentShader.Get()},
+                    Application::Get()->Surface()->Extent(),
+                    Application::Get()->GraphicsLayer()->RenderPass()));
+        }
+
+        materialAsset = sMaterialPool.Add(
+            materialName, std::make_shared<Material>(pipeline, 1));
+    }
+    return materialAsset;
 }
 } // namespace SnowEngine

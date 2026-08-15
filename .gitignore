@@ -2,3 +2,5 @@ bin/
 build/
 .vscode/
 SnowEngine.log
+compile_commands.json
+.cache

@@ -3,88 +3,12 @@
 #include <array>
 #include <string>
 
-#include <glm/glm.hpp>
-
 #include "VkCore.h"
 #include "VkRenderPass.h"
+#include "VkVertex.hpp"
 
 namespace SnowEngine {
 class VkSurface;
-
-class IVertex {
-public:
-    virtual ~IVertex() = default;
-
-    virtual std::vector<VkVertexInputBindingDescription>
-    GetBindingDescription() const = 0;
-    virtual std::vector<VkVertexInputAttributeDescription>
-    GetAttributeDescriptions() const = 0;
-};
-
-struct EmptyVertex : public IVertex {
-    std::vector<VkVertexInputBindingDescription>
-    GetBindingDescription() const override {
-        return {};
-    }
-
-    std::vector<VkVertexInputAttributeDescription>
-    GetAttributeDescriptions() const override {
-        return {};
-    }
-};
-
-struct Vertex : public IVertex {
-    glm::vec3 Position;
-    glm::vec3 Normal;
-    glm::vec2 UV;
-
-    std::vector<VkVertexInputBindingDescription>
-    GetBindingDescription() const override {
-        VkVertexInputBindingDescription bindingDescription{};
-        bindingDescription.binding = 0;
-        bindingDescription.stride = sizeof(Vertex);
-        bindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-
-        return {bindingDescription};
-    }
-
-    std::vector<VkVertexInputAttributeDescription>
-    GetAttributeDescriptions() const override {
-        std::vector<VkVertexInputAttributeDescription> attributeDescriptions;
-        attributeDescriptions.resize(3);
-
-        attributeDescriptions[0].binding = 0;
-        attributeDescriptions[0].location = 0;
-        attributeDescriptions[0].format = VK_FORMAT_R32G32B32_SFLOAT;
-        attributeDescriptions[0].offset = offsetof(Vertex, Position);
-
-        attributeDescriptions[1].binding = 0;
-        attributeDescriptions[1].location = 1;
-        attributeDescriptions[1].format = VK_FORMAT_R32G32B32_SFLOAT;
-        attributeDescriptions[1].offset = offsetof(Vertex, Normal);
-
-        attributeDescriptions[2].binding = 0;
-        attributeDescriptions[2].location = 2;
-        attributeDescriptions[2].format = VK_FORMAT_R32G32_SFLOAT;
-        attributeDescriptions[2].offset = offsetof(Vertex, UV);
-
-        return attributeDescriptions;
-    }
-};
-
-void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
-                ::VkBuffer dstBuffer, VkDeviceSize size,
-                VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
-void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
-                       ::VkImage dstImage, uint32_t width, uint32_t height);
-uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
-                        VkMemoryPropertyFlags properties);
-VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
-                              VkMemoryPropertyFlags properties,
-                              VkMemoryRequirements memRequirements);
-void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
-                           VkFormat format, VkImageLayout oldLayout,
-                           VkImageLayout newLayout);
 
 class VkBuffer {
 public:

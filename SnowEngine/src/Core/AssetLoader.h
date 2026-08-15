@@ -4,11 +4,14 @@
 #include <string>
 
 #include "AssetPool.hpp"
+#include "Graphics/Material.h"
 #include "Graphics/Model.h"
 
 class aiNode;
 struct aiScene;
 class aiMesh;
+struct aiMaterial;
+enum aiTextureType;
 
 namespace SnowEngine {
 class AssetLoader {
@@ -26,11 +29,20 @@ private:
                                   const std::string &directory);
     static Asset<Material> ImportMaterial(aiMesh *mesh, const aiScene *scene,
                                           const std::string &directory);
+    static void LoadTextureInMaterial(Asset<Material> &materialAsset,
+                                      const aiTextureType type,
+                                      const aiMaterial *material,
+                                      const std::string &directory,
+                                      const std::string &binding);
+    static Asset<Material> CreatePbrMaterial(const std::string &materialName);
+    static Asset<Material>
+    CreateBlinnPhongMaterial(const std::string &materialName);
 
-    static AssetPool<Texture> mTexturePool;
-    static AssetPool<Material> mMaterialPool;
-    static AssetPool<Mesh> mMeshPool;
-    static AssetPool<VkShader> mShaderPool;
-    static AssetPool<Model> mModelPool;
+    static AssetPool<Texture> sTexturePool;
+    static AssetPool<Material> sMaterialPool;
+    static AssetPool<Mesh> sMeshPool;
+    static AssetPool<VkShader> sShaderPool;
+    static AssetPool<Model> sModelPool;
+    static AssetPool<VkGraphicsPipeline> sGraphicsPipelinePool;
 };
 } // namespace SnowEngine

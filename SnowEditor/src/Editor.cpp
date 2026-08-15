@@ -18,24 +18,11 @@ void Editor::OnInit() {
                                                &Surface()->FramebufferResized())
             .release();
     AddLayer(guiLayer);
-
-    std::vector<SnowEngine::VkShader *> shaders;
-    shaders.push_back(new SnowEngine::VkShader(
-        SnowEngine::Application::Get()->GraphicsCore(),
-        "SnowEngine/assets/shaders/default.vert", VK_SHADER_STAGE_VERTEX_BIT));
-    shaders.push_back(
-        new SnowEngine::VkShader(SnowEngine::Application::Get()->GraphicsCore(),
-                                 "SnowEngine/assets/shaders/default.frag",
-                                 VK_SHADER_STAGE_FRAGMENT_BIT));
-
     SnowEngine::Graphics *graphicsLayer = new SnowEngine::Graphics(
-        guiLayer->RenderPass(), shaders, guiLayer->Framebuffers(),
+        guiLayer->RenderPass(), guiLayer->Framebuffers(),
         &guiLayer->ViewportResized());
 
     AddGraphicsLayer(graphicsLayer);
-
-    delete shaders[0];
-    delete shaders[1];
 }
 
 void Editor::OnShutdown() {}
@@ -67,6 +54,8 @@ void GuiLayer::OnAttach() {
 }
 
 void GuiLayer::OnDetach() {
+    mProject->Serialize();
+
     mFramebufferResizedEvent->Unsubscribe(mSubscriptionId);
 
     for (ImTextureID textureId : mSceneTextureIds) {

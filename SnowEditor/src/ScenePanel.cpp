@@ -48,7 +48,7 @@ void ScenePanel::Render() {
                                     SnowEngine::AssetLoader::LoadModel(
                                         filePath.c_str());
                                 entity.AddComponent<SnowEngine::ModelComponent>(
-                                    model);
+                                    model, filePath);
                             }
                         }
                         ImGui::EndMenu();

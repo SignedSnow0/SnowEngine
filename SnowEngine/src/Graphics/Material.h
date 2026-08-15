@@ -11,12 +11,9 @@
 namespace SnowEngine {
 class Material {
 public:
-    Material(const std::shared_ptr<VkGraphicsPipeline> &pipeline,
-             uint32_t setIndex);
+    Material(const Asset<VkGraphicsPipeline> &pipeline, uint32_t setIndex);
 
-    const std::shared_ptr<VkGraphicsPipeline> &Pipeline() const {
-        return mPipeline;
-    }
+    const Asset<VkGraphicsPipeline> &Pipeline() const { return mPipeline; }
 
     void Bind(VkCommandBuffer *commandBuffer) const;
 
@@ -32,7 +29,7 @@ public:
     }
 
 private:
-    std::shared_ptr<VkGraphicsPipeline> mPipeline;
+    Asset<VkGraphicsPipeline> mPipeline;
     std::unique_ptr<VkDescriptorSet> mDescriptorSet;
 
     std::unordered_map<std::string, Asset<Texture>> mBoundTextures;

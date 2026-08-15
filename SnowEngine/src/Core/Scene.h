@@ -13,8 +13,7 @@ public:
     Entity CreateEntity();
     void RemoveEntity(Entity entity);
 
-    template <typename... TComponent>
-    void ForEach(std::function<void(Entity, TComponent &...)> func) {
+    template <typename... TComponent, typename Func> void ForEach(Func func) {
         mRegistry.view<TComponent...>().each(
             [&](const auto entityHandle, TComponent &...components) {
                 Entity entity(entityHandle, mRegistry);

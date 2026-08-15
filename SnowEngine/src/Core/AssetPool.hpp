@@ -5,7 +5,6 @@
 #include <mutex>
 #include <unordered_map>
 
-#include "Graphics/Texture.h"
 #include "Logger.h"
 
 namespace SnowEngine {

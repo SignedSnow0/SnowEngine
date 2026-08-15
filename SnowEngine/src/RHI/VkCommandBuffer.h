@@ -2,6 +2,7 @@
 
 #include "VkBuffers.h"
 #include "VkCore.h"
+#include "VkDescriptorSet.h"
 #include "VkGraphicsPipeline.h"
 #include "VkRenderPass.h"
 #include "VkSurface.h"
@@ -31,6 +32,9 @@ public:
     void EndRenderPass() const;
     void BindPipeline(const VkGraphicsPipeline *pipeline, VkExtent2D extent,
                       VkExtent2D offset) const;
+
+    void BindVertexBuffer(const VkVertexBuffer *vertexBuffer) const;
+    void BindIndexBuffer(const VkIndexBuffer *indexBuffer) const;
     void Draw(uint32_t vertexCount, uint32_t instanceCount = 1,
               uint32_t firstVertex = 0, uint32_t firstInstance = 0) const;
     void Draw(const VkVertexBuffer *vertexBuffer, uint32_t instanceCount = 1,
@@ -58,11 +62,11 @@ public:
         }
         auto &[stageFlags, range] = it->second;
 
-        if (sizeof(T) > range.size) {
-            LOG_WARNING("Push constant size exceeds defined range for: {}. "
-                        "Defined size: {}, Pushed size: {}",
-                        name, range.size, sizeof(T));
-            return;
+        if (sizeof(T) != range.size) {
+            LOG_WARNING(
+                "Push constant size does not match defined range for: {}. "
+                "Defined size: {}, Pushed size: {}",
+                name, range.size, sizeof(T));
         }
 
         vkCmdPushConstants(mCommandBuffers[mCurrentCommandBufferIndex],

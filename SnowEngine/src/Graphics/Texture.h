@@ -5,7 +5,7 @@
 
 #include "RHI/VkBuffers.h"
 #include "RHI/VkCommandBuffer.h"
-#include "RHI/VkGraphicsPipeline.h"
+#include "RHI/VkDescriptorSet.h"
 
 namespace SnowEngine {
 class Texture {

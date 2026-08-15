@@ -23,8 +23,10 @@ struct TransformComponent {
 };
 
 struct ModelComponent {
-    ModelComponent(Asset<SnowEngine::Model> model) : Model(model) {};
+    ModelComponent(Asset<Model> model, const std::string &path)
+        : Model(model), Path(path) {};
 
-    Asset<SnowEngine::Model> Model;
+    Asset<Model> Model;
+    std::string Path;
 };
 } // namespace SnowEngine
