@@ -2,7 +2,7 @@
 
 #include <vulkan/vk_enum_string_helper.h>
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {
@@ -138,4 +138,4 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                              nullptr, 0, nullptr, 1, &barrier);
     });
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

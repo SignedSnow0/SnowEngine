@@ -6,7 +6,7 @@ namespace SnowEditor {
 
 void ScenePanel::Render() {
     std::shared_ptr<SnowEngine::Scene> scene =
-        SnowEngine::Application::Get()->ActiveScene();
+        SnowEngine::Application::Get()->GetActiveScene();
 
     if (ImGui::Begin("Scene")) {
         if (ImGui::BeginPopupContextWindow("SceneContextMenu",

@@ -3,6 +3,10 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
 
+#include "Core/Logger.h"
+#include "RHI/VkBuffers.hpp"
+#include "RHI/VkDescriptorSet.hpp"
+
 namespace SnowEngine {
 stbi_uc *LoadImage(const std::string &filePath, int *width, int *height,
                    int *channels) {
@@ -15,21 +19,22 @@ stbi_uc *LoadImage(const std::string &filePath, int *width, int *height,
     return data;
 }
 
-Texture::Texture(std::shared_ptr<VkCore> core, const std::string &filePath)
+Texture::Texture(std::shared_ptr<Vulkan::VkCore> core,
+                 const std::string &filePath)
     : mCore(core) {
     int width, height, channels;
     stbi_uc *data = LoadImage(filePath, &width, &height, &channels);
 
-    mImage = std::make_unique<VkImage>(mCore, width, height,
-                                       VK_FORMAT_R8G8B8A8_SRGB, data);
+    mImage = std::make_unique<Vulkan::VkImage>(mCore, width, height,
+                                               VK_FORMAT_R8G8B8A8_SRGB, data);
 
     stbi_image_free(data);
 
-    mSampler = std::make_unique<VkImageSampler>(mCore);
+    mSampler = std::make_unique<Vulkan::VkImageSampler>(mCore);
 }
 
-void Texture::Bind(VkDescriptorSet *descriptorSet, const std::string &binding,
-                   uint32_t frameIndex) {
+void Texture::Bind(std::shared_ptr<Vulkan::VkDescriptorSet> descriptorSet,
+                   const std::string &binding, uint32_t frameIndex) {
     descriptorSet->BindImage(binding, mImage.get(), mSampler.get(), frameIndex);
 }
 } // namespace SnowEngine

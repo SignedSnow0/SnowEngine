@@ -1,15 +1,15 @@
-#include "VkDescriptorSet.h"
+#include "VkDescriptorSet.hpp"
 
-#include "VkGraphicsPipeline.h"
+#include "RHI/VkGraphicsPipeline.hpp"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore)
     : mVkCore(vkCore) {
     CreateSampler();
 }
 
 VkImageSampler::~VkImageSampler() {
-    vkDestroySampler(mVkCore->Device(), mSampler, nullptr);
+    vkDestroySampler(mVkCore->GetDevice(), mSampler, nullptr);
 }
 
 void VkImageSampler::CreateSampler() {
@@ -27,8 +27,8 @@ void VkImageSampler::CreateSampler() {
     samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
     samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 
-    VK_CHECK(
-        vkCreateSampler(mVkCore->Device(), &samplerInfo, nullptr, &mSampler));
+    VK_CHECK(vkCreateSampler(mVkCore->GetDevice(), &samplerInfo, nullptr,
+                             &mSampler));
 }
 
 VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
@@ -41,15 +41,15 @@ VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
 }
 
 VkDescriptorSet::~VkDescriptorSet() {
-    vkDestroyDescriptorPool(mVkCore->Device(), mDescriptorPool, nullptr);
+    vkDestroyDescriptorPool(mVkCore->GetDevice(), mDescriptorPool, nullptr);
 }
 
 void VkDescriptorSet::BindImage(uint32_t binding, VkImage *image,
                                 VkImageSampler *sampler, uint32_t index) {
     VkDescriptorImageInfo imageInfo{};
-    imageInfo.imageLayout = image->Layout();
-    imageInfo.imageView = image->ImageView();
-    imageInfo.sampler = sampler->Sampler();
+    imageInfo.imageLayout = image->GetLayout();
+    imageInfo.imageView = image->GetImageView();
+    imageInfo.sampler = sampler->GetSampler();
 
     VkWriteDescriptorSet descriptorWrite{};
     descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -60,7 +60,8 @@ void VkDescriptorSet::BindImage(uint32_t binding, VkImage *image,
     descriptorWrite.descriptorCount = 1;
     descriptorWrite.pImageInfo = &imageInfo;
 
-    vkUpdateDescriptorSets(mVkCore->Device(), 1, &descriptorWrite, 0, nullptr);
+    vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
+                           nullptr);
 }
 
 void VkDescriptorSet::BindImage(const std::string &binding, VkImage *image,
@@ -77,9 +78,10 @@ void VkDescriptorSet::BindImage(const std::string &binding, VkImage *image,
 
 void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
     std::vector<VkDescriptorPoolSize> poolSizes;
-    const auto descriptorSetLayout = mPipeline->DescriptorSetLayout(mSetIndex);
+    const auto descriptorSetLayout =
+        mPipeline->GetDescriptorSetLayout(mSetIndex);
     const auto descriptorSetLayoutBindings =
-        mPipeline->DescriptorSetLayoutBindings(mSetIndex);
+        mPipeline->GetDescriptorSetLayoutBindings(mSetIndex);
 
     for (const auto &[binding, layoutBinding] : descriptorSetLayoutBindings) {
         VkDescriptorPoolSize poolSize{};
@@ -95,14 +97,14 @@ void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
     poolInfo.pPoolSizes = poolSizes.data();
     poolInfo.maxSets = count;
 
-    VK_CHECK(vkCreateDescriptorPool(mVkCore->Device(), &poolInfo, nullptr,
+    VK_CHECK(vkCreateDescriptorPool(mVkCore->GetDevice(), &poolInfo, nullptr,
                                     &mDescriptorPool));
 }
 
 void VkDescriptorSet::CreateDescriptorSets(uint32_t count) {
     std::vector<::VkDescriptorSetLayout> layouts(count);
     for (uint32_t i = 0; i < count; ++i) {
-        layouts[i] = mPipeline->DescriptorSetLayout(mSetIndex);
+        layouts[i] = mPipeline->GetDescriptorSetLayout(mSetIndex);
     }
 
     VkDescriptorSetAllocateInfo allocInfo{};
@@ -112,16 +114,16 @@ void VkDescriptorSet::CreateDescriptorSets(uint32_t count) {
     allocInfo.pSetLayouts = layouts.data();
 
     mDescriptorSets.resize(count);
-    VK_CHECK(vkAllocateDescriptorSets(mVkCore->Device(), &allocInfo,
+    VK_CHECK(vkAllocateDescriptorSets(mVkCore->GetDevice(), &allocInfo,
                                       mDescriptorSets.data()));
 }
 
 void VkDescriptorSet::CreateBindingMap() {
     const auto descriptorSetLayoutBindings =
-        mPipeline->DescriptorSetLayoutBindings(mSetIndex);
+        mPipeline->GetDescriptorSetLayoutBindings(mSetIndex);
 
     for (const auto &[binding, layoutBinding] : descriptorSetLayoutBindings) {
-        for (const auto &[name, bindingInfo] : mPipeline->BindingMap()) {
+        for (const auto &[name, bindingInfo] : mPipeline->GetBindingMap()) {
             if (bindingInfo.first == mSetIndex &&
                 bindingInfo.second == binding) {
                 mBindingMap[name] = binding;
@@ -130,4 +132,4 @@ void VkDescriptorSet::CreateBindingMap() {
         }
     }
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

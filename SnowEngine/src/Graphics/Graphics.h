@@ -1,16 +1,23 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
-#include "Core/ILayer.h"
-#include "RHI/VkDescriptorSet.h"
-#include "RHI/VkGraphicsPipeline.h"
-#include "RHI/VkRenderPass.h"
-#include "RHI/VkSurface.h"
+#include <glm/glm.hpp>
 
-#include <glfw/glfw3.h>
+#include "Core/ILayer.h"
 
 namespace SnowEngine {
+namespace Vulkan {
+class VkRenderPass;
+class VkFramebuffer;
+class VkRenderPass;
+class FramebufferResizedEvent;
+class VkDescriptorSet;
+template <typename T> class VkUniformBuffer;
+class VkGraphicsPipeline;
+} // namespace Vulkan
+
 struct Camera {
     glm::mat4 View;
     glm::mat4 Projection;
@@ -18,14 +25,15 @@ struct Camera {
 
 class Graphics : public ILayer {
 public:
-    Graphics(const std::shared_ptr<VkRenderPass> &renderPass,
-             const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers,
-             FramebufferResizedEvent *framebufferResizedEvent);
+    Graphics(
+        const std::shared_ptr<Vulkan::VkRenderPass> &renderPass,
+        const std::vector<std::shared_ptr<Vulkan::VkFramebuffer>> &framebuffers,
+        Vulkan::FramebufferResizedEvent *framebufferResizedEvent);
 
-    const std::shared_ptr<VkRenderPass> &RenderPass() const {
+    const std::shared_ptr<Vulkan::VkRenderPass> &GetRenderPass() const {
         return mRenderPass;
     }
-    const Camera &CameraData() const { return mCameraData; }
+    const Camera &GetCameraData() const { return mCameraData; }
     void SetCameraData(const Camera &cameraData) { mCameraData = cameraData; }
 
     virtual void OnAttach() override;
@@ -34,18 +42,19 @@ public:
     virtual void OnRender() override;
 
 private:
-    void
-    OnResize(const std::vector<std::shared_ptr<VkFramebuffer>> &framebuffers);
+    void OnResize(const std::vector<std::shared_ptr<Vulkan::VkFramebuffer>>
+                      &framebuffers);
 
-    std::shared_ptr<VkRenderPass> mRenderPass;
-    std::vector<std::shared_ptr<VkFramebuffer>> mFramebuffers;
+    std::shared_ptr<Vulkan::VkRenderPass> mRenderPass;
+    std::vector<std::shared_ptr<Vulkan::VkFramebuffer>> mFramebuffers;
 
-    FramebufferResizedEvent *mFramebufferResizedEvent;
+    Vulkan::FramebufferResizedEvent *mFramebufferResizedEvent;
     uint32_t mResizedSubscriptionId;
 
-    std::unique_ptr<VkDescriptorSet> mGlobalDescriptorSet{nullptr};
-    std::unique_ptr<VkUniformBuffer<Camera>> mCameraUniformBuffer;
-    std::unique_ptr<VkUniformBuffer<glm::vec3>> mCameraFragUniformBuffer;
+    std::shared_ptr<Vulkan::VkDescriptorSet> mGlobalDescriptorSet{nullptr};
+    std::unique_ptr<Vulkan::VkUniformBuffer<Camera>> mCameraUniformBuffer;
+    std::unique_ptr<Vulkan::VkUniformBuffer<glm::vec3>>
+        mCameraFragUniformBuffer;
 
     struct SkySettings {
         glm::mat4 InverseViewProjection;
@@ -53,9 +62,9 @@ private:
         float Time;
     } mSkySettings;
 
-    std::shared_ptr<VkGraphicsPipeline> mSkyPipeline;
-    std::unique_ptr<VkDescriptorSet> mSkyDescriptorSet;
-    std::unique_ptr<VkUniformBuffer<SkySettings>> mSkyUniformBuffer;
+    std::shared_ptr<Vulkan::VkGraphicsPipeline> mSkyPipeline;
+    std::shared_ptr<Vulkan::VkDescriptorSet> mSkyDescriptorSet;
+    std::unique_ptr<Vulkan::VkUniformBuffer<SkySettings>> mSkyUniformBuffer;
 
     Camera mCameraData;
 };

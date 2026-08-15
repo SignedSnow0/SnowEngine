@@ -1,10 +1,11 @@
 #include "VkShader.h"
 
 #include <fstream>
+
 #include <shaderc/shaderc.hpp>
 #include <spirv_cross/spirv_glsl.hpp>
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 shaderc_shader_kind getShadercShaderKind(VkShaderStageFlagBits stage) {
     switch (stage) {
     case VK_SHADER_STAGE_VERTEX_BIT:
@@ -68,11 +69,11 @@ VkShader::VkShader(std::shared_ptr<VkCore> vkCore, const std::string &filePath,
 }
 
 VkShader::~VkShader() {
-    vkDestroyShaderModule(mVkCore->Device(), mShaderModule, nullptr);
+    vkDestroyShaderModule(mVkCore->GetDevice(), mShaderModule, nullptr);
 }
 
 VkPipelineShaderStageCreateInfo
-VkShader::PipelineShaderStageCreateInfo() const {
+VkShader::GetPipelineShaderStageCreateInfo() const {
     VkPipelineShaderStageCreateInfo shaderStageInfo{};
     shaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shaderStageInfo.stage = mStage;
@@ -117,7 +118,7 @@ void VkShader::CreateShaderModule(const std::vector<uint32_t> &bytecode) {
     createInfo.codeSize = bytecode.size() * sizeof(uint32_t);
     createInfo.pCode = reinterpret_cast<const uint32_t *>(bytecode.data());
 
-    VK_CHECK(vkCreateShaderModule(mVkCore->Device(), &createInfo, nullptr,
+    VK_CHECK(vkCreateShaderModule(mVkCore->GetDevice(), &createInfo, nullptr,
                                   &mShaderModule));
 }
 
@@ -214,4 +215,4 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         pushConstantsOffset += resourceSize;
     }
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

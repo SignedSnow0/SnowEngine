@@ -1,7 +1,5 @@
 #pragma once
 
-#include "Core/IEvent.hpp"
-
 namespace SnowEngine {
 class ILayer {
 public:

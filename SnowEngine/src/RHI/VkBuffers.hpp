@@ -3,11 +3,12 @@
 #include <array>
 #include <string>
 
-#include "VkCore.h"
-#include "VkRenderPass.h"
-#include "VkVertex.hpp"
+#include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
+#include "RHI/VkRenderPass.h"
+#include "RHI/VkVertex.hpp"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 class VkSurface;
 
 class VkBuffer {
@@ -16,9 +17,9 @@ public:
              VkBufferUsageFlags usage, VkMemoryPropertyFlags properties);
     ~VkBuffer();
 
-    ::VkBuffer Buffer() const { return mBuffer; }
-    VkDeviceMemory Memory() const { return mBufferMemory; }
-    VkDeviceSize Size() const { return mSize; }
+    inline ::VkBuffer GetBuffer() const { return mBuffer; }
+    inline VkDeviceMemory GetMemory() const { return mBufferMemory; }
+    inline VkDeviceSize GetSize() const { return mSize; }
 
 protected:
     std::shared_ptr<VkCore> mCore;
@@ -36,7 +37,12 @@ public:
     VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
                    uint32_t count);
 
-    uint32_t Count() const { return mCount; }
+    inline uint32_t GetCount() const { return mCount; }
+
+    void Bind(const std::shared_ptr<VkCommandBuffer> &commandBuffer) const;
+    void Draw(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+              uint32_t instanceCount = 1, uint32_t firstVertex = 0,
+              uint32_t firstInstance = 0) const;
 
 private:
     uint32_t mCount;
@@ -47,7 +53,13 @@ public:
     VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
                   uint32_t count);
 
-    uint32_t Count() const { return mCount; }
+    inline uint32_t GetCount() const { return mCount; }
+
+    void Bind(const std::shared_ptr<VkCommandBuffer> &commandBuffer) const;
+    void DrawIndexed(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+                     const uint32_t instanceCount = 1,
+                     const uint32_t firstIndex = 0, uint32_t vertexOffset = 0,
+                     uint32_t firstInstance = 0) const;
 
 private:
     uint32_t mCount;
@@ -68,9 +80,10 @@ public:
 
     void Update(const T *data) {
         void *mappedData;
-        vkMapMemory(mCore->Device(), mBufferMemory, 0, mSize, 0, &mappedData);
+        vkMapMemory(mCore->GetDevice(), mBufferMemory, 0, mSize, 0,
+                    &mappedData);
         memcpy(mappedData, data, static_cast<size_t>(mSize));
-        vkUnmapMemory(mCore->Device(), mBufferMemory);
+        vkUnmapMemory(mCore->GetDevice(), mBufferMemory);
     }
 };
 
@@ -84,11 +97,11 @@ public:
             uint32_t height, VkFormat format);
     ~VkImage();
 
-    ::VkImage Image() const { return mImage; }
-    VkImageView ImageView() const { return mImageView; }
-    VkImageLayout Layout() const { return mImageLayout; }
-    VkFormat Format() const { return mFormat; }
-    VkExtent2D Extent() const { return mExtent; }
+    inline ::VkImage GetImage() const { return mImage; }
+    inline VkImageView GetImageView() const { return mImageView; }
+    inline VkImageLayout GetLayout() const { return mImageLayout; }
+    inline VkFormat GetFormat() const { return mFormat; }
+    inline VkExtent2D GetExtent() const { return mExtent; }
 
 private:
     void CreateImage(VkImageUsageFlags usage);
@@ -103,4 +116,4 @@ private:
     VkImageView mImageView;
     VkImageLayout mImageLayout;
 };
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

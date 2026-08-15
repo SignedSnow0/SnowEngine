@@ -12,12 +12,12 @@ public:
            bool resizable = false, bool decorated = false);
     ~Window();
 
-    uint32_t Width() const;
-    uint32_t Height() const;
-    int32_t PosX() const;
-    int32_t PosY() const;
+    uint32_t GetWidth() const;
+    uint32_t GetHeight() const;
+    int32_t GetPosX() const;
+    int32_t GetPosY() const;
     bool IsMaximized() const;
-    std::string Title() const;
+    std::string GetTitle() const;
     bool ShouldClose() const;
     GLFWwindow *NativeWindow() const { return mWindow; }
 

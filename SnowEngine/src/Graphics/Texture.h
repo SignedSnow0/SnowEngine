@@ -1,24 +1,28 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
-#include "RHI/VkBuffers.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkDescriptorSet.h"
-
 namespace SnowEngine {
+namespace Vulkan {
+class VkCore;
+class VkImage;
+class VkImageSampler;
+class VkDescriptorSet;
+} // namespace Vulkan
+
 class Texture {
 public:
-    Texture(std::shared_ptr<VkCore> core, const std::string &filePath);
+    Texture(std::shared_ptr<Vulkan::VkCore> core, const std::string &filePath);
 
-    void Bind(VkDescriptorSet *descriptorSet, const std::string &binding,
-              uint32_t frameIndex);
+    void Bind(std::shared_ptr<Vulkan::VkDescriptorSet> descriptorSet,
+              const std::string &binding, uint32_t frameIndex);
 
 private:
-    std::shared_ptr<VkCore> mCore;
+    std::shared_ptr<Vulkan::VkCore> mCore;
 
-    std::unique_ptr<VkImage> mImage;
-    std::unique_ptr<VkImageSampler> mSampler;
+    std::unique_ptr<Vulkan::VkImage> mImage;
+    std::unique_ptr<Vulkan::VkImageSampler> mSampler;
 };
 } // namespace SnowEngine

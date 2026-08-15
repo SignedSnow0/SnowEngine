@@ -4,11 +4,11 @@
 
 #include <imgui.h>
 
-#include "VkCommandBuffer.h"
-#include "VkCore.h"
-#include "VkRenderPass.h"
+#include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
+#include "RHI/VkRenderPass.h"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 class VkGui {
 public:
     VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
@@ -17,6 +17,7 @@ public:
 
     void Begin(std::shared_ptr<VkCommandBuffer> commandBuffer);
     void End(std::shared_ptr<VkCommandBuffer> commandBuffer);
+
     ImTextureID
     SetSceneFramebuffer(std::shared_ptr<VkFramebuffer> sceneFramebuffers);
     void DeregisterSceneFramebuffer(ImTextureID textureId);
@@ -39,4 +40,4 @@ private:
     VkDescriptorPool mDescriptorPool;
     VkSampler mSceneSampler;
 };
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

@@ -1,14 +1,16 @@
 #pragma once
 
+#include <vector>
+
 #include <glm/glm.hpp>
 #include <vulkan/vulkan.h>
 
 #include "Graphics/Vertex.hpp"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 struct EmptyVertex : public IVertex {
     std::vector<VkVertexInputBindingDescription>
-    GetBindingDescription() const override {
+    GetBindingDescriptions() const override {
         return {};
     }
 
@@ -24,8 +26,8 @@ struct Vertex : public IVertex {
     glm::vec3 Tangent;
     glm::vec2 UV;
 
-    std::vector<VkVertexInputBindingDescription>
-    GetBindingDescription() const override {
+    inline std::vector<VkVertexInputBindingDescription>
+    GetBindingDescriptions() const override {
         VkVertexInputBindingDescription bindingDescription{};
         bindingDescription.binding = 0;
         bindingDescription.stride = sizeof(Vertex);
@@ -34,7 +36,7 @@ struct Vertex : public IVertex {
         return {bindingDescription};
     }
 
-    std::vector<VkVertexInputAttributeDescription>
+    inline std::vector<VkVertexInputAttributeDescription>
     GetAttributeDescriptions() const override {
         std::vector<VkVertexInputAttributeDescription> attributeDescriptions;
         attributeDescriptions.resize(4);
@@ -62,4 +64,4 @@ struct Vertex : public IVertex {
         return attributeDescriptions;
     }
 };
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

@@ -1,10 +1,11 @@
 #include "VkCore.h"
 
-#include <GLFW/glfw3.h>
 #include <iostream>
 #include <set>
 
-namespace SnowEngine {
+#include <GLFW/glfw3.h>
+
+namespace SnowEngine::Vulkan {
 VkResult createDebugUtilsMessengerEXT(
     VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT *pCreateInfo,
     const VkAllocationCallbacks *pAllocator,
@@ -402,4 +403,4 @@ uint32_t VkCore::FindPresentQueueFamily(VkPhysicalDevice device,
 
     return UINT32_MAX;
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

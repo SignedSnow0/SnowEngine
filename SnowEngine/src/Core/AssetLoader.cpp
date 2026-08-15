@@ -6,8 +6,12 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
+#include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/Texture.h"
+#include "RHI/VkGraphicsPipeline.hpp"
+#include "RHI/VkShader.h"
+#include "RHI/VkSurface.h"
 
 namespace SnowEngine {
 const char *GetMaterialTextureBindingStr(const aiTextureType type) {
@@ -90,9 +94,9 @@ bool GetBlinnPhongMaterialTextureBinding(const aiTextureType type,
 AssetPool<Texture> AssetLoader::sTexturePool;
 AssetPool<Material> AssetLoader::sMaterialPool;
 AssetPool<Mesh> AssetLoader::sMeshPool;
-AssetPool<VkShader> AssetLoader::sShaderPool;
+AssetPool<Vulkan::VkShader> AssetLoader::sShaderPool;
 AssetPool<Model> AssetLoader::sModelPool;
-AssetPool<VkGraphicsPipeline> AssetLoader::sGraphicsPipelinePool;
+AssetPool<Vulkan::VkGraphicsPipeline> AssetLoader::sGraphicsPipelinePool;
 
 Asset<Model> AssetLoader::LoadModel(const std::string &path) {
     if (sModelPool.Contains(path)) {
@@ -115,14 +119,15 @@ Asset<Model> AssetLoader::LoadModel(const std::string &path) {
     return ProcessNode(scene->mRootNode, scene, directory);
 }
 
-Asset<VkShader> AssetLoader::LoadShader(const std::string &path,
-                                        VkShaderStageFlagBits stage) {
+Asset<Vulkan::VkShader> AssetLoader::LoadShader(const std::string &path,
+                                                VkShaderStageFlagBits stage) {
     if (sShaderPool.Contains(path)) {
         return sShaderPool.Get(path);
     }
 
-    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
-    auto shader = std::make_shared<VkShader>(graphics, path, stage);
+    std::shared_ptr<Vulkan::VkCore> graphics =
+        Application::Get()->GetGraphicsCore();
+    auto shader = std::make_shared<Vulkan::VkShader>(graphics, path, stage);
     return sShaderPool.Add(path, shader);
 }
 
@@ -159,9 +164,9 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
         return sMeshPool.Get(assetEntry);
     }
 
-    std::vector<Vertex> vertices(mesh->mNumVertices);
+    std::vector<Vulkan::Vertex> vertices(mesh->mNumVertices);
     for (uint32_t i = 0; i < mesh->mNumVertices; i++) {
-        Vertex vertex;
+        Vulkan::Vertex vertex;
         vertex.Position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
                            mesh->mVertices[i].z};
         vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
@@ -196,7 +201,8 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
 
 Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                                             const std::string &directory) {
-    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+    std::shared_ptr<Vulkan::VkCore> graphics =
+        Application::Get()->GetGraphicsCore();
 
     aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
     aiString materialName = material->GetName();
@@ -257,7 +263,8 @@ void AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
                                         const aiMaterial *material,
                                         const std::string &directory,
                                         const std::string &binding) {
-    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+    std::shared_ptr<Vulkan::VkCore> graphics =
+        Application::Get()->GetGraphicsCore();
 
     aiString str;
     if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
@@ -276,23 +283,24 @@ void AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
 
 Asset<Material>
 AssetLoader::CreatePbrMaterial(const std::string &materialName) {
-    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+    std::shared_ptr<Vulkan::VkCore> graphics =
+        Application::Get()->GetGraphicsCore();
 
     Asset<Material> materialAsset;
     if (sMaterialPool.Contains(materialName)) {
         materialAsset = sMaterialPool.Get(materialName);
     } else {
-        Asset<VkShader> vertexShader = Asset<VkShader>();
-        Asset<VkShader> fragmentShader = Asset<VkShader>();
+        Asset<Vulkan::VkShader> vertexShader = Asset<Vulkan::VkShader>();
+        Asset<Vulkan::VkShader> fragmentShader = Asset<Vulkan::VkShader>();
         if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.vert")) {
             vertexShader =
                 sShaderPool.Get("SnowEngine/assets/shaders/pbr.vert");
         } else {
             vertexShader = sShaderPool.Add(
                 "SnowEngine/assets/shaders/pbr.vert",
-                std::make_shared<VkShader>(graphics,
-                                           "SnowEngine/assets/shaders/pbr.vert",
-                                           VK_SHADER_STAGE_VERTEX_BIT));
+                std::make_shared<Vulkan::VkShader>(
+                    graphics, "SnowEngine/assets/shaders/pbr.vert",
+                    VK_SHADER_STAGE_VERTEX_BIT));
         }
         if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.frag")) {
             fragmentShader =
@@ -300,12 +308,13 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
         } else {
             fragmentShader = sShaderPool.Add(
                 "SnowEngine/assets/shaders/pbr.frag",
-                std::make_shared<VkShader>(graphics,
-                                           "SnowEngine/assets/shaders/pbr.frag",
-                                           VK_SHADER_STAGE_FRAGMENT_BIT));
+                std::make_shared<Vulkan::VkShader>(
+                    graphics, "SnowEngine/assets/shaders/pbr.frag",
+                    VK_SHADER_STAGE_FRAGMENT_BIT));
         }
 
-        Asset<VkGraphicsPipeline> pipeline = Asset<VkGraphicsPipeline>();
+        Asset<Vulkan::VkGraphicsPipeline> pipeline =
+            Asset<Vulkan::VkGraphicsPipeline>();
         if (sGraphicsPipelinePool.Contains(
                 "SnowEngine/assets/pipelines/pbr.pipeline")) {
             pipeline = sGraphicsPipelinePool.Get(
@@ -313,12 +322,12 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
         } else {
             pipeline = sGraphicsPipelinePool.Add(
                 "SnowEngine/assets/pipelines/pbr.pipeline",
-                std::make_shared<VkGraphicsPipeline>(
+                std::make_shared<Vulkan::VkGraphicsPipeline>(
                     graphics,
-                    std::vector<VkShader *>{vertexShader.Get(),
-                                            fragmentShader.Get()},
-                    Application::Get()->Surface()->Extent(),
-                    Application::Get()->GraphicsLayer()->RenderPass()));
+                    std::vector<Vulkan::VkShader *>{vertexShader.Get(),
+                                                    fragmentShader.Get()},
+                    Application::Get()->GetSurface()->GetExtent(),
+                    Application::Get()->GetGraphicsLayer()->GetRenderPass()));
         }
 
         materialAsset = sMaterialPool.Add(
@@ -330,21 +339,22 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
 
 Asset<Material>
 AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
-    std::shared_ptr<VkCore> graphics = Application::Get()->GraphicsCore();
+    std::shared_ptr<Vulkan::VkCore> graphics =
+        Application::Get()->GetGraphicsCore();
 
     Asset<Material> materialAsset;
     if (sMaterialPool.Contains(materialName)) {
         materialAsset = sMaterialPool.Get(materialName);
     } else {
-        Asset<VkShader> vertexShader = Asset<VkShader>();
-        Asset<VkShader> fragmentShader = Asset<VkShader>();
+        Asset<Vulkan::VkShader> vertexShader = Asset<Vulkan::VkShader>();
+        Asset<Vulkan::VkShader> fragmentShader = Asset<Vulkan::VkShader>();
         if (sShaderPool.Contains("SnowEngine/assets/shaders/default.vert")) {
             vertexShader =
                 sShaderPool.Get("SnowEngine/assets/shaders/default.vert");
         } else {
             vertexShader = sShaderPool.Add(
                 "SnowEngine/assets/shaders/default.vert",
-                std::make_shared<VkShader>(
+                std::make_shared<Vulkan::VkShader>(
                     graphics, "SnowEngine/assets/shaders/default.vert",
                     VK_SHADER_STAGE_VERTEX_BIT));
         }
@@ -354,12 +364,13 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
         } else {
             fragmentShader = sShaderPool.Add(
                 "SnowEngine/assets/shaders/default.frag",
-                std::make_shared<VkShader>(
+                std::make_shared<Vulkan::VkShader>(
                     graphics, "SnowEngine/assets/shaders/default.frag",
                     VK_SHADER_STAGE_FRAGMENT_BIT));
         }
 
-        Asset<VkGraphicsPipeline> pipeline = Asset<VkGraphicsPipeline>();
+        Asset<Vulkan::VkGraphicsPipeline> pipeline =
+            Asset<Vulkan::VkGraphicsPipeline>();
         if (sGraphicsPipelinePool.Contains(
                 "SnowEngine/assets/pipelines/default.pipeline")) {
             pipeline = sGraphicsPipelinePool.Get(
@@ -367,12 +378,12 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
         } else {
             pipeline = sGraphicsPipelinePool.Add(
                 "SnowEngine/assets/pipelines/default.pipeline",
-                std::make_shared<VkGraphicsPipeline>(
+                std::make_shared<Vulkan::VkGraphicsPipeline>(
                     graphics,
-                    std::vector<VkShader *>{vertexShader.Get(),
-                                            fragmentShader.Get()},
-                    Application::Get()->Surface()->Extent(),
-                    Application::Get()->GraphicsLayer()->RenderPass()));
+                    std::vector<Vulkan::VkShader *>{vertexShader.Get(),
+                                                    fragmentShader.Get()},
+                    Application::Get()->GetSurface()->GetExtent(),
+                    Application::Get()->GetGraphicsLayer()->GetRenderPass()));
         }
 
         materialAsset = sMaterialPool.Add(

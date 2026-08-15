@@ -11,7 +11,7 @@ public:
     virtual ~IVertex() = default;
 
     virtual std::vector<VkVertexInputBindingDescription>
-    GetBindingDescription() const = 0;
+    GetBindingDescriptions() const = 0;
     virtual std::vector<VkVertexInputAttributeDescription>
     GetAttributeDescriptions() const = 0;
 };

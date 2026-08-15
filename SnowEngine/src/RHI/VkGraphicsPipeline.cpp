@@ -1,8 +1,9 @@
-#include "VkGraphicsPipeline.h"
+#include "VkGraphicsPipeline.hpp"
 
-#include "VkBuffers.h"
+#include "RHI/VkBuffers.hpp"
+#include "RHI/VkDescriptorSet.hpp"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 VkCullModeFlags ConvertCullMode(VkGraphicsPipeline::CullMode cullMode) {
     switch (cullMode) {
     case VkGraphicsPipeline::CullMode::None:
@@ -79,12 +80,48 @@ VkGraphicsPipeline::VkGraphicsPipeline(std::shared_ptr<VkCore> vkCore,
 
 VkGraphicsPipeline::~VkGraphicsPipeline() {
     for (const auto &descriptorSetLayout : mDescriptorSetLayouts) {
-        vkDestroyDescriptorSetLayout(mVkCore->Device(), descriptorSetLayout,
+        vkDestroyDescriptorSetLayout(mVkCore->GetDevice(), descriptorSetLayout,
                                      nullptr);
     }
 
-    vkDestroyPipeline(mVkCore->Device(), mPipeline, nullptr);
-    vkDestroyPipelineLayout(mVkCore->Device(), mPipelineLayout, nullptr);
+    vkDestroyPipeline(mVkCore->GetDevice(), mPipeline, nullptr);
+    vkDestroyPipelineLayout(mVkCore->GetDevice(), mPipelineLayout, nullptr);
+}
+
+void VkGraphicsPipeline::Bind(
+    const std::shared_ptr<VkCommandBuffer> &commandBuffer, VkExtent2D extent,
+    VkExtent2D offset) const {
+    ::VkCommandBuffer vkCommandBuffer = commandBuffer->GetCommandBuffer();
+
+    vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                      mPipeline);
+
+    VkViewport viewport{};
+    viewport.x = static_cast<float>(offset.width);
+    viewport.y = static_cast<float>(offset.height);
+    viewport.width = static_cast<float>(extent.width);
+    viewport.height = static_cast<float>(extent.height);
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);
+
+    VkRect2D scissor{};
+    scissor.offset = {static_cast<int32_t>(offset.width),
+                      static_cast<int32_t>(offset.height)};
+    scissor.extent = extent;
+    vkCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);
+}
+
+void VkGraphicsPipeline::BindDescriptorSet(
+    const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+    const std::shared_ptr<VkDescriptorSet> &descriptorSet) const {
+    ::VkDescriptorSet descriptorSetHandle = descriptorSet->GetDescriptorSet(
+        commandBuffer->GetCurrentCommandBufferIndex());
+
+    vkCmdBindDescriptorSets(commandBuffer->GetCommandBuffer(),
+                            VK_PIPELINE_BIND_POINT_GRAPHICS, mPipelineLayout,
+                            descriptorSet->SetIndex(), 1, &descriptorSetHandle,
+                            0, nullptr);
 }
 
 void VkGraphicsPipeline::CreatePipelineLayout() {
@@ -102,7 +139,7 @@ void VkGraphicsPipeline::CreatePipelineLayout() {
         static_cast<uint32_t>(pushConstantRanges.size());
     pipelineLayoutInfo.pPushConstantRanges = pushConstantRanges.data();
 
-    VK_CHECK(vkCreatePipelineLayout(mVkCore->Device(), &pipelineLayoutInfo,
+    VK_CHECK(vkCreatePipelineLayout(mVkCore->GetDevice(), &pipelineLayoutInfo,
                                     nullptr, &mPipelineLayout));
 }
 
@@ -111,7 +148,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
     const Settings &settings) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
     for (const auto &shader : shaders) {
-        shaderStages.push_back(shader->PipelineShaderStageCreateInfo());
+        shaderStages.push_back(shader->GetPipelineShaderStageCreateInfo());
     }
 
     std::vector<VkDynamicState> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT,
@@ -124,7 +161,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
     dynamicState.pDynamicStates = dynamicStates.data();
 
     std::vector<VkVertexInputBindingDescription> bindingDescriptions =
-        settings.VertexType->GetBindingDescription();
+        settings.VertexType->GetBindingDescriptions();
 
     std::vector<VkVertexInputAttributeDescription> attributeDescriptions =
         settings.VertexType->GetAttributeDescriptions();
@@ -224,7 +261,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
     pipelineInfo.pColorBlendState = &colorBlending;
     pipelineInfo.pDynamicState = &dynamicState;
     pipelineInfo.layout = mPipelineLayout;
-    pipelineInfo.renderPass = mRenderPass->RenderPass();
+    pipelineInfo.renderPass = mRenderPass->GetRenderPass();
     pipelineInfo.subpass = 0;
     pipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
     pipelineInfo.basePipelineIndex = -1;
@@ -244,7 +281,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
         pipelineInfo.pDepthStencilState = &depthStencil;
     }
 
-    VK_CHECK(vkCreateGraphicsPipelines(mVkCore->Device(), VK_NULL_HANDLE, 1,
+    VK_CHECK(vkCreateGraphicsPipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
                                        &pipelineInfo, nullptr, &mPipeline));
 }
 
@@ -252,7 +289,7 @@ void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
     const std::vector<VkShader *> &shaders) {
 
     for (const auto &shader : shaders) {
-        const auto &shaderBindings = shader->DescriptorSetLayoutBindings();
+        const auto &shaderBindings = shader->GetDescriptorSetLayoutBindings();
         for (const auto &[set, bindings] : shaderBindings) {
             for (const auto &[binding, layoutBinding] : bindings) {
                 if (mDescriptorSetLayoutBindings[set].find(binding) ==
@@ -283,7 +320,7 @@ void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
         layoutInfo.pBindings = layoutBindings.data();
 
         VkDescriptorSetLayout descriptorSetLayout;
-        VK_CHECK(vkCreateDescriptorSetLayout(mVkCore->Device(), &layoutInfo,
+        VK_CHECK(vkCreateDescriptorSetLayout(mVkCore->GetDevice(), &layoutInfo,
                                              nullptr, &descriptorSetLayout));
         mDescriptorSetLayouts.push_back(descriptorSetLayout);
     }
@@ -292,7 +329,7 @@ void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
 void VkGraphicsPipeline::MergeBindingMaps(
     const std::vector<VkShader *> &shaders) {
     for (const auto &shader : shaders) {
-        const auto &shaderBindingMap = shader->BindingMap();
+        const auto &shaderBindingMap = shader->GetBindingMap();
         for (const auto &[name, setBinding] : shaderBindingMap) {
             if (mBindingMap.find(name) == mBindingMap.end()) {
                 mBindingMap[name] = setBinding;
@@ -307,14 +344,14 @@ void VkGraphicsPipeline::MergePushConstantRanges(
     const std::vector<VkShader *> &shaders) {
     uint32_t currentOffset{0};
     for (const auto &shader : shaders) {
-        const auto &shaderPushConstantRanges = shader->PushConstantRanges();
+        const auto &shaderPushConstantRanges = shader->GetPushConstantRanges();
         for (const auto &[name, range] : shaderPushConstantRanges) {
 
             if (mPushConstantRanges.find(name) == mPushConstantRanges.end()) {
                 VkPushConstantRange adjustedRange = range;
                 adjustedRange.offset += currentOffset;
 
-                mPushConstantRanges[name] = {shader->Stage(), adjustedRange};
+                mPushConstantRanges[name] = {shader->GetStage(), adjustedRange};
                 currentOffset += adjustedRange.size;
             } else {
                 LOG_ERROR("Push constant range conflict for name: {}", name);
@@ -322,4 +359,4 @@ void VkGraphicsPipeline::MergePushConstantRanges(
         }
     }
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

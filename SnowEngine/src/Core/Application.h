@@ -2,15 +2,20 @@
 
 #include <glm/glm.hpp>
 
+#include "Core/Scene.h"
+#include "Core/Window.h"
 #include "Graphics/Graphics.h"
 #include "Graphics/Texture.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkSurface.h"
-#include "Scene.h"
-#include "Window.h"
+
 
 namespace SnowEngine {
+namespace Vulkan {
+class VkCore;
+class VkSurface;
+class VkRenderPass;
+class VkCommandBuffer;
+} // namespace Vulkan
+
 enum class ColorSpace { Linear, sRGB };
 
 struct ApplicationSettings {
@@ -29,18 +34,17 @@ public:
     virtual ~Application() = default;
 
     std::shared_ptr<Window> GetWindow() const { return mWindow; }
-    std::shared_ptr<VkCommandBuffer> CommandBuffer() const {
+    std::shared_ptr<Vulkan::VkCommandBuffer> GetCommandBuffer() const {
         return mCommandBuffer;
     }
-    std::shared_ptr<VkSurface> Surface() const { return mSurface; }
-    std::shared_ptr<VkRenderPass> RenderPass() const { return mRenderPass; }
-    std::vector<std::shared_ptr<VkFramebuffer>> Framebuffers() const {
-        return mSurface->Framebuffers();
+    std::shared_ptr<Vulkan::VkSurface> GetSurface() const { return mSurface; }
+    std::shared_ptr<Vulkan::VkRenderPass> GetRenderPass() const {
+        return mRenderPass;
     }
-    std::shared_ptr<VkCore> GraphicsCore() const { return mVulkan; }
-    std::shared_ptr<Scene> ActiveScene() const { return mScene; }
+    std::shared_ptr<Vulkan::VkCore> GetGraphicsCore() const { return mVulkan; }
+    std::shared_ptr<Scene> GetActiveScene() const { return mScene; }
     void SetActiveScene(std::shared_ptr<Scene> scene) { mScene = scene; }
-    Graphics *GraphicsLayer() const { return mGraphicsLayer; }
+    Graphics *GetGraphicsLayer() const { return mGraphicsLayer; }
 
     void Run();
 
@@ -68,10 +72,10 @@ private:
 
     std::shared_ptr<Window> mWindow;
 
-    std::shared_ptr<VkCore> mVulkan;
-    std::shared_ptr<VkSurface> mSurface;
-    std::shared_ptr<VkRenderPass> mRenderPass;
-    std::shared_ptr<VkCommandBuffer> mCommandBuffer;
+    std::shared_ptr<Vulkan::VkCore> mVulkan;
+    std::shared_ptr<Vulkan::VkSurface> mSurface;
+    std::shared_ptr<Vulkan::VkRenderPass> mRenderPass;
+    std::shared_ptr<Vulkan::VkCommandBuffer> mCommandBuffer;
 
     std::shared_ptr<Scene> mScene;
 

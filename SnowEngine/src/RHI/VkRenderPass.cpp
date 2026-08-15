@@ -1,9 +1,9 @@
 #include "VkRenderPass.h"
 
-#include "VkBuffers.h"
-#include "VkSurface.h"
+#include "RHI/VkBuffers.hpp"
+#include "RHI/VkSurface.h"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 VkRenderPass::VkRenderPass(std::shared_ptr<VkCore> vkCore, VkFormat colorFormat,
                            VkFormat depthFormat)
     : mVkCore(vkCore), mHasDepthAttachment(depthFormat != VK_FORMAT_UNDEFINED) {
@@ -18,14 +18,35 @@ VkRenderPass::VkRenderPass(std::shared_ptr<VkCore> vkCore, VkImage *image,
                            VkImage *depthImage)
     : mVkCore(vkCore), mHasDepthAttachment(depthImage != nullptr) {
     CreateRenderPass(
-        image->Format(), image->Layout(), image->Layout(),
+        image->GetFormat(), image->GetLayout(), image->GetLayout(),
         VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, depthImage->Format());
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, depthImage->GetFormat());
 }
 
 VkRenderPass::~VkRenderPass() {
-    vkDestroyRenderPass(mVkCore->Device(), mRenderPass, nullptr);
+    vkDestroyRenderPass(mVkCore->GetDevice(), mRenderPass, nullptr);
+}
+
+void VkRenderPass::Begin(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+                         const std::shared_ptr<VkFramebuffer> &framebuffer,
+                         const std::vector<VkClearValue> &clearValues) const {
+    VkRenderPassBeginInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    renderPassInfo.renderPass = mRenderPass;
+    renderPassInfo.framebuffer = framebuffer->GetFramebuffer();
+    renderPassInfo.renderArea.offset = {0, 0};
+    renderPassInfo.renderArea.extent = framebuffer->GetExtent();
+    renderPassInfo.clearValueCount = clearValues.size();
+    renderPassInfo.pClearValues = clearValues.data();
+
+    vkCmdBeginRenderPass(commandBuffer->GetCommandBuffer(), &renderPassInfo,
+                         VK_SUBPASS_CONTENTS_INLINE);
+}
+
+void VkRenderPass::End(
+    const std::shared_ptr<VkCommandBuffer> &commandBuffer) const {
+    vkCmdEndRenderPass(commandBuffer->GetCommandBuffer());
 }
 
 void VkRenderPass::CreateRenderPass(
@@ -102,7 +123,7 @@ void VkRenderPass::CreateRenderPass(
     renderPassInfo.dependencyCount = 1;
     renderPassInfo.pDependencies = &dependency;
 
-    VK_CHECK(vkCreateRenderPass(mVkCore->Device(), &renderPassInfo, nullptr,
+    VK_CHECK(vkCreateRenderPass(mVkCore->GetDevice(), &renderPassInfo, nullptr,
                                 &mRenderPass));
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

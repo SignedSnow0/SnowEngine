@@ -1,8 +1,8 @@
-#include "VkBuffers.h"
+#include "VkBuffers.hpp"
 
-#include "VkUtils.h"
+#include "RHI/VkUtils.h"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
                    VkBufferUsageFlags usage, VkMemoryPropertyFlags properties)
     : mCore(core), mSize(size) {
@@ -10,8 +10,8 @@ VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
 }
 
 VkBuffer::~VkBuffer() {
-    vkDestroyBuffer(mCore->Device(), mBuffer, nullptr);
-    vkFreeMemory(mCore->Device(), mBufferMemory, nullptr);
+    vkDestroyBuffer(mCore->GetDevice(), mBuffer, nullptr);
+    vkFreeMemory(mCore->GetDevice(), mBufferMemory, nullptr);
 }
 
 void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
@@ -22,15 +22,18 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
     bufferInfo.usage = usage;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-    VK_CHECK(vkCreateBuffer(mCore->Device(), &bufferInfo, nullptr, &mBuffer));
+    VK_CHECK(
+        vkCreateBuffer(mCore->GetDevice(), &bufferInfo, nullptr, &mBuffer));
 
     VkMemoryRequirements memRequirements;
-    vkGetBufferMemoryRequirements(mCore->Device(), mBuffer, &memRequirements);
+    vkGetBufferMemoryRequirements(mCore->GetDevice(), mBuffer,
+                                  &memRequirements);
 
-    mBufferMemory = AllocateMemory(mCore->PhysicalDevice(), mCore->Device(),
-                                   properties, memRequirements);
+    mBufferMemory =
+        AllocateMemory(mCore->GetPhysicalDevice(), mCore->GetDevice(),
+                       properties, memRequirements);
 
-    VK_CHECK(vkBindBufferMemory(mCore->Device(), mBuffer, mBufferMemory, 0));
+    VK_CHECK(vkBindBufferMemory(mCore->GetDevice(), mBuffer, mBufferMemory, 0));
 }
 
 VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
@@ -47,12 +50,27 @@ VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
                                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
     void *mappedData;
-    vkMapMemory(core->Device(), stagingBuffer.Memory(), 0, bufferSize, 0,
+    vkMapMemory(core->GetDevice(), stagingBuffer.GetMemory(), 0, bufferSize, 0,
                 &mappedData);
     memcpy(mappedData, data, static_cast<size_t>(bufferSize));
-    vkUnmapMemory(core->Device(), stagingBuffer.Memory());
+    vkUnmapMemory(core->GetDevice(), stagingBuffer.GetMemory());
 
-    CopyBuffer(core, stagingBuffer.Buffer(), mBuffer, bufferSize);
+    CopyBuffer(core, stagingBuffer.GetBuffer(), mBuffer, bufferSize);
+}
+
+void VkVertexBuffer::Bind(
+    const std::shared_ptr<VkCommandBuffer> &commandBuffer) const {
+    ::VkBuffer vertexBuffers[] = {mBuffer};
+    VkDeviceSize offsets[] = {0};
+    vkCmdBindVertexBuffers(commandBuffer->GetCommandBuffer(), 0, 1,
+                           vertexBuffers, offsets);
+}
+
+void VkVertexBuffer::Draw(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+                          uint32_t instanceCount, uint32_t firstVertex,
+                          uint32_t firstInstance) const {
+    vkCmdDraw(commandBuffer->GetCommandBuffer(), mCount, instanceCount,
+              firstVertex, firstInstance);
 }
 
 VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
@@ -69,12 +87,26 @@ VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
                                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
     void *mappedData;
-    vkMapMemory(core->Device(), stagingBuffer.Memory(), 0, bufferSize, 0,
+    vkMapMemory(core->GetDevice(), stagingBuffer.GetMemory(), 0, bufferSize, 0,
                 &mappedData);
     memcpy(mappedData, data, static_cast<size_t>(bufferSize));
-    vkUnmapMemory(core->Device(), stagingBuffer.Memory());
+    vkUnmapMemory(core->GetDevice(), stagingBuffer.GetMemory());
 
-    CopyBuffer(core, stagingBuffer.Buffer(), mBuffer, bufferSize);
+    CopyBuffer(core, stagingBuffer.GetBuffer(), mBuffer, bufferSize);
+}
+
+void VkIndexBuffer::Bind(
+    const std::shared_ptr<VkCommandBuffer> &commandBuffer) const {
+    vkCmdBindIndexBuffer(commandBuffer->GetCommandBuffer(), mBuffer, 0,
+                         VK_INDEX_TYPE_UINT32);
+}
+
+void VkIndexBuffer::DrawIndexed(
+    const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+    const uint32_t instanceCount, const uint32_t firstIndex,
+    uint32_t vertexOffset, uint32_t firstInstance) const {
+    vkCmdDrawIndexed(commandBuffer->GetCommandBuffer(), mCount, instanceCount,
+                     firstIndex, vertexOffset, firstInstance);
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
@@ -104,12 +136,12 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
                                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
     void *mappedData;
-    vkMapMemory(mCore->Device(), stagingBuffer.Memory(), 0, imageSize, 0,
-                &mappedData);
+    VK_CHECK(vkMapMemory(mCore->GetDevice(), stagingBuffer.GetMemory(), 0,
+                         imageSize, 0, &mappedData));
     memcpy(mappedData, data, static_cast<size_t>(imageSize));
-    vkUnmapMemory(mCore->Device(), stagingBuffer.Memory());
+    vkUnmapMemory(mCore->GetDevice(), stagingBuffer.GetMemory());
 
-    CopyBufferToImage(mCore, stagingBuffer.Buffer(), mImage, width, height);
+    CopyBufferToImage(mCore, stagingBuffer.GetBuffer(), mImage, width, height);
 
     TransitionImageLayout(mCore, mImage, mFormat,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -126,11 +158,11 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, ::VkImage image, uint32_t width,
 }
 
 VkImage::~VkImage() {
-    vkDestroyImageView(mCore->Device(), mImageView, nullptr);
+    vkDestroyImageView(mCore->GetDevice(), mImageView, nullptr);
 
     if (mImageMemory != VK_NULL_HANDLE) {
-        vkDestroyImage(mCore->Device(), mImage, nullptr);
-        vkFreeMemory(mCore->Device(), mImageMemory, nullptr);
+        vkDestroyImage(mCore->GetDevice(), mImage, nullptr);
+        vkFreeMemory(mCore->GetDevice(), mImageMemory, nullptr);
     }
 }
 
@@ -150,16 +182,17 @@ void VkImage::CreateImage(VkImageUsageFlags usage) {
     imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
     imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-    VK_CHECK(vkCreateImage(mCore->Device(), &imageInfo, nullptr, &mImage));
+    VK_CHECK(vkCreateImage(mCore->GetDevice(), &imageInfo, nullptr, &mImage));
 
     VkMemoryRequirements memRequirements;
-    vkGetImageMemoryRequirements(mCore->Device(), mImage, &memRequirements);
+    vkGetImageMemoryRequirements(mCore->GetDevice(), mImage, &memRequirements);
 
     VkMemoryPropertyFlags properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-    mImageMemory = AllocateMemory(mCore->PhysicalDevice(), mCore->Device(),
-                                  properties, memRequirements);
+    mImageMemory =
+        AllocateMemory(mCore->GetPhysicalDevice(), mCore->GetDevice(),
+                       properties, memRequirements);
 
-    VK_CHECK(vkBindImageMemory(mCore->Device(), mImage, mImageMemory, 0));
+    VK_CHECK(vkBindImageMemory(mCore->GetDevice(), mImage, mImageMemory, 0));
 
     TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
                           mImageLayout);
@@ -178,6 +211,6 @@ void VkImage::CreateImageView(VkImageAspectFlags aspectFlags) {
     viewInfo.subresourceRange.layerCount = 1;
 
     VK_CHECK(
-        vkCreateImageView(mCore->Device(), &viewInfo, nullptr, &mImageView));
+        vkCreateImageView(mCore->GetDevice(), &viewInfo, nullptr, &mImageView));
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SnowEngine.h>
+#include <glfw/glfw3.h>
 
 namespace SnowEditor {
 struct EditorCamera {

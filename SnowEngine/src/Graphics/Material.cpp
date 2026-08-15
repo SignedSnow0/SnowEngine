@@ -1,22 +1,28 @@
 #include "Material.h"
 
-namespace SnowEngine {
-Material::Material(const Asset<VkGraphicsPipeline> &pipeline, uint32_t setIndex)
-    : mPipeline(pipeline) {
-    std::shared_ptr<VkCore> vkCore = Application::Get()->GraphicsCore();
-    uint32_t count = Application::Get()->Surface()->ImageCount();
+#include "Core/Application.h"
 
-    mDescriptorSet = std::make_unique<VkDescriptorSet>(vkCore, mPipeline.Get(),
-                                                       setIndex, count);
+namespace SnowEngine {
+Material::Material(const Asset<Vulkan::VkGraphicsPipeline> &pipeline,
+                   uint32_t setIndex)
+    : mPipeline(pipeline) {
+    std::shared_ptr<Vulkan::VkCore> vkCore =
+        Application::Get()->GetGraphicsCore();
+    uint32_t count = Application::Get()->GetSurface()->GetImageCount();
+
+    mDescriptorSet = std::make_unique<Vulkan::VkDescriptorSet>(
+        vkCore, mPipeline.Get(), setIndex, count);
 }
 
-void Material::Bind(VkCommandBuffer *commandBuffer) const {
-    commandBuffer->BindDescriptorSet(mPipeline.Get(), mDescriptorSet.get());
+void Material::Bind(
+    std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const {
+    mPipeline->BindDescriptorSet(commandBuffer, mDescriptorSet);
 }
 
 void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {
-    for (uint32_t i = 0; i < Application::Get()->Surface()->ImageCount(); i++) {
-        texture->Bind(mDescriptorSet.get(), binding, i);
+    for (uint32_t i = 0; i < Application::Get()->GetSurface()->GetImageCount();
+         i++) {
+        texture->Bind(mDescriptorSet, binding, i);
     }
 
     mBoundTextures[binding] = texture;

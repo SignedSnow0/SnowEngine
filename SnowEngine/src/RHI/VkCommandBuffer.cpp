@@ -1,23 +1,23 @@
 #include "VkCommandBuffer.h"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
                                  uint32_t queueFamilyIndex,
                                  uint32_t commandBufferCount)
     : mCore(core) {
-    CreateCommandPool(mCore->Device(), queueFamilyIndex);
-    CreateCommandBuffers(mCore->Device(), commandBufferCount);
+    CreateCommandPool(mCore->GetDevice(), queueFamilyIndex);
+    CreateCommandBuffers(mCore->GetDevice(), commandBufferCount);
 }
 
 VkCommandBuffer::~VkCommandBuffer() {
-    vkFreeCommandBuffers(mCore->Device(), mCommandPool,
+    vkFreeCommandBuffers(mCore->GetDevice(), mCommandPool,
                          static_cast<uint32_t>(mCommandBuffers.size()),
                          mCommandBuffers.data());
 
-    vkDestroyCommandPool(mCore->Device(), mCommandPool, nullptr);
+    vkDestroyCommandPool(mCore->GetDevice(), mCommandPool, nullptr);
 }
 
-void VkCommandBuffer::BeginCommandBuffer(uint32_t index) {
+void VkCommandBuffer::Begin(uint32_t index) {
     VK_CHECK(vkResetCommandBuffer(mCommandBuffers[index], 0));
 
     VkCommandBufferBeginInfo beginInfo{};
@@ -28,87 +28,14 @@ void VkCommandBuffer::BeginCommandBuffer(uint32_t index) {
     mCurrentCommandBufferIndex = index;
 }
 
-void VkCommandBuffer::EndCommandBuffer() {
+void VkCommandBuffer::End() {
     VK_CHECK(vkEndCommandBuffer(mCommandBuffers[mCurrentCommandBufferIndex]));
-}
-
-void VkCommandBuffer::BeginRenderPass(
-    const VkRenderPass *renderPass, const VkFramebuffer *framebuffer,
-    const std::vector<VkClearValue> &clearValues) const {
-    VkRenderPassBeginInfo renderPassInfo{};
-    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    renderPassInfo.renderPass = renderPass->RenderPass();
-    renderPassInfo.framebuffer = framebuffer->Framebuffer();
-    renderPassInfo.renderArea.offset = {0, 0};
-    renderPassInfo.renderArea.extent = framebuffer->Extent();
-    renderPassInfo.clearValueCount = clearValues.size();
-    renderPassInfo.pClearValues = clearValues.data();
-
-    vkCmdBeginRenderPass(mCommandBuffers[mCurrentCommandBufferIndex],
-                         &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-}
-
-void VkCommandBuffer::EndRenderPass() const {
-    vkCmdEndRenderPass(mCommandBuffers[mCurrentCommandBufferIndex]);
-}
-
-void VkCommandBuffer::BindPipeline(const VkGraphicsPipeline *pipeline,
-                                   VkExtent2D extent, VkExtent2D offset) const {
-    vkCmdBindPipeline(mCommandBuffers[mCurrentCommandBufferIndex],
-                      VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->Pipeline());
-
-    VkViewport viewport{};
-    viewport.x = static_cast<float>(offset.width);
-    viewport.y = static_cast<float>(offset.height);
-    viewport.width = static_cast<float>(extent.width);
-    viewport.height = static_cast<float>(extent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
-    vkCmdSetViewport(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
-                     &viewport);
-
-    VkRect2D scissor{};
-    scissor.offset = {static_cast<int32_t>(offset.width),
-                      static_cast<int32_t>(offset.height)};
-    scissor.extent = extent;
-    vkCmdSetScissor(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
-                    &scissor);
-}
-
-void VkCommandBuffer::BindVertexBuffer(
-    const VkVertexBuffer *vertexBuffer) const {
-    ::VkBuffer vertexBuffers[] = {vertexBuffer->Buffer()};
-    VkDeviceSize offsets[] = {0};
-    vkCmdBindVertexBuffers(mCommandBuffers[mCurrentCommandBufferIndex], 0, 1,
-                           vertexBuffers, offsets);
-}
-
-void VkCommandBuffer::BindIndexBuffer(const VkIndexBuffer *indexBuffer) const {
-    vkCmdBindIndexBuffer(mCommandBuffers[mCurrentCommandBufferIndex],
-                         indexBuffer->Buffer(), 0, VK_INDEX_TYPE_UINT32);
 }
 
 void VkCommandBuffer::Draw(uint32_t vertexCount, uint32_t instanceCount,
                            uint32_t firstVertex, uint32_t firstInstance) const {
     vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex], vertexCount,
               instanceCount, firstVertex, firstInstance);
-}
-
-void VkCommandBuffer::Draw(const VkVertexBuffer *vertexBuffer,
-                           uint32_t instanceCount, uint32_t firstVertex,
-                           uint32_t firstInstance) const {
-    vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex],
-              vertexBuffer->Count(), instanceCount, firstVertex, firstInstance);
-}
-
-void VkCommandBuffer::DrawIndexed(const VkVertexBuffer *vertexBuffer,
-                                  const VkIndexBuffer *indexBuffer,
-                                  uint32_t instanceCount, uint32_t firstIndex,
-                                  int32_t vertexOffset,
-                                  uint32_t firstInstance) const {
-    vkCmdDrawIndexed(mCommandBuffers[mCurrentCommandBufferIndex],
-                     indexBuffer->Count(), instanceCount, firstIndex,
-                     vertexOffset, firstInstance);
 }
 
 void VkCommandBuffer::CreateCommandPool(VkDevice device,
@@ -134,16 +61,4 @@ void VkCommandBuffer::CreateCommandBuffers(VkDevice device,
     VK_CHECK(
         vkAllocateCommandBuffers(device, &allocInfo, mCommandBuffers.data()));
 }
-
-void VkCommandBuffer::BindDescriptorSet(
-    const VkGraphicsPipeline *pipeline,
-    const VkDescriptorSet *descriptorSet) const {
-    ::VkDescriptorSet descriptorSetHandle =
-        descriptorSet->DescriptorSet(mCurrentCommandBufferIndex);
-
-    vkCmdBindDescriptorSets(mCommandBuffers[mCurrentCommandBufferIndex],
-                            VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->Layout(),
-                            descriptorSet->SetIndex(), 1, &descriptorSetHandle,
-                            0, nullptr);
-}
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

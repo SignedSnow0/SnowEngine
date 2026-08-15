@@ -2,35 +2,41 @@
 
 #include "Core/Application.h"
 
+#include "RHI/VkBuffers.hpp"
+#include "RHI/VkCore.h"
+
 namespace SnowEngine {
-Mesh::Mesh(const Vertex *vertices, uint32_t vertexCount) {
-    std::shared_ptr<VkCore> vkCore = Application::Get()->GraphicsCore();
+Mesh::Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount) {
+    std::shared_ptr<Vulkan::VkCore> vkCore =
+        Application::Get()->GetGraphicsCore();
 
     mVertexBuffer =
-        std::make_shared<VkVertexBuffer>(vkCore, vertices, vertexCount);
+        std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices, vertexCount);
 }
 
-Mesh::Mesh(const Vertex *vertices, uint32_t vertexCount,
+Mesh::Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount,
            const uint32_t *indices, uint32_t indexCount) {
-    std::shared_ptr<VkCore> vkCore = Application::Get()->GraphicsCore();
+    std::shared_ptr<Vulkan::VkCore> vkCore =
+        Application::Get()->GetGraphicsCore();
 
     mVertexBuffer =
-        std::make_shared<VkVertexBuffer>(vkCore, vertices, vertexCount);
-    mIndexBuffer = std::make_shared<VkIndexBuffer>(vkCore, indices, indexCount);
+        std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices, vertexCount);
+    mIndexBuffer =
+        std::make_shared<Vulkan::VkIndexBuffer>(vkCore, indices, indexCount);
 }
 
-void Mesh::Bind(VkCommandBuffer *commandBuffer) const {
-    commandBuffer->BindVertexBuffer(mVertexBuffer.get());
+void Mesh::Bind(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const {
+    mVertexBuffer->Bind(commandBuffer);
     if (mIndexBuffer) {
-        commandBuffer->BindIndexBuffer(mIndexBuffer.get());
+        mIndexBuffer->Bind(commandBuffer);
     }
 }
 
-void Mesh::Draw(VkCommandBuffer *commandBuffer) const {
+void Mesh::Draw(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const {
     if (mIndexBuffer) {
-        commandBuffer->DrawIndexed(mVertexBuffer.get(), mIndexBuffer.get());
+        mIndexBuffer->DrawIndexed(commandBuffer);
     } else {
-        commandBuffer->Draw(mVertexBuffer.get());
+        mVertexBuffer->Draw(commandBuffer);
     }
 }
 } // namespace SnowEngine

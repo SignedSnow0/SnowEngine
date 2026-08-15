@@ -1,19 +1,26 @@
 #pragma once
 
+#include <memory>
+#include <vector>
+
 #include "Core/AssetPool.hpp"
-#include "Material.h"
-#include "Mesh.h"
-#include "RHI/VkGraphicsPipeline.h"
+#include "Graphics/Material.h"
+#include "Graphics/Mesh.h"
 
 namespace SnowEngine {
+namespace Vulkan {
+class VkCommandBuffer;
+class VkGraphicsPipeline;
+} // namespace Vulkan
+
 class Model {
 public:
-    void Draw(VkCommandBuffer *commandBuffer) const;
+    void Draw(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const;
 
-    Asset<VkGraphicsPipeline> Pipeline() const {
+    Asset<Vulkan::VkGraphicsPipeline> Pipeline() const {
         if (mMaterials.empty()) {
             LOG_ERROR("Model has no materials");
-            return Asset<VkGraphicsPipeline>();
+            return Asset<Vulkan::VkGraphicsPipeline>();
         }
         return mMaterials[0]->Pipeline();
     }

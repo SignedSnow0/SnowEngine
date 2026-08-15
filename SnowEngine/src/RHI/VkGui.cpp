@@ -5,7 +5,7 @@
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 VkGui::VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
              std::shared_ptr<VkRenderPass> renderPass)
     : mCore(core), mWindow(window), mRenderPass(renderPass) {
@@ -18,8 +18,8 @@ VkGui::~VkGui() {
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplGlfw_Shutdown();
 
-    vkDestroySampler(mCore->Device(), mSceneSampler, nullptr);
-    vkDestroyDescriptorPool(mCore->Device(), mDescriptorPool, nullptr);
+    vkDestroySampler(mCore->GetDevice(), mSceneSampler, nullptr);
+    vkDestroyDescriptorPool(mCore->GetDevice(), mDescriptorPool, nullptr);
 }
 
 void VkGui::Begin(std::shared_ptr<VkCommandBuffer> commandBuffer) {
@@ -37,13 +37,13 @@ void VkGui::End(std::shared_ptr<VkCommandBuffer> commandBuffer) {
     }
 
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(),
-                                    commandBuffer->CommandBuffer());
+                                    commandBuffer->GetCommandBuffer());
 }
 
 ImTextureID
 VkGui::SetSceneFramebuffer(std::shared_ptr<VkFramebuffer> sceneFramebuffer) {
     return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
-        mSceneSampler, sceneFramebuffer->Image()->ImageView(),
+        mSceneSampler, sceneFramebuffer->Image()->GetImageView(),
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
 }
 
@@ -97,7 +97,7 @@ void VkGui::CreateDescriptorPool() {
     poolInfo.pPoolSizes = pool_sizes;
 
     VkDescriptorPool imguiPool;
-    VK_CHECK(vkCreateDescriptorPool(mCore->Device(), &poolInfo, nullptr,
+    VK_CHECK(vkCreateDescriptorPool(mCore->GetDevice(), &poolInfo, nullptr,
                                     &mDescriptorPool));
 }
 
@@ -117,7 +117,7 @@ void VkGui::CreateSceneSampler() {
     samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
     samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 
-    VK_CHECK(vkCreateSampler(mCore->Device(), &samplerInfo, nullptr,
+    VK_CHECK(vkCreateSampler(mCore->GetDevice(), &samplerInfo, nullptr,
                              &mSceneSampler));
 }
 
@@ -132,21 +132,21 @@ void VkGui::InitImGui() {
     ImGui_ImplGlfw_InitForVulkan(mWindow->NativeWindow(), true);
 
     ImGui_ImplVulkan_InitInfo initInfo = {};
-    initInfo.Instance = mCore->Instance();
-    initInfo.PhysicalDevice = mCore->PhysicalDevice();
-    initInfo.Device = mCore->Device();
-    initInfo.QueueFamily = mCore->GraphicsQueue().Index;
-    initInfo.Queue = mCore->GraphicsQueue().Queue;
+    initInfo.Instance = mCore->GetInstance();
+    initInfo.PhysicalDevice = mCore->GetPhysicalDevice();
+    initInfo.Device = mCore->GetDevice();
+    initInfo.QueueFamily = mCore->GetGraphicsQueue().Index;
+    initInfo.Queue = mCore->GetGraphicsQueue().Queue;
     initInfo.PipelineCache = VK_NULL_HANDLE;
     initInfo.DescriptorPool = mDescriptorPool;
     initInfo.Allocator = nullptr;
     initInfo.MinImageCount = 2;
     initInfo.ImageCount = 2;
     initInfo.CheckVkResultFn = nullptr;
-    initInfo.PipelineInfoMain.RenderPass = mRenderPass->RenderPass();
+    initInfo.PipelineInfoMain.RenderPass = mRenderPass->GetRenderPass();
     initInfo.PipelineInfoMain.Subpass = 0;
     initInfo.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
 
     ImGui_ImplVulkan_Init(&initInfo);
 }
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

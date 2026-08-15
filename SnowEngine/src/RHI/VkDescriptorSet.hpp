@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "Core/AssetPool.hpp"
-#include "VkBuffers.h"
-#include "VkCore.h"
-#include "VkGraphicsPipeline.h"
+#include "RHI/VkBuffers.hpp"
+#include "RHI/VkCore.h"
+#include "RHI/VkGraphicsPipeline.hpp"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 class VkGraphicsPipeline;
 
 class VkImageSampler {
@@ -17,7 +17,7 @@ public:
     VkImageSampler(std::shared_ptr<VkCore> vkCore);
     ~VkImageSampler();
 
-    VkSampler Sampler() const { return mSampler; }
+    inline VkSampler GetSampler() const { return mSampler; }
 
 private:
     void CreateSampler();
@@ -33,18 +33,18 @@ public:
                     uint32_t count);
     ~VkDescriptorSet();
 
-    ::VkDescriptorSet DescriptorSet(uint32_t index) const {
+    inline ::VkDescriptorSet GetDescriptorSet(uint32_t index) const {
         return mDescriptorSets[index];
     }
-    uint32_t SetIndex() const { return mSetIndex; }
-    VkGraphicsPipeline *Pipeline() const { return mPipeline; }
+    inline uint32_t SetIndex() const { return mSetIndex; }
+    inline VkGraphicsPipeline *Pipeline() const { return mPipeline; }
 
     template <typename T>
     void BindUniformBuffer(uint32_t binding, VkUniformBuffer<T> *buffer,
                            uint32_t frameIndex, VkDeviceSize offset = 0,
                            VkDeviceSize range = VK_WHOLE_SIZE) {
         VkDescriptorBufferInfo bufferInfo{};
-        bufferInfo.buffer = buffer->Buffer();
+        bufferInfo.buffer = buffer->GetBuffer();
         bufferInfo.offset = offset;
         bufferInfo.range = range;
 
@@ -57,7 +57,7 @@ public:
         descriptorWrite.descriptorCount = 1;
         descriptorWrite.pBufferInfo = &bufferInfo;
 
-        vkUpdateDescriptorSets(mVkCore->Device(), 1, &descriptorWrite, 0,
+        vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
                                nullptr);
     }
 
@@ -94,4 +94,4 @@ private:
     std::vector<::VkDescriptorSet> mDescriptorSets;
     VkDescriptorPool mDescriptorPool;
 };
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

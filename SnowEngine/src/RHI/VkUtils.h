@@ -1,12 +1,13 @@
 #pragma once
 
-#include <vulkan/vulkan.h>
-
+#include <cstdint>
 #include <memory>
 
-#include "VkCore.h"
+#include <vulkan/vulkan.h>
 
-namespace SnowEngine {
+#include "RHI/VkCore.h"
+
+namespace SnowEngine::Vulkan {
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size,
                 VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
@@ -20,4 +21,4 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout);
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

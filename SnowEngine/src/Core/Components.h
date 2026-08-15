@@ -5,8 +5,6 @@
 
 #include <glm/glm.hpp>
 
-#include "Graphics/Material.h"
-#include "Graphics/Mesh.h"
 #include "Graphics/Model.h"
 
 namespace SnowEngine {

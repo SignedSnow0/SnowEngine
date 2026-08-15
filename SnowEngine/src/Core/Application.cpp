@@ -7,6 +7,7 @@
 
 #include "Core/Logger.h"
 #include "RHI/VkRenderPass.h"
+#include "RHI/VkSurface.h"
 
 namespace SnowEngine {
 Application *Application::sInstance{nullptr};
@@ -37,16 +38,16 @@ void Application::Init(ApplicationSettings settings) {
         settings.WindowTitle, settings.WindowWidth, settings.WindowHeight,
         settings.WindowResizable, settings.WindowDecorated);
 
-    mVulkan = std::make_shared<VkCore>(mWindow);
+    mVulkan = std::make_shared<Vulkan::VkCore>(mWindow);
 
-    auto [surface, renderPass] =
-        VkSurface::CreateSurface(mVulkan, mWindow, settings.UseDepth,
-                                 getImageFormat(settings.WindowColorSpace));
+    auto [surface, renderPass] = Vulkan::VkSurface::CreateSurface(
+        mVulkan, mWindow, settings.UseDepth,
+        getImageFormat(settings.WindowColorSpace));
     mSurface = surface;
     mRenderPass = renderPass;
 
-    mCommandBuffer = std::make_shared<VkCommandBuffer>(
-        mVulkan, mVulkan->GraphicsQueue().Index, mSurface->ImageCount());
+    mCommandBuffer = std::make_shared<Vulkan::VkCommandBuffer>(
+        mVulkan, mVulkan->GetGraphicsQueue().Index, mSurface->GetImageCount());
 
     mScene = std::make_shared<Scene>();
 
@@ -85,14 +86,14 @@ void Application::Run() {
         std::chrono::duration<float> dt = currentTime - lastTime;
         lastTime = currentTime;
 
-        uint32_t width = mWindow->Width();
-        uint32_t height = mWindow->Height();
+        uint32_t width = mWindow->GetWidth();
+        uint32_t height = mWindow->GetHeight();
         if (width == 0 || height == 0) {
             continue;
         }
 
         uint32_t imageIndex = mSurface->AcquireNextImage();
-        mCommandBuffer->BeginCommandBuffer(imageIndex);
+        mCommandBuffer->Begin(imageIndex);
 
         for (ILayer *layer : mLayers) {
             layer->OnUpdate(dt.count());
@@ -102,8 +103,8 @@ void Application::Run() {
             layer->OnRender();
         }
 
-        mCommandBuffer->EndCommandBuffer();
-        mSurface->SubmitCommandBuffer(mCommandBuffer.get());
+        mCommandBuffer->End();
+        mSurface->SubmitCommandBuffer(mCommandBuffer);
     }
 
     mVulkan->WaitIdle();

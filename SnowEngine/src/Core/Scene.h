@@ -2,7 +2,7 @@
 
 #include <entt/entt.hpp>
 
-#include "Entity.hpp"
+#include "Core/Entity.hpp"
 
 namespace SnowEngine {
 class Scene {
@@ -19,10 +19,6 @@ public:
                 Entity entity(entityHandle, mRegistry);
                 func(entity, components...);
             });
-    }
-
-    template <typename... TComponent> auto AllOf() {
-        return mRegistry.view<TComponent...>().each();
     }
 
 private:

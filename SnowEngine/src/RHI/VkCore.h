@@ -9,7 +9,7 @@
 #include "Core/Logger.h"
 #include "Core/Window.h"
 
-namespace SnowEngine {
+namespace SnowEngine::Vulkan {
 #ifdef NDEBUG
 #define VK_CHECK(f) (f);
 #else
@@ -32,13 +32,15 @@ public:
     VkCore(std::weak_ptr<Window> window);
     ~VkCore();
 
-    VkInstance Instance() const { return mInstance; }
-    VkPhysicalDevice PhysicalDevice() const { return mPhysicalDevice; }
-    VkDevice Device() const { return mDevice; }
+    inline VkInstance GetInstance() const { return mInstance; }
+    inline VkPhysicalDevice GetPhysicalDevice() const {
+        return mPhysicalDevice;
+    }
+    inline VkDevice GetDevice() const { return mDevice; }
 
-    Queue GraphicsQueue() const { return mGraphicsQueue; }
-    Queue PresentQueue() const { return mPresentQueue; }
-    Queue ComputeQueue() const { return mComputeQueue; }
+    inline Queue GetGraphicsQueue() const { return mGraphicsQueue; }
+    inline Queue GetPresentQueue() const { return mPresentQueue; }
+    inline Queue GetComputeQueue() const { return mComputeQueue; }
 
     void WaitIdle() const;
     void SubmitInstantCommand(std::function<void(::VkCommandBuffer)> fn);
@@ -73,4 +75,4 @@ private:
     Queue mPresentQueue;
     Queue mComputeQueue;
 };
-} // namespace SnowEngine
+} // namespace SnowEngine::Vulkan

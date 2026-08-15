@@ -29,25 +29,25 @@ Window::~Window() {
     }
 }
 
-uint32_t Window::Width() const {
+uint32_t Window::GetWidth() const {
     int32_t width, height;
     glfwGetFramebufferSize(mWindow, &width, &height);
     return static_cast<uint32_t>(width);
 }
 
-uint32_t Window::Height() const {
+uint32_t Window::GetHeight() const {
     int32_t width, height;
     glfwGetFramebufferSize(mWindow, &width, &height);
     return static_cast<uint32_t>(height);
 }
 
-int32_t Window::PosX() const {
+int32_t Window::GetPosX() const {
     int32_t x, y;
     glfwGetWindowPos(mWindow, &x, &y);
     return x;
 }
 
-int32_t Window::PosY() const {
+int32_t Window::GetPosY() const {
     int32_t x, y;
     glfwGetWindowPos(mWindow, &x, &y);
     return y;
@@ -57,7 +57,7 @@ bool Window::IsMaximized() const {
     return glfwGetWindowAttrib(mWindow, GLFW_MAXIMIZED) == GLFW_TRUE;
 }
 
-std::string Window::Title() const {
+std::string Window::GetTitle() const {
     const char *title = glfwGetWindowTitle(mWindow);
     return title ? std::string(title) : std::string();
 }
