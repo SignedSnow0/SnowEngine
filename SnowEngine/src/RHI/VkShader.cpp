@@ -59,13 +59,24 @@ std::string readFile(const std::string &filePath) {
     return buffer;
 }
 
-VkShader::VkShader(std::shared_ptr<VkCore> vkCore, const std::string &filePath,
-                   VkShaderStageFlagBits stage, const std::string &entryPoint)
-    : mVkCore(vkCore), mStage(stage), mEntryPoint(entryPoint) {
+VkShader *VkShader::Create(std::shared_ptr<VkCore> vkCore,
+                           const std::string &filePath,
+                           VkShaderStageFlagBits stage,
+                           const std::string &entryPoint) {
     shaderc_shader_kind shaderKind = getShadercShaderKind(stage);
-    std::vector<uint32_t> bytecode = CompileShader(filePath, stage);
-    CreateShaderModule(bytecode);
-    CreateDescriptorSetLayoutBindings(bytecode);
+    std::vector<uint32_t> bytecode = CompileShader(filePath, stage, entryPoint);
+    if (bytecode.empty()) {
+        return nullptr;
+    }
+
+    VkShader *shader = new VkShader();
+    shader->mVkCore = vkCore;
+    shader->mStage = stage;
+    shader->mEntryPoint = entryPoint;
+
+    shader->CreateShaderModule(bytecode);
+    shader->CreateDescriptorSetLayoutBindings(bytecode);
+    return shader;
 }
 
 VkShader::~VkShader() {
@@ -84,12 +95,13 @@ VkShader::GetPipelineShaderStageCreateInfo() const {
 }
 
 std::vector<uint32_t> VkShader::CompileShader(const std::string &filePath,
-                                              VkShaderStageFlagBits stage) {
+                                              VkShaderStageFlagBits stage,
+                                              const std::string &entryPoint) {
     shaderc::Compiler compiler;
 
     std::string sourceCode = readFile(filePath);
     if (sourceCode.empty()) {
-        LOG_WARNING("Shader source code is empty for file: {}", filePath);
+        LOG_WARNING("Shader file not found: {}", filePath);
         return std::vector<uint32_t>();
     }
 
@@ -99,7 +111,7 @@ std::vector<uint32_t> VkShader::CompileShader(const std::string &filePath,
 
     shaderc::CompilationResult result = compiler.CompileGlslToSpv(
         sourceCode, getShadercShaderKind(stage), filePath.c_str(),
-        mEntryPoint.c_str(), options);
+        entryPoint.c_str(), options);
 
     if (result.GetCompilationStatus() != shaderc_compilation_status_success) {
         LOG_WARNING("Shader compilation failed for file: {}\n\t Error: {}",

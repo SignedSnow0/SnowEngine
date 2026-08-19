@@ -6,21 +6,19 @@
 #include <imgui.h>
 
 #include "Core/Logger.h"
-#include "RHI/VkRenderPass.h"
-#include "RHI/VkSurface.h"
 
 namespace SnowEngine {
 Application *Application::sInstance{nullptr};
 
-VkFormat getImageFormat(ColorSpace colorSpace) {
+ImageFormat getImageFormat(ColorSpace colorSpace) {
     switch (colorSpace) {
     case ColorSpace::Linear:
-        return VK_FORMAT_B8G8R8A8_UNORM;
+        return ImageFormat::B8G8R8A8_UNORM;
     case ColorSpace::sRGB:
-        return VK_FORMAT_B8G8R8A8_SRGB;
+        return ImageFormat::B8G8R8A8_SRGB;
     default:
         LOG_ERROR("Unsupported color space");
-        return VK_FORMAT_UNDEFINED;
+        return ImageFormat::Undefined;
     }
 }
 
@@ -40,14 +38,13 @@ void Application::Init(ApplicationSettings settings) {
 
     mVulkan = std::make_shared<Vulkan::VkCore>(mWindow);
 
-    auto [surface, renderPass] = Vulkan::VkSurface::CreateSurface(
-        mVulkan, mWindow, settings.UseDepth,
-        getImageFormat(settings.WindowColorSpace));
-    mSurface = surface;
+    auto [surface, renderPass] = Surface::CreateFromWindow(
+        mWindow, settings.UseDepth, getImageFormat(settings.WindowColorSpace));
+    mSurface = std::shared_ptr<Surface>(surface);
     mRenderPass = renderPass;
 
-    mCommandBuffer = std::make_shared<Vulkan::VkCommandBuffer>(
-        mVulkan, mVulkan->GetGraphicsQueue().Index, mSurface->GetImageCount());
+    mCommandBuffer = std::shared_ptr<CommandBuffer>(
+        CommandBuffer::Create(mSurface->GetImageCount()));
 
     mScene = std::make_shared<Scene>();
 

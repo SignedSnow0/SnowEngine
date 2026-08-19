@@ -4,6 +4,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include "Graphics/Framebuffer.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
@@ -11,7 +12,7 @@ class VkSurface;
 class VkImage;
 class VkRenderPass;
 
-class VkFramebuffer {
+class VkFramebuffer : public Framebuffer {
 public:
     VkFramebuffer(std::shared_ptr<VkCore> core,
                   std::shared_ptr<VkRenderPass> renderPass,
@@ -20,7 +21,9 @@ public:
     ~VkFramebuffer();
 
     inline ::VkFramebuffer GetFramebuffer() const { return mFramebuffer; }
-    inline VkExtent2D GetExtent() const { return mExtent; }
+    inline uvec2 GetExtent() const {
+        return uvec2(mExtent.width, mExtent.height);
+    }
     inline const std::unique_ptr<VkImage> &Image() const { return mImage; }
     inline const std::unique_ptr<VkImage> &DepthImage() const {
         return mDepthImage;

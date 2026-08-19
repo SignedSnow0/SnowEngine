@@ -20,6 +20,7 @@ public:
     void SetActiveScene(std::shared_ptr<SnowEngine::Scene> scene);
     std::shared_ptr<SnowEngine::Scene> ActiveScene() { return mActiveScene; }
     const std::string &Name() const { return mName; }
+    const std::filesystem::path &Path() const { return mProjectPath; }
 
     void Serialize() const;
 

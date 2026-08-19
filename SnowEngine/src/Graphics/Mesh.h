@@ -3,25 +3,21 @@
 #include <cstdint>
 #include <memory>
 
-namespace SnowEngine {
-namespace Vulkan {
-struct Vertex;
-class VkVertexBuffer;
-class VkIndexBuffer;
-class VkCommandBuffer;
-} // namespace Vulkan
+#include "Graphics/Buffers.hpp"
+#include "RHI/VkVertex.hpp"
 
+namespace SnowEngine {
 class Mesh {
 public:
     Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount);
     Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount,
          const uint32_t *indices, uint32_t indexCount);
 
-    void Bind(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const;
-    void Draw(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const;
+    void Bind(std::shared_ptr<CommandBuffer> commandBuffer) const;
+    void Draw(std::shared_ptr<CommandBuffer> commandBuffer) const;
 
 private:
-    std::shared_ptr<Vulkan::VkVertexBuffer> mVertexBuffer;
-    std::shared_ptr<Vulkan::VkIndexBuffer> mIndexBuffer{nullptr};
+    std::shared_ptr<VertexBuffer> mVertexBuffer;
+    std::shared_ptr<IndexBuffer> mIndexBuffer{nullptr};
 };
 } // namespace SnowEngine

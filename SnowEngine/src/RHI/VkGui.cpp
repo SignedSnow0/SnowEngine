@@ -22,13 +22,13 @@ VkGui::~VkGui() {
     vkDestroyDescriptorPool(mCore->GetDevice(), mDescriptorPool, nullptr);
 }
 
-void VkGui::Begin(std::shared_ptr<VkCommandBuffer> commandBuffer) {
+void VkGui::Begin(const std::shared_ptr<CommandBuffer> &commandBuffer) const {
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
 }
 
-void VkGui::End(std::shared_ptr<VkCommandBuffer> commandBuffer) {
+void VkGui::End(const std::shared_ptr<CommandBuffer> &commandBuffer) const {
     ImGui::Render();
 
     if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
@@ -36,20 +36,25 @@ void VkGui::End(std::shared_ptr<VkCommandBuffer> commandBuffer) {
         ImGui::RenderPlatformWindowsDefault();
     }
 
+    auto vkCommandBuffer =
+        std::static_pointer_cast<VkCommandBuffer>(commandBuffer);
+
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(),
-                                    commandBuffer->GetCommandBuffer());
+                                    vkCommandBuffer->GetCommandBuffer());
 }
 
-ImTextureID
-VkGui::SetSceneFramebuffer(std::shared_ptr<VkFramebuffer> sceneFramebuffer) {
+ImTextureID VkGui::SetSceneFramebuffer(
+    const std::shared_ptr<Framebuffer> &sceneFramebuffer) {
+    auto vkFramebuffer =
+        std::dynamic_pointer_cast<VkFramebuffer>(sceneFramebuffer);
+
     return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
-        mSceneSampler, sceneFramebuffer->Image()->GetImageView(),
+        mSceneSampler, vkFramebuffer->Image()->GetImageView(),
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
 }
 
 void VkGui::DeregisterSceneFramebuffer(ImTextureID textureId) {
-    ImGui_ImplVulkan_RemoveTexture(
-        reinterpret_cast<::VkDescriptorSet>(textureId));
+    DeleteImGuiTexture(textureId);
 }
 
 ImFont *VkGui::LoadFont(const std::string &fontPath, bool isDefault,
@@ -73,6 +78,16 @@ void VkGui::LoadIconFont(const std::string &fontPath,
     config.PixelSnapH = true;
 
     io.Fonts->AddFontFromFileTTF(fontPath.c_str(), size, &config, glyphRanges);
+}
+
+ImTextureID VkGui::GetImGuiTexture(VkImage *image, VkImageSampler *sampler) {
+    return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
+        sampler->GetSampler(), image->GetImageView(), image->GetLayout()));
+}
+
+void VkGui::DeleteImGuiTexture(ImTextureID textureId) {
+    ImGui_ImplVulkan_RemoveTexture(
+        reinterpret_cast<::VkDescriptorSet>(textureId));
 }
 
 void VkGui::CreateDescriptorPool() {

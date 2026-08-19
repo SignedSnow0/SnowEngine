@@ -8,25 +8,15 @@
 #include "Graphics/Mesh.h"
 
 namespace SnowEngine {
-namespace Vulkan {
-class VkCommandBuffer;
-class VkGraphicsPipeline;
-} // namespace Vulkan
-
 class Model {
 public:
-    void Draw(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const;
+    void Draw(std::shared_ptr<CommandBuffer> commandBuffer) const;
 
-    Asset<Vulkan::VkGraphicsPipeline> Pipeline() const {
-        if (mMaterials.empty()) {
-            LOG_ERROR("Model has no materials");
-            return Asset<Vulkan::VkGraphicsPipeline>();
-        }
-        return mMaterials[0]->Pipeline();
-    }
-
+    std::vector<Asset<Mesh>> &Meshes() { return mMeshes; }
     const std::vector<Asset<Mesh>> &Meshes() const { return mMeshes; }
+    std::vector<Asset<Material>> &Materials() { return mMaterials; }
     const std::vector<Asset<Material>> &Materials() const { return mMaterials; }
+    std::vector<Asset<Model>> &Children() { return mChildren; }
     const std::vector<Asset<Model>> &Children() const { return mChildren; }
 
 private:

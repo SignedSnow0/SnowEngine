@@ -4,18 +4,14 @@
 
 #include "Core/Scene.h"
 #include "Core/Window.h"
+#include "Graphics/CommandBuffer.h"
 #include "Graphics/Graphics.h"
+#include "Graphics/RenderPass.h"
+#include "Graphics/Surface.h"
 #include "Graphics/Texture.h"
-
+#include "RHI/VkCore.h"
 
 namespace SnowEngine {
-namespace Vulkan {
-class VkCore;
-class VkSurface;
-class VkRenderPass;
-class VkCommandBuffer;
-} // namespace Vulkan
-
 enum class ColorSpace { Linear, sRGB };
 
 struct ApplicationSettings {
@@ -34,13 +30,11 @@ public:
     virtual ~Application() = default;
 
     std::shared_ptr<Window> GetWindow() const { return mWindow; }
-    std::shared_ptr<Vulkan::VkCommandBuffer> GetCommandBuffer() const {
+    std::shared_ptr<CommandBuffer> GetCommandBuffer() const {
         return mCommandBuffer;
     }
-    std::shared_ptr<Vulkan::VkSurface> GetSurface() const { return mSurface; }
-    std::shared_ptr<Vulkan::VkRenderPass> GetRenderPass() const {
-        return mRenderPass;
-    }
+    std::shared_ptr<Surface> GetSurface() const { return mSurface; }
+    std::shared_ptr<RenderPass> GetRenderPass() const { return mRenderPass; }
     std::shared_ptr<Vulkan::VkCore> GetGraphicsCore() const { return mVulkan; }
     std::shared_ptr<Scene> GetActiveScene() const { return mScene; }
     void SetActiveScene(std::shared_ptr<Scene> scene) { mScene = scene; }
@@ -73,9 +67,9 @@ private:
     std::shared_ptr<Window> mWindow;
 
     std::shared_ptr<Vulkan::VkCore> mVulkan;
-    std::shared_ptr<Vulkan::VkSurface> mSurface;
-    std::shared_ptr<Vulkan::VkRenderPass> mRenderPass;
-    std::shared_ptr<Vulkan::VkCommandBuffer> mCommandBuffer;
+    std::shared_ptr<Surface> mSurface;
+    std::shared_ptr<RenderPass> mRenderPass;
+    std::shared_ptr<CommandBuffer> mCommandBuffer;
 
     std::shared_ptr<Scene> mScene;
 

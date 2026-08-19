@@ -3,14 +3,16 @@
 #include <map>
 #include <string>
 
+#include "Graphics/Shader.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
-class VkShader {
+class VkShader : public Shader {
 public:
-    VkShader(std::shared_ptr<VkCore> vkCore, const std::string &filePath,
-             VkShaderStageFlagBits stage,
-             const std::string &entryPoint = "main");
+    static VkShader *Create(std::shared_ptr<VkCore> vkCore,
+                            const std::string &filePath,
+                            VkShaderStageFlagBits stage,
+                            const std::string &entryPoint = "main");
     ~VkShader();
 
     inline VkShaderModule GetShaderModule() const { return mShaderModule; }
@@ -31,8 +33,10 @@ public:
     inline VkShaderStageFlagBits GetStage() const { return mStage; }
 
 private:
-    std::vector<uint32_t> CompileShader(const std::string &filePath,
-                                        VkShaderStageFlagBits stage);
+    static std::vector<uint32_t> CompileShader(const std::string &filePath,
+                                               VkShaderStageFlagBits stage,
+                                               const std::string &entryPoint);
+
     void CreateShaderModule(const std::vector<uint32_t> &bytecode);
     void
     CreateDescriptorSetLayoutBindings(const std::vector<uint32_t> &bytecode);
@@ -41,7 +45,7 @@ private:
 
     VkShaderStageFlagBits mStage;
     std::string mEntryPoint;
-    VkShaderModule mShaderModule;
+    VkShaderModule mShaderModule{VK_NULL_HANDLE};
 
     std::map<uint32_t, std::map<uint32_t, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;

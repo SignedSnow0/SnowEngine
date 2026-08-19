@@ -120,6 +120,44 @@ private:
             }
         }
 
+        if (ImGui::BeginTable("MaterialsTable", 2)) {
+            SnowEngine::Asset<SnowEngine::Model> model = component.Model;
+            for (SnowEngine::Asset<SnowEngine::Material> &material :
+                 model->Materials()) {
+                for (auto &[binding, texture] : material->GetBoundTextures()) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%s: ", binding.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Image(texture->GetImGuiTexture(), ImVec2(128, 128));
+                }
+            }
+
+            uint32_t childIndex = 0;
+            for (SnowEngine::Asset<SnowEngine::Model> &child :
+                 model->Children()) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("Child Model %d: ", childIndex++);
+                ImGui::TableNextColumn();
+
+                for (SnowEngine::Asset<SnowEngine::Material> &material :
+                     child->Materials()) {
+                    for (auto &[binding, texture] :
+                         material->GetBoundTextures()) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%s: ", binding.c_str());
+                        ImGui::TableNextColumn();
+                        ImGui::Image(texture->GetImGuiTexture(),
+                                     ImVec2(128, 128));
+                    }
+                }
+            }
+
+            ImGui::EndTable();
+        }
+
         return modified;
     }
 

@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "Core/AssetPool.hpp"
+#include "Graphics/DescriptorSet.h"
+#include "Graphics/Texture.h"
 #include "RHI/VkBuffers.hpp"
 #include "RHI/VkCore.h"
 #include "RHI/VkGraphicsPipeline.hpp"
@@ -12,7 +14,7 @@
 namespace SnowEngine::Vulkan {
 class VkGraphicsPipeline;
 
-class VkImageSampler {
+class VkImageSampler : public ImageSampler {
 public:
     VkImageSampler(std::shared_ptr<VkCore> vkCore);
     ~VkImageSampler();
@@ -26,60 +28,32 @@ private:
     VkSampler mSampler;
 };
 
-class VkDescriptorSet {
+class VkDescriptorSet : public DescriptorSet {
 public:
     VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
-                    VkGraphicsPipeline *pipeline, uint32_t setIndex,
-                    uint32_t count);
+                    const Vulkan::VkGraphicsPipeline *pipeline,
+                    uint32_t setIndex, uint32_t count);
     ~VkDescriptorSet();
 
     inline ::VkDescriptorSet GetDescriptorSet(uint32_t index) const {
         return mDescriptorSets[index];
     }
     inline uint32_t SetIndex() const { return mSetIndex; }
-    inline VkGraphicsPipeline *Pipeline() const { return mPipeline; }
+    inline const VkGraphicsPipeline *Pipeline() const { return mPipeline; }
 
-    template <typename T>
-    void BindUniformBuffer(uint32_t binding, VkUniformBuffer<T> *buffer,
-                           uint32_t frameIndex, VkDeviceSize offset = 0,
-                           VkDeviceSize range = VK_WHOLE_SIZE) {
-        VkDescriptorBufferInfo bufferInfo{};
-        bufferInfo.buffer = buffer->GetBuffer();
-        bufferInfo.offset = offset;
-        bufferInfo.range = range;
+    void BindTexture(uint32_t binding, Texture *texture,
+                     uint32_t frameIndex) const override;
+    void BindTexture(const std::string &binding, Texture *texture,
+                     uint32_t frameIndex) const override;
 
-        VkWriteDescriptorSet descriptorWrite{};
-        descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        descriptorWrite.dstSet = mDescriptorSets[frameIndex];
-        descriptorWrite.dstBinding = binding;
-        descriptorWrite.dstArrayElement = 0;
-        descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        descriptorWrite.descriptorCount = 1;
-        descriptorWrite.pBufferInfo = &bufferInfo;
-
-        vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
-                               nullptr);
-    }
-
-    template <typename T>
+protected:
     void BindUniformBuffer(const std::string &binding,
-                           VkUniformBuffer<T> *buffer, uint32_t frameIndex,
+                           const UniformBufferImpl *buffer, uint32_t frameIndex,
                            VkDeviceSize offset = 0,
-                           VkDeviceSize range = VK_WHOLE_SIZE) {
-        auto it = mBindingMap.find(binding);
-        if (it == mBindingMap.end()) {
-            LOG_WARNING("Binding not found for uniform: {}", binding);
-            return;
-        }
-
-        uint32_t bindingIndex = it->second;
-        BindUniformBuffer(bindingIndex, buffer, frameIndex, offset, range);
-    }
-
-    void BindImage(uint32_t binding, VkImage *image, VkImageSampler *sampler,
-                   uint32_t frameIndex);
-    void BindImage(const std::string &binding, VkImage *image,
-                   VkImageSampler *sampler, uint32_t frameIndex);
+                           VkDeviceSize range = VK_WHOLE_SIZE) const override;
+    void BindUniformBuffer(uint32_t binding, const UniformBufferImpl *buffer,
+                           uint32_t frameIndex, VkDeviceSize offset = 0,
+                           VkDeviceSize range = VK_WHOLE_SIZE) const override;
 
 private:
     void CreateDescriptorPool(uint32_t count);
@@ -87,7 +61,7 @@ private:
     void CreateBindingMap();
 
     std::shared_ptr<VkCore> mVkCore;
-    VkGraphicsPipeline *mPipeline;
+    const VkGraphicsPipeline *mPipeline;
 
     uint32_t mSetIndex;
     std::map<std::string, uint32_t> mBindingMap;

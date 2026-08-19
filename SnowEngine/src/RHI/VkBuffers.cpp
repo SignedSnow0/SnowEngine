@@ -59,17 +59,21 @@ VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
 }
 
 void VkVertexBuffer::Bind(
-    const std::shared_ptr<VkCommandBuffer> &commandBuffer) const {
+    const std::shared_ptr<CommandBuffer> &commandBuffer) const {
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     ::VkBuffer vertexBuffers[] = {mBuffer};
     VkDeviceSize offsets[] = {0};
-    vkCmdBindVertexBuffers(commandBuffer->GetCommandBuffer(), 0, 1,
+    vkCmdBindVertexBuffers(vkCommandBuffer->GetCommandBuffer(), 0, 1,
                            vertexBuffers, offsets);
 }
 
-void VkVertexBuffer::Draw(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
+void VkVertexBuffer::Draw(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           uint32_t instanceCount, uint32_t firstVertex,
                           uint32_t firstInstance) const {
-    vkCmdDraw(commandBuffer->GetCommandBuffer(), mCount, instanceCount,
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    vkCmdDraw(vkCommandBuffer->GetCommandBuffer(), mCount, instanceCount,
               firstVertex, firstInstance);
 }
 
@@ -96,16 +100,19 @@ VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
 }
 
 void VkIndexBuffer::Bind(
-    const std::shared_ptr<VkCommandBuffer> &commandBuffer) const {
-    vkCmdBindIndexBuffer(commandBuffer->GetCommandBuffer(), mBuffer, 0,
+    const std::shared_ptr<CommandBuffer> &commandBuffer) const {
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    vkCmdBindIndexBuffer(vkCommandBuffer->GetCommandBuffer(), mBuffer, 0,
                          VK_INDEX_TYPE_UINT32);
 }
 
 void VkIndexBuffer::DrawIndexed(
-    const std::shared_ptr<VkCommandBuffer> &commandBuffer,
-    const uint32_t instanceCount, const uint32_t firstIndex,
-    uint32_t vertexOffset, uint32_t firstInstance) const {
-    vkCmdDrawIndexed(commandBuffer->GetCommandBuffer(), mCount, instanceCount,
+    const std::shared_ptr<CommandBuffer> &commandBuffer, uint32_t instanceCount,
+    uint32_t firstIndex, uint32_t vertexOffset, uint32_t firstInstance) const {
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    vkCmdDrawIndexed(vkCommandBuffer->GetCommandBuffer(), mCount, instanceCount,
                      firstIndex, vertexOffset, firstInstance);
 }
 
@@ -213,4 +220,5 @@ void VkImage::CreateImageView(VkImageAspectFlags aspectFlags) {
     VK_CHECK(
         vkCreateImageView(mCore->GetDevice(), &viewInfo, nullptr, &mImageView));
 }
+
 } // namespace SnowEngine::Vulkan

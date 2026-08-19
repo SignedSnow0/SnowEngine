@@ -3,6 +3,28 @@
 #include <vulkan/vk_enum_string_helper.h>
 
 namespace SnowEngine::Vulkan {
+VkFormat ConvertImageFormat(ImageFormat format) {
+    switch (format) {
+    case ImageFormat::Undefined:
+        return VK_FORMAT_UNDEFINED;
+    case ImageFormat::R8G8B8A8_UNORM:
+        return VK_FORMAT_R8G8B8A8_UNORM;
+    case ImageFormat::R8G8B8A8_SRGB:
+        return VK_FORMAT_R8G8B8A8_SRGB;
+    case ImageFormat::B8G8R8A8_UNORM:
+        return VK_FORMAT_B8G8R8A8_UNORM;
+    case ImageFormat::B8G8R8A8_SRGB:
+        return VK_FORMAT_B8G8R8A8_SRGB;
+    case ImageFormat::D32_SFLOAT:
+        return VK_FORMAT_D32_SFLOAT;
+    case ImageFormat::D24_UNORM_S8_UINT:
+        return VK_FORMAT_D24_UNORM_S8_UINT;
+    default:
+        LOG_ERROR("Unhandled image format: {}", static_cast<int>(format));
+        return VK_FORMAT_UNDEFINED;
+    }
+}
+
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {

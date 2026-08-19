@@ -9,6 +9,7 @@
 #include "EditorCamera.hpp"
 #include "Project.h"
 #include "ScenePanel.h"
+#include "SettingsPanel.h"
 
 namespace SnowEditor {
 class Editor : public SnowEngine::Application {
@@ -35,20 +36,18 @@ public:
 
 class GuiLayer : public SnowEngine::ILayer {
 public:
-    GuiLayer(
-        std::shared_ptr<SnowEngine::Vulkan::VkRenderPass> renderPass,
-        const std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-            &framebuffers,
-        SnowEngine::Vulkan::FramebufferResizedEvent *framebufferResizedEvent);
+    GuiLayer(std::shared_ptr<SnowEngine::RenderPass> renderPass,
+             const std::vector<std::shared_ptr<SnowEngine::Framebuffer>>
+                 &framebuffers,
+             SnowEngine::FramebufferResizedEvent *framebufferResizedEvent);
 
-    std::shared_ptr<SnowEngine::Vulkan::VkRenderPass> RenderPass() const {
+    std::shared_ptr<SnowEngine::RenderPass> RenderPass() const {
         return mSceneRenderPass;
     }
-    std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-    Framebuffers() const {
+    std::vector<std::shared_ptr<SnowEngine::Framebuffer>> Framebuffers() const {
         return mSceneFramebuffers;
     }
-    SnowEngine::Vulkan::FramebufferResizedEvent &ViewportResized() {
+    SnowEngine::FramebufferResizedEvent &ViewportResized() {
         return mViewportResizedEvent;
     }
 
@@ -63,34 +62,30 @@ private:
     void SetColorTheme();
     void DrawBorder(ImGuiViewport *viewport);
 
-    void OnResize(
-        const std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-            &framebuffers);
+    void OnResize(const std::vector<std::shared_ptr<SnowEngine::Framebuffer>>
+                      &framebuffers);
 
     void ResizeViewport(const ImVec2 &size);
     void DrawTitleBar();
 
-    std::unique_ptr<SnowEngine::Vulkan::VkGui> mGui;
-    std::shared_ptr<SnowEngine::Vulkan::VkRenderPass> mRenderPass;
-    std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-        mFramebuffers;
-    SnowEngine::Vulkan::FramebufferResizedEvent *mFramebufferResizedEvent;
+    std::unique_ptr<SnowEngine::Gui> mGui;
+    std::shared_ptr<SnowEngine::RenderPass> mRenderPass;
+    std::vector<std::shared_ptr<SnowEngine::Framebuffer>> mFramebuffers;
+    SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
     uint32_t mSubscriptionId;
 
-    std::shared_ptr<SnowEngine::Vulkan::VkRenderPass> mSceneRenderPass;
-    std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-        mSceneFramebuffers;
-
-    std::unique_ptr<SnowEngine::Vulkan::VkGraphicsPipeline> mScenePipeline;
+    std::shared_ptr<SnowEngine::RenderPass> mSceneRenderPass;
+    std::vector<std::shared_ptr<SnowEngine::Framebuffer>> mSceneFramebuffers;
 
     std::vector<ImTextureID> mSceneTextureIds;
 
-    SnowEngine::Vulkan::FramebufferResizedEvent mViewportResizedEvent;
+    SnowEngine::FramebufferResizedEvent mViewportResizedEvent;
     bool mDraggingTitleBar{false};
     ImVec2 mTitleBarDragOffset{0.0f, 0.0f};
 
     ScenePanel mScenePanel;
     AssetsPanel mAssetsPanel;
+    SettingsPanel mSettingsPanel;
 
     std::unique_ptr<Project> mProject;
 

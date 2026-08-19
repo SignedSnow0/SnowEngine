@@ -9,12 +9,11 @@
 #include "RHI/VkCommandBuffer.h"
 
 namespace SnowEngine::Vulkan {
-
-std::pair<std::shared_ptr<VkSurface>, std::shared_ptr<VkRenderPass>>
+std::pair<VkSurface *, std::shared_ptr<VkRenderPass>>
 VkSurface::CreateSurface(std::shared_ptr<VkCore> core,
                          std::shared_ptr<Window> window, bool useDepth,
                          VkFormat colorFormat) {
-    auto surface = std::make_shared<VkSurface>();
+    auto surface = new VkSurface();
     surface->mWindow = window;
     surface->mCore = core;
     surface->mUseDepth = useDepth;
@@ -73,10 +72,12 @@ uint32_t VkSurface::AcquireNextImage() {
 }
 
 void VkSurface::SubmitCommandBuffer(
-    const std::shared_ptr<VkCommandBuffer> &commandBuffer) {
-    ::VkCommandBuffer commandBuffers[] = {commandBuffer->GetCommandBuffer()};
+    const std::shared_ptr<CommandBuffer> &commandBuffer) {
+    ::VkCommandBuffer commandBuffers[] = {
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer)
+            ->GetCommandBuffer()};
     VkSemaphore waitSemaphores[] = {mImageAvailableSemaphores[mCurrentFrame]};
-    uint32_t imageIndex = commandBuffer->GetCurrentCommandBufferIndex();
+    uint32_t imageIndex = commandBuffer->GetCurrentFrameIndex();
     VkSemaphore signalSemaphores[] = {mRenderFinishedSemaphores[imageIndex]};
     VkPipelineStageFlags waitStages[] = {
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
@@ -290,10 +291,15 @@ void VkSurface::RecreateSwapchain() {
     CreateImages(colorImages, depthImages);
 
     for (size_t i = 0; i < mFramebuffers.size(); i++) {
-        mFramebuffers[i]->Resize(std::move(colorImages[i]),
-                                 std::move(depthImages[i]));
+        std::dynamic_pointer_cast<VkFramebuffer>(mFramebuffers[i])
+            ->Resize(std::move(colorImages[i]), std::move(depthImages[i]));
     }
 
-    mFramebufferResizedEvent(mFramebuffers);
+    std::vector<std::shared_ptr<Framebuffer>> framebufferPtrs;
+    for (const auto &framebuffer : mFramebuffers) {
+        framebufferPtrs.push_back(framebuffer);
+    }
+
+    mFramebufferResizedEvent(framebufferPtrs);
 }
 } // namespace SnowEngine::Vulkan

@@ -25,14 +25,14 @@ Mesh::Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount,
         std::make_shared<Vulkan::VkIndexBuffer>(vkCore, indices, indexCount);
 }
 
-void Mesh::Bind(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const {
+void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer) const {
     mVertexBuffer->Bind(commandBuffer);
     if (mIndexBuffer) {
         mIndexBuffer->Bind(commandBuffer);
     }
 }
 
-void Mesh::Draw(std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer) const {
+void Mesh::Draw(std::shared_ptr<CommandBuffer> commandBuffer) const {
     if (mIndexBuffer) {
         mIndexBuffer->DrawIndexed(commandBuffer);
     } else {

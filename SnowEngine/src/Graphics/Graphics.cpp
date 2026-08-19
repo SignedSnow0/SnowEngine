@@ -12,7 +12,7 @@
 
 namespace SnowEngine {
 struct DrawData {
-    Asset<Vulkan::VkGraphicsPipeline> pipeline;
+    Asset<Pipeline> pipeline;
     Asset<Material> material;
     Asset<Mesh> mesh;
 
@@ -33,11 +33,10 @@ void SortDrawData(std::vector<DrawData> &drawData) {
               });
 }
 
-void DrawMinBindings(
-    std::shared_ptr<Vulkan::VkCommandBuffer> &commandBuffer,
-    const std::shared_ptr<Vulkan::VkDescriptorSet> &descriptorSet,
-    const std::vector<DrawData> &drawData) {
-    Asset<Vulkan::VkGraphicsPipeline> currentPipeline;
+void DrawMinBindings(std::shared_ptr<CommandBuffer> &commandBuffer,
+                     const std::shared_ptr<DescriptorSet> &descriptorSet,
+                     const std::vector<DrawData> &drawData) {
+    Asset<Pipeline> currentPipeline;
     Asset<Material> currentMaterial;
     Asset<Mesh> currentMesh;
 
@@ -65,7 +64,8 @@ void DrawMinBindings(
         }
 
         currentPipeline->PushConstant(commandBuffer, "pushConstants",
-                                      data.pushConstants);
+                                      &data.pushConstants,
+                                      sizeof(DrawData::PushConstants));
 
         currentMesh->Draw(commandBuffer);
     }
@@ -80,7 +80,7 @@ void FlattenModel(const Asset<Model> &model, const glm::mat4 &parentTransform,
     for (size_t i = 0; i < meshes.size(); ++i) {
         const auto &mesh = meshes[i];
         const auto &material = materials[i];
-        const auto &pipeline = material->Pipeline();
+        const auto &pipeline = material->GetPipeline();
 
         DrawData cmd =
             DrawData{pipeline, material, mesh,
@@ -97,9 +97,9 @@ void FlattenModel(const Asset<Model> &model, const glm::mat4 &parentTransform,
 }
 
 Graphics::Graphics(
-    const std::shared_ptr<Vulkan::VkRenderPass> &renderPass,
-    const std::vector<std::shared_ptr<Vulkan::VkFramebuffer>> &framebuffers,
-    Vulkan::FramebufferResizedEvent *framebufferResizedEvent)
+    const std::shared_ptr<RenderPass> &renderPass,
+    const std::vector<std::shared_ptr<Framebuffer>> &framebuffers,
+    FramebufferResizedEvent *framebufferResizedEvent)
     : mRenderPass(renderPass), mFramebuffers(framebuffers),
       mFramebufferResizedEvent(framebufferResizedEvent) {}
 
@@ -111,33 +111,30 @@ void Graphics::OnAttach() {
         SnowEngine::Application::Get()->GetGraphicsCore();
 
     mCameraUniformBuffer =
-        std::make_unique<Vulkan::VkUniformBuffer<Camera>>(core);
-    mCameraFragUniformBuffer =
-        std::make_unique<Vulkan::VkUniformBuffer<glm::vec3>>(core);
+        std::unique_ptr<UniformBuffer<Camera>>(UniformBuffer<Camera>::Create());
+    mCameraFragUniformBuffer = std::unique_ptr<UniformBuffer<glm::vec3>>(
+        UniformBuffer<glm::vec3>::Create());
 
-    Asset<Vulkan::VkShader> skyVertexShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/sky.vert", VK_SHADER_STAGE_VERTEX_BIT);
-    Asset<Vulkan::VkShader> skyFragmentShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/sky.frag", VK_SHADER_STAGE_FRAGMENT_BIT);
+    Asset<Shader> skyVertexShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/sky.vert", ShaderStage::Vertex);
+    Asset<Shader> skyFragmentShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/sky.frag", ShaderStage::Fragment);
 
-    Vulkan::VkGraphicsPipeline::Settings skySettings;
-    skySettings.CullMode = Vulkan::VkGraphicsPipeline::CullMode::None;
-    skySettings.DepthTest = Vulkan::VkGraphicsPipeline::DepthTest::LessEqual;
-    skySettings.DepthWrite = Vulkan::VkGraphicsPipeline::DepthWrite::None;
+    Settings skySettings;
+    skySettings.CullMode = CullMode::None;
+    skySettings.DepthTest = DepthTest::LessEqual;
+    skySettings.DepthWrite = DepthWrite::None;
     skySettings.VertexType = new Vulkan::EmptyVertex();
 
-    Vulkan::VkGraphicsPipeline *skyPipeline = new Vulkan::VkGraphicsPipeline(
-        core, {skyVertexShader.Get(), skyFragmentShader.Get()},
-        Application::Get()->GetSurface()->GetExtent(), mRenderPass,
-        skySettings);
-    mSkyPipeline =
-        std::shared_ptr<Vulkan::VkGraphicsPipeline>(std::move(skyPipeline));
+    Pipeline *skyPipeline = Pipeline::Create(
+        {skyVertexShader, skyFragmentShader}, mRenderPass.get(), skySettings);
+    mSkyPipeline = std::shared_ptr<Pipeline>(std::move(skyPipeline));
 
-    mSkyUniformBuffer =
-        std::make_unique<Vulkan::VkUniformBuffer<SkySettings>>(core);
-    mSkyDescriptorSet = std::make_shared<Vulkan::VkDescriptorSet>(
-        core, mSkyPipeline.get(), 0,
-        Application::Get()->GetSurface()->GetImageCount());
+    mSkyUniformBuffer = std::unique_ptr<UniformBuffer<SkySettings>>(
+        UniformBuffer<SkySettings>::Create());
+    mSkyDescriptorSet = std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+        mSkyPipeline.get(), 0,
+        Application::Get()->GetSurface()->GetImageCount()));
 
     for (uint32_t i = 0; i < Application::Get()->GetSurface()->GetImageCount();
          i++) {
@@ -159,19 +156,17 @@ void Graphics::OnUpdate(float dt) {
     mSkySettings.InverseViewProjection =
         glm::inverse(mCameraData.Projection * mCameraData.View);
 
-    mSkySettings.SunDirection = glm::normalize(glm::vec3(0.0f, 1.0f, 0.0f));
-    mSkySettings.Time += dt;
-
     mSkyUniformBuffer->Update(&mSkySettings);
 }
 
 void Graphics::OnRender() {
-    std::shared_ptr<Vulkan::VkCommandBuffer> commandBuffer =
+    std::shared_ptr<CommandBuffer> commandBuffer =
         Application::Get()->GetCommandBuffer();
 
     mRenderPass->Begin(commandBuffer,
                        mFramebuffers[commandBuffer->GetCurrentFrameIndex()],
-                       {{0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 0}});
+                       {ClearColorValue{0.0f, 0.0f, 0.0f, 1.0f},
+                        ClearDepthStencilValue{1.0f, 0}});
 
     std::shared_ptr<SnowEngine::Scene> scene =
         Application::Get()->GetActiveScene();
@@ -189,9 +184,10 @@ void Graphics::OnRender() {
         if (!mGlobalDescriptorSet) {
             std::shared_ptr<Vulkan::VkCore> core =
                 Application::Get()->GetGraphicsCore();
-            mGlobalDescriptorSet = std::make_shared<Vulkan::VkDescriptorSet>(
-                core, drawData[0].pipeline.Get(), 0,
-                Application::Get()->GetSurface()->GetImageCount());
+            mGlobalDescriptorSet =
+                std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+                    drawData[0].pipeline.Get(), 0,
+                    Application::Get()->GetSurface()->GetImageCount()));
 
             for (uint32_t i = 0;
                  i < Application::Get()->GetSurface()->GetImageCount(); i++) {
@@ -217,7 +213,7 @@ void Graphics::OnRender() {
 }
 
 void Graphics::OnResize(
-    const std::vector<std::shared_ptr<Vulkan::VkFramebuffer>> &framebuffers) {
+    const std::vector<std::shared_ptr<Framebuffer>> &framebuffers) {
     mFramebuffers = framebuffers;
 }
 } // namespace SnowEngine

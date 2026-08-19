@@ -29,10 +29,9 @@ void Editor::OnInit() {
 void Editor::OnShutdown() {}
 
 GuiLayer::GuiLayer(
-    std::shared_ptr<SnowEngine::Vulkan::VkRenderPass> renderPass,
-    const std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-        &framebuffers,
-    SnowEngine::Vulkan::FramebufferResizedEvent *framebufferResizedEvent)
+    std::shared_ptr<SnowEngine::RenderPass> renderPass,
+    const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers,
+    SnowEngine::FramebufferResizedEvent *framebufferResizedEvent)
     : mRenderPass(renderPass), mFramebuffers(framebuffers),
       mFramebufferResizedEvent(framebufferResizedEvent) {}
 
@@ -56,7 +55,9 @@ void GuiLayer::OnAttach() {
 }
 
 void GuiLayer::OnDetach() {
-    mProject->Serialize();
+    if (mProject) {
+        mProject->Serialize();
+    }
 
     mFramebufferResizedEvent->Unsubscribe(mSubscriptionId);
 
@@ -68,13 +69,12 @@ void GuiLayer::OnDetach() {
 void GuiLayer::OnUpdate(float dt) {}
 
 void GuiLayer::OnRender() {
-    std::shared_ptr<SnowEngine::Vulkan::VkCommandBuffer> commandBuffer =
+    std::shared_ptr<SnowEngine::CommandBuffer> commandBuffer =
         SnowEngine::Application::Get()->GetCommandBuffer();
 
-    mRenderPass->Begin(
-        commandBuffer,
-        mFramebuffers[commandBuffer->GetCurrentCommandBufferIndex()],
-        {{0.1f, 0.1f, 0.1f, 1.0f}});
+    mRenderPass->Begin(commandBuffer,
+                       mFramebuffers[commandBuffer->GetCurrentFrameIndex()],
+                       {SnowEngine::ClearColorValue{0.1f, 0.1f, 0.1f, 1.0f}});
 
     mGui->Begin(commandBuffer);
 
@@ -86,9 +86,9 @@ void GuiLayer::OnRender() {
 
     if (ImGui::Begin("Viewport")) {
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
-        ImVec2 frambufferSize = ImVec2(
-            static_cast<float>(mSceneFramebuffers[0]->GetExtent().width),
-            static_cast<float>(mSceneFramebuffers[0]->GetExtent().height));
+        ImVec2 frambufferSize =
+            ImVec2(static_cast<float>(mSceneFramebuffers[0]->GetExtent().x),
+                   static_cast<float>(mSceneFramebuffers[0]->GetExtent().y));
 
         if (viewportSize.x != frambufferSize.x ||
             viewportSize.y != frambufferSize.y) {
@@ -105,15 +105,15 @@ void GuiLayer::OnRender() {
         SnowEngine::Application::Get()->GetGraphicsLayer()->SetCameraData(
             {mEditorCamera.ViewMatrix(), mEditorCamera.ProjectionMatrix()});
 
-        ImGui::Image(
-            mSceneTextureIds[commandBuffer->GetCurrentCommandBufferIndex()],
-            viewportSize);
+        ImGui::Image(mSceneTextureIds[commandBuffer->GetCurrentFrameIndex()],
+                     viewportSize);
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
 
     mScenePanel.Render();
     mAssetsPanel.Render();
+    mSettingsPanel.Render();
 
     mGui->End(commandBuffer);
     mRenderPass->End(commandBuffer);
@@ -122,11 +122,8 @@ void GuiLayer::OnRender() {
 void GuiLayer::CreateGuiResources() {
     uint32_t imageCount =
         SnowEngine::Application::Get()->GetSurface()->GetImageCount();
-    std::shared_ptr<SnowEngine::Vulkan::VkCore> core =
-        SnowEngine::Application::Get()->GetGraphicsCore();
-
-    mGui = std::make_unique<SnowEngine::Vulkan::VkGui>(
-        core, SnowEngine::Application::Get()->GetWindow(), mRenderPass);
+    mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
+        SnowEngine::Application::Get()->GetWindow(), mRenderPass));
 
     mSceneTextureIds.resize(imageCount);
     for (uint32_t i = 0; i < imageCount; i++) {
@@ -187,42 +184,21 @@ void GuiLayer::SetColorTheme() {
 void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {
     uint32_t imageCount =
         SnowEngine::Application::Get()->GetSurface()->GetImageCount();
-    std::shared_ptr<SnowEngine::Vulkan::VkCore> core =
-        SnowEngine::Application::Get()->GetGraphicsCore();
+    auto [framebuffers, renderPass] = SnowEngine::Framebuffer::Create(
+        width, height, SnowEngine::ImageFormat::R8G8B8A8_SRGB,
+        SnowEngine::ImageFormat::D32_SFLOAT, imageCount);
 
-    std::vector<std::unique_ptr<SnowEngine::Vulkan::VkImage>> mSceneImages(
-        imageCount);
-    std::vector<std::unique_ptr<SnowEngine::Vulkan::VkImage>> mSceneDepthImages(
-        imageCount);
+    mSceneRenderPass = renderPass;
+
     mSceneFramebuffers.resize(imageCount);
     for (uint32_t i = 0; i < imageCount; i++) {
-        mSceneImages[i] = std::make_unique<SnowEngine::Vulkan::VkImage>(
-            core, width, height, VK_FORMAT_R8G8B8A8_SRGB,
-            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        mSceneDepthImages[i] = std::make_unique<SnowEngine::Vulkan::VkImage>(
-            core, width, height, VK_FORMAT_D32_SFLOAT,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-    }
-
-    if (!mSceneRenderPass) {
-        mSceneRenderPass = std::make_shared<SnowEngine::Vulkan::VkRenderPass>(
-            core, mSceneImages[0].get(), mSceneDepthImages[0].get());
-    }
-
-    for (uint32_t i = 0; i < imageCount; i++) {
         mSceneFramebuffers[i] =
-            std::make_shared<SnowEngine::Vulkan::VkFramebuffer>(
-                core, mSceneRenderPass, std::move(mSceneImages[i]),
-                std::move(mSceneDepthImages[i]));
+            std::shared_ptr<SnowEngine::Framebuffer>(framebuffers[i]);
     }
 }
 
 void GuiLayer::OnResize(
-    const std::vector<std::shared_ptr<SnowEngine::Vulkan::VkFramebuffer>>
-        &framebuffers) {
+    const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers) {
     mFramebuffers = framebuffers;
 }
 
@@ -295,6 +271,9 @@ void GuiLayer::DrawTitleBar() {
                         title += " | " + mProject->Name();
                         SnowEngine::Application::Get()->GetWindow()->SetTitle(
                             title);
+
+                        mAssetsPanel.SetRootDirectory(mProject->Path() /
+                                                      "Assets");
                     }
                 }
 
@@ -317,6 +296,9 @@ void GuiLayer::DrawTitleBar() {
                         title += " | " + projectName;
                         SnowEngine::Application::Get()->GetWindow()->SetTitle(
                             title);
+
+                        mAssetsPanel.SetRootDirectory(mProject->Path() /
+                                                      "Assets");
                     }
                 }
 

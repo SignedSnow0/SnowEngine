@@ -5,9 +5,12 @@
 
 #include <vulkan/vulkan.h>
 
+#include "Graphics/Texture.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
+VkFormat ConvertImageFormat(ImageFormat format);
+
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size,
                 VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);

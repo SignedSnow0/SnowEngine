@@ -4,25 +4,54 @@
 #include <memory>
 #include <string>
 
+#include "Core/Types.h"
+
+typedef uint64_t ImTextureID;
+
 namespace SnowEngine {
-namespace Vulkan {
-class VkCore;
-class VkImage;
-class VkImageSampler;
-class VkDescriptorSet;
-} // namespace Vulkan
+enum class ImageFormat {
+    Undefined,
+    R8G8B8A8_UNORM,
+    B8G8R8A8_UNORM,
+    R8G8B8A8_SRGB,
+    B8G8R8A8_SRGB,
+    D32_SFLOAT,
+    D24_UNORM_S8_UINT
+};
+
+class ImageSampler {
+public:
+    static ImageSampler *Create();
+    virtual ~ImageSampler() = default;
+
+protected:
+    ImageSampler() = default;
+};
+
+class Image {
+public:
+    static Image *Create(u32 width, u32 height, ImageFormat format,
+                         const void *data);
+    static Image *Create(u32 width, u32 height, ImageFormat format);
+    virtual ~Image() = default;
+
+protected:
+    Image() = default;
+};
 
 class Texture {
 public:
-    Texture(std::shared_ptr<Vulkan::VkCore> core, const std::string &filePath);
+    Texture(const std::string &filePath);
 
-    void Bind(std::shared_ptr<Vulkan::VkDescriptorSet> descriptorSet,
-              const std::string &binding, uint32_t frameIndex);
+    ImTextureID GetImGuiTexture();
+
+    const Image *GetImage() const { return mImage.get(); }
+    const ImageSampler *GetSampler() const { return mSampler.get(); }
 
 private:
-    std::shared_ptr<Vulkan::VkCore> mCore;
+    std::unique_ptr<Image> mImage;
+    std::unique_ptr<ImageSampler> mSampler;
 
-    std::unique_ptr<Vulkan::VkImage> mImage;
-    std::unique_ptr<Vulkan::VkImageSampler> mSampler;
+    ImTextureID mImGuiTextureId{0};
 };
 } // namespace SnowEngine

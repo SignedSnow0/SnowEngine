@@ -5,6 +5,9 @@
 #include <string>
 #include <vector>
 
+#include "Core/Types.h"
+#include "Graphics/Pipeline.h"
+#include "Graphics/RenderPass.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkRenderPass.h"
@@ -14,46 +17,28 @@
 namespace SnowEngine::Vulkan {
 class VkDescriptorSet;
 
-class VkGraphicsPipeline {
+class VkGraphicsPipeline : public Pipeline {
 public:
-    enum class CullMode { None, Front, Back };
-    enum class FrontFace { Clockwise, CounterClockwise };
-    enum class DepthTest {
-        None,
-        Less,
-        LessEqual,
-        Greater,
-        GreaterEqual,
-        Equal
-    };
-    enum class DepthWrite { None, Write };
-
-    struct Settings {
-        CullMode CullMode{CullMode::Back};
-        FrontFace FrontFace{FrontFace::CounterClockwise};
-        DepthTest DepthTest{DepthTest::LessEqual};
-        DepthWrite DepthWrite{DepthWrite::Write};
-
-        IVertex *VertexType{new SnowEngine::Vulkan::Vertex()};
-
-        ~Settings() { delete VertexType; }
-    };
-
     VkGraphicsPipeline(std::shared_ptr<VkCore> vkCore,
-                       const std::vector<VkShader *> &shaders,
-                       VkExtent2D extent,
-                       std::shared_ptr<VkRenderPass> renderPass,
+                       const std::vector<const VkShader *> &shaders,
+                       VkExtent2D extent, const VkRenderPass *renderPass,
                        const Settings &settings = Settings());
     ~VkGraphicsPipeline();
+
+    void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
+              const uvec2 &extent, const uvec2 &offset) const override;
+    void BindDescriptorSet(
+        const std::shared_ptr<CommandBuffer> &commandBuffer,
+        const std::shared_ptr<DescriptorSet> &descriptorSet) const override;
+    void PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      const std::string &name, const void *data,
+                      u32 size) const override;
 
     inline ::VkPipeline GetPipeline() const { return mPipeline; }
     inline VkPipelineLayout GetLayout() const { return mPipelineLayout; }
     inline VkDescriptorSetLayout
     GetDescriptorSetLayout(uint32_t setIndex) const {
         return mDescriptorSetLayouts.at(setIndex);
-    }
-    inline std::shared_ptr<VkRenderPass> GetRenderPass() const {
-        return mRenderPass;
     }
     inline const std::map<uint32_t, VkDescriptorSetLayoutBinding> &
     GetDescriptorSetLayoutBindings(uint32_t setIndex) const {
@@ -69,49 +54,20 @@ public:
         return mPushConstantRanges;
     }
 
-    void Bind(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
-              VkExtent2D extent, VkExtent2D offset) const;
-    void BindDescriptorSet(
-        const std::shared_ptr<VkCommandBuffer> &commandBuffer,
-        const std::shared_ptr<VkDescriptorSet> &descriptorSet) const;
-    template <typename T>
-    void PushConstant(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
-                      const std::string &name, const T &data) const {
-        std::map<std::string,
-                 std::pair<VkShaderStageFlags, VkPushConstantRange>>
-            pushConstantRanges = mPushConstantRanges;
-
-        auto it = pushConstantRanges.find(name);
-        if (it == pushConstantRanges.end()) {
-            LOG_WARNING("Push constant not found: {}", name);
-            return;
-        }
-        auto &[stageFlags, range] = it->second;
-
-        if (sizeof(T) != range.size) {
-            LOG_WARNING(
-                "Push constant size does not match defined range for: {}. "
-                "Defined size: {}, Pushed size: {}",
-                name, range.size, sizeof(T));
-        }
-
-        vkCmdPushConstants(commandBuffer->GetCommandBuffer(), mPipelineLayout,
-                           stageFlags, range.offset, sizeof(T), &data);
-    }
-
 private:
     void CreatePipelineLayout();
-    void CreateGraphicsPipeline(const std::vector<VkShader *> &shaders,
-                                VkExtent2D extent, const Settings &settings);
+    void CreateGraphicsPipeline(const std::vector<const VkShader *> &shaders,
+                                VkExtent2D extent,
+                                const VkRenderPass *renderPass,
+                                const Settings &settings);
 
-    void
-    MergeDescriptorSetLayoutBindings(const std::vector<VkShader *> &shaders);
-    void MergeBindingMaps(const std::vector<VkShader *> &shaders);
-    void MergePushConstantRanges(const std::vector<VkShader *> &shaders);
+    void MergeDescriptorSetLayoutBindings(
+        const std::vector<const VkShader *> &shaders);
+    void MergeBindingMaps(const std::vector<const VkShader *> &shaders);
+    void MergePushConstantRanges(const std::vector<const VkShader *> &shaders);
     void CreateDescriptorSetLayouts();
 
     std::shared_ptr<VkCore> mVkCore;
-    std::shared_ptr<VkRenderPass> mRenderPass;
 
     VkPipelineLayout mPipelineLayout;
     VkPipeline mPipeline;

@@ -6,6 +6,8 @@
 #include "Core/AssetPool.hpp"
 #include "Graphics/Material.h"
 #include "Graphics/Model.h"
+#include "Graphics/Pipeline.h"
+#include "Graphics/Shader.h"
 
 class aiNode;
 struct aiScene;
@@ -14,18 +16,12 @@ struct aiMaterial;
 enum aiTextureType;
 
 namespace SnowEngine {
-namespace Vulkan {
-class VkGraphicsPipeline;
-class VkShader;
-} // namespace Vulkan
-
 class AssetLoader {
 public:
     AssetLoader() = delete;
 
     static Asset<Model> LoadModel(const std::string &path);
-    static Asset<Vulkan::VkShader> LoadShader(const std::string &path,
-                                              VkShaderStageFlagBits stage);
+    static Asset<Shader> LoadShader(const std::string &path, ShaderStage stage);
 
 private:
     static Asset<Model> ProcessNode(aiNode *node, const aiScene *scene,
@@ -46,8 +42,8 @@ private:
     static AssetPool<Texture> sTexturePool;
     static AssetPool<Material> sMaterialPool;
     static AssetPool<Mesh> sMeshPool;
-    static AssetPool<Vulkan::VkShader> sShaderPool;
+    static AssetPool<Shader> sShaderPool;
     static AssetPool<Model> sModelPool;
-    static AssetPool<Vulkan::VkGraphicsPipeline> sGraphicsPipelinePool;
+    static AssetPool<Pipeline> sGraphicsPipelinePool;
 };
 } // namespace SnowEngine

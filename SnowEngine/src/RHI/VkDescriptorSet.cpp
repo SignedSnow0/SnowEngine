@@ -32,7 +32,7 @@ void VkImageSampler::CreateSampler() {
 }
 
 VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
-                                 VkGraphicsPipeline *pipeline,
+                                 const VkGraphicsPipeline *pipeline,
                                  uint32_t setIndex, uint32_t count)
     : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex) {
     CreateDescriptorPool(count);
@@ -44,8 +44,13 @@ VkDescriptorSet::~VkDescriptorSet() {
     vkDestroyDescriptorPool(mVkCore->GetDevice(), mDescriptorPool, nullptr);
 }
 
-void VkDescriptorSet::BindImage(uint32_t binding, VkImage *image,
-                                VkImageSampler *sampler, uint32_t index) {
+void VkDescriptorSet::BindTexture(uint32_t binding, Texture *texture,
+                                  uint32_t index) const {
+    const VkImage *image =
+        reinterpret_cast<const VkImage *>(texture->GetImage());
+    const VkImageSampler *sampler =
+        reinterpret_cast<const VkImageSampler *>(texture->GetSampler());
+
     VkDescriptorImageInfo imageInfo{};
     imageInfo.imageLayout = image->GetLayout();
     imageInfo.imageView = image->GetImageView();
@@ -64,16 +69,57 @@ void VkDescriptorSet::BindImage(uint32_t binding, VkImage *image,
                            nullptr);
 }
 
-void VkDescriptorSet::BindImage(const std::string &binding, VkImage *image,
-                                VkImageSampler *sampler, uint32_t index) {
+void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
+                                  uint32_t index) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
-        LOG_WARNING("Binding not found for image: {}", binding);
+        LOG_WARNING("Binding not found for texture: {}", binding);
         return;
     }
 
     uint32_t bindingIndex = it->second;
-    BindImage(bindingIndex, image, sampler, index);
+    BindTexture(bindingIndex, texture, index);
+}
+
+void VkDescriptorSet::BindUniformBuffer(const std::string &binding,
+                                        const UniformBufferImpl *buffer,
+                                        uint32_t frameIndex,
+                                        VkDeviceSize offset,
+                                        VkDeviceSize range) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for uniform: {}", binding);
+        return;
+    }
+
+    uint32_t bindingIndex = it->second;
+    BindUniformBuffer(bindingIndex, buffer, frameIndex, offset, range);
+}
+
+void VkDescriptorSet::BindUniformBuffer(uint32_t binding,
+                                        const UniformBufferImpl *buffer,
+                                        uint32_t frameIndex,
+                                        VkDeviceSize offset,
+                                        VkDeviceSize range) const {
+    const VkUniformBuffer *vkBuffer =
+        reinterpret_cast<const VkUniformBuffer *>(buffer);
+
+    VkDescriptorBufferInfo bufferInfo{};
+    bufferInfo.buffer = vkBuffer->GetBuffer();
+    bufferInfo.offset = offset;
+    bufferInfo.range = range ? range : VK_WHOLE_SIZE;
+
+    VkWriteDescriptorSet descriptorWrite{};
+    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    descriptorWrite.dstSet = mDescriptorSets[frameIndex];
+    descriptorWrite.dstBinding = binding;
+    descriptorWrite.dstArrayElement = 0;
+    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    descriptorWrite.descriptorCount = 1;
+    descriptorWrite.pBufferInfo = &bufferInfo;
+
+    vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
+                           nullptr);
 }
 
 void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {

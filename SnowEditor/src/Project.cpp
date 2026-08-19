@@ -99,7 +99,7 @@ void Project::SetActiveScene(std::shared_ptr<SnowEngine::Scene> scene) {
 
 void Project::Serialize() const {
     std::filesystem::create_directories(mProjectPath / ".snow");
-    std::filesystem::create_directories(mProjectPath / "Imported");
+    std::filesystem::create_directories(mProjectPath / "Assets");
 
     YAML::Node config;
     config["name"] = mName;
@@ -141,7 +141,7 @@ void Project::Serialize() const {
 
 void Project::ImportAsset(const std::filesystem::path &path) {
     std::filesystem::path destination =
-        mProjectPath / "Imported" / path.filename().string();
+        mProjectPath / "Assets" / path.filename().string();
 
     for (auto &item : std::filesystem::recursive_directory_iterator(path)) {
         if (item.is_regular_file()) {

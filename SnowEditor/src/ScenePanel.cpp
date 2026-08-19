@@ -84,9 +84,9 @@ void ScenePanel::Render() {
             }
             ImGui::PopID();
         });
-        ImGui::End();
-
-        mComponentPanel.Draw();
     }
+    ImGui::End();
+
+    mComponentPanel.Draw();
 }
 } // namespace SnowEditor

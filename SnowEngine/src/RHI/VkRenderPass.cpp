@@ -28,25 +28,35 @@ VkRenderPass::~VkRenderPass() {
     vkDestroyRenderPass(mVkCore->GetDevice(), mRenderPass, nullptr);
 }
 
-void VkRenderPass::Begin(const std::shared_ptr<VkCommandBuffer> &commandBuffer,
-                         const std::shared_ptr<VkFramebuffer> &framebuffer,
-                         const std::vector<VkClearValue> &clearValues) const {
+void VkRenderPass::Begin(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                         const std::shared_ptr<Framebuffer> &framebuffer,
+                         const std::vector<ClearValue> &clearValues) const {
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    std::shared_ptr<VkFramebuffer> vkFramebuffer =
+        std::dynamic_pointer_cast<VkFramebuffer>(framebuffer);
+
     VkRenderPassBeginInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     renderPassInfo.renderPass = mRenderPass;
-    renderPassInfo.framebuffer = framebuffer->GetFramebuffer();
+    renderPassInfo.framebuffer = vkFramebuffer->GetFramebuffer();
     renderPassInfo.renderArea.offset = {0, 0};
-    renderPassInfo.renderArea.extent = framebuffer->GetExtent();
+    renderPassInfo.renderArea.extent =
+        VkExtent2D{framebuffer->GetExtent().x, framebuffer->GetExtent().y};
     renderPassInfo.clearValueCount = clearValues.size();
-    renderPassInfo.pClearValues = clearValues.data();
+    renderPassInfo.pClearValues =
+        reinterpret_cast<const VkClearValue *>(clearValues.data());
 
-    vkCmdBeginRenderPass(commandBuffer->GetCommandBuffer(), &renderPassInfo,
+    vkCmdBeginRenderPass(vkCommandBuffer->GetCommandBuffer(), &renderPassInfo,
                          VK_SUBPASS_CONTENTS_INLINE);
 }
 
 void VkRenderPass::End(
-    const std::shared_ptr<VkCommandBuffer> &commandBuffer) const {
-    vkCmdEndRenderPass(commandBuffer->GetCommandBuffer());
+    const std::shared_ptr<CommandBuffer> &commandBuffer) const {
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+
+    vkCmdEndRenderPass(vkCommandBuffer->GetCommandBuffer());
 }
 
 void VkRenderPass::CreateRenderPass(

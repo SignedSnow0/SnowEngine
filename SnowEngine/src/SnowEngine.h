@@ -5,8 +5,6 @@
 #include "Core/Utils.h"
 #include "Core/Window.h"
 
+#include "Graphics/Gui.h"
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
-
-#include "RHI/VkGui.h"
-#include "RHI/VkSurface.h"
