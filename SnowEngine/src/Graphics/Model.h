@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Core/AssetPool.hpp"
+#include "Core/Types.h"
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
 

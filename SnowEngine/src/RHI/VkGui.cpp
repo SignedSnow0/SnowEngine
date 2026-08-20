@@ -57,8 +57,7 @@ void VkGui::DeregisterSceneFramebuffer(ImTextureID textureId) {
     DeleteImGuiTexture(textureId);
 }
 
-ImFont *VkGui::LoadFont(const std::string &fontPath, bool isDefault,
-                        float size) {
+ImFont *VkGui::LoadFont(const std::string &fontPath, b8 isDefault, f32 size) {
     ImGuiIO &io = ImGui::GetIO();
     ImFont *font = io.Fonts->AddFontFromFileTTF(fontPath.c_str(), size);
 
@@ -71,7 +70,7 @@ ImFont *VkGui::LoadFont(const std::string &fontPath, bool isDefault,
 }
 
 void VkGui::LoadIconFont(const std::string &fontPath,
-                         const ImWchar *glyphRanges, float size) {
+                         const ImWchar *glyphRanges, f32 size) {
     ImGuiIO &io = ImGui::GetIO();
     ImFontConfig config;
     config.MergeMode = true;

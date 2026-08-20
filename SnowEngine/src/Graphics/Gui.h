@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include "Core/Types.h"
 #include "Core/Window.h"
 #include "Graphics/CommandBuffer.h"
 #include "Graphics/Framebuffer.h"
@@ -26,12 +27,11 @@ public:
     SetSceneFramebuffer(const std::shared_ptr<Framebuffer> &framebuffer) = 0;
     virtual void DeregisterSceneFramebuffer(ImTextureID textureId) = 0;
 
-    virtual ImFont *LoadFont(const std::string &fontPath,
-                             bool isDefault = false, float size = 16.0f) = 0;
+    virtual ImFont *LoadFont(const std::string &fontPath, b8 isDefault = false,
+                             f32 size = 16.0f) = 0;
 
     virtual void LoadIconFont(const std::string &fontPath,
-                              const ImWchar *glyphRanges,
-                              float size = 16.0f) = 0;
+                              const ImWchar *glyphRanges, f32 size = 16.0f) = 0;
 
 protected:
     Gui() = default;

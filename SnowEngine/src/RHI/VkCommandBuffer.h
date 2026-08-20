@@ -1,48 +1,47 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <vector>
 
 #include <vulkan/vulkan.h>
 
+#include "Core/Types.h"
 #include "Graphics/CommandBuffer.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
 class VkCommandBuffer : public CommandBuffer {
 public:
-    VkCommandBuffer(std::shared_ptr<VkCore> core, uint32_t queueFamilyIndex,
-                    uint32_t commandBufferCount = 1);
+    VkCommandBuffer(std::shared_ptr<VkCore> core, u32 queueFamilyIndex,
+                    u32 commandBufferCount = 1);
     ~VkCommandBuffer();
 
-    uint32_t GetCurrentFrameIndex() const override {
+    u32 GetCurrentFrameIndex() const override {
         return mCurrentCommandBufferIndex;
     }
     inline ::VkCommandBuffer GetCommandBuffer() const {
         return mCommandBuffers[mCurrentCommandBufferIndex];
     }
-    inline ::VkCommandBuffer GetCommandBuffer(uint32_t index) const {
+    inline ::VkCommandBuffer GetCommandBuffer(u32 index) const {
         return mCommandBuffers[index];
     }
-    inline uint32_t GetCurrentCommandBufferIndex() const {
+    inline u32 GetCurrentCommandBufferIndex() const {
         return mCurrentCommandBufferIndex;
     }
 
-    void Begin(uint32_t index = 0) override;
+    void Begin(u32 index = 0) override;
     void End() override;
 
-    void Draw(uint32_t vertexCount, uint32_t instanceCount = 1,
-              uint32_t firstVertex = 0,
-              uint32_t firstInstance = 0) const override;
+    void Draw(u32 vertexCount, u32 instanceCount = 1, u32 firstVertex = 0,
+              u32 firstInstance = 0) const override;
 
 private:
-    void CreateCommandPool(VkDevice device, uint32_t queueFamilyIndex);
-    void CreateCommandBuffers(VkDevice device, uint32_t commandBufferCount);
+    void CreateCommandPool(VkDevice device, u32 queueFamilyIndex);
+    void CreateCommandBuffers(VkDevice device, u32 commandBufferCount);
 
     std::shared_ptr<VkCore> mCore;
 
-    uint32_t mCurrentCommandBufferIndex{0};
+    u32 mCurrentCommandBufferIndex{0};
     VkCommandPool mCommandPool;
     std::vector<::VkCommandBuffer> mCommandBuffers;
 };

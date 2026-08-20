@@ -4,6 +4,7 @@
 
 #include <imgui.h>
 
+#include "Core/Types.h"
 #include "Graphics/CommandBuffer.h"
 #include "Graphics/Framebuffer.h"
 #include "Graphics/Gui.h"
@@ -29,10 +30,10 @@ public:
 
     void DeregisterSceneFramebuffer(ImTextureID textureId) override;
 
-    ImFont *LoadFont(const std::string &fontPath, bool isDefault = false,
-                     float size = 16.0f) override;
+    ImFont *LoadFont(const std::string &fontPath, b8 isDefault = false,
+                     f32 size = 16.0f) override;
     void LoadIconFont(const std::string &fontPath, const ImWchar *glyphRanges,
-                      float size = 16.0f) override;
+                      f32 size = 16.0f) override;
 
     static ImTextureID GetImGuiTexture(VkImage *image, VkImageSampler *sampler);
     static void DeleteImGuiTexture(ImTextureID textureId);

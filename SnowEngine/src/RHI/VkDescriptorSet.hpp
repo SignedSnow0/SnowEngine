@@ -5,14 +5,14 @@
 #include <vector>
 
 #include "Core/AssetPool.hpp"
+#include "Core/Types.h"
 #include "Graphics/DescriptorSet.h"
 #include "Graphics/Texture.h"
 #include "RHI/VkBuffers.hpp"
 #include "RHI/VkCore.h"
-#include "RHI/VkGraphicsPipeline.hpp"
+#include "RHI/VkPipeline.h"
 
 namespace SnowEngine::Vulkan {
-class VkGraphicsPipeline;
 
 class VkImageSampler : public ImageSampler {
 public:
@@ -31,40 +31,40 @@ private:
 class VkDescriptorSet : public DescriptorSet {
 public:
     VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
-                    const Vulkan::VkGraphicsPipeline *pipeline,
-                    uint32_t setIndex, uint32_t count);
+                    const Vulkan::VkPipeline *pipeline, u32 setIndex,
+                    u32 count);
     ~VkDescriptorSet();
 
-    inline ::VkDescriptorSet GetDescriptorSet(uint32_t index) const {
+    inline ::VkDescriptorSet GetDescriptorSet(u32 index) const {
         return mDescriptorSets[index];
     }
-    inline uint32_t SetIndex() const { return mSetIndex; }
-    inline const VkGraphicsPipeline *Pipeline() const { return mPipeline; }
+    inline u32 SetIndex() const { return mSetIndex; }
+    inline const VkPipeline *Pipeline() const { return mPipeline; }
 
-    void BindTexture(uint32_t binding, Texture *texture,
-                     uint32_t frameIndex) const override;
+    void BindTexture(u32 binding, Texture *texture,
+                     u32 frameIndex) const override;
     void BindTexture(const std::string &binding, Texture *texture,
-                     uint32_t frameIndex) const override;
+                     u32 frameIndex) const override;
 
 protected:
     void BindUniformBuffer(const std::string &binding,
-                           const UniformBufferImpl *buffer, uint32_t frameIndex,
+                           const UniformBufferImpl *buffer, u32 frameIndex,
                            VkDeviceSize offset = 0,
                            VkDeviceSize range = VK_WHOLE_SIZE) const override;
-    void BindUniformBuffer(uint32_t binding, const UniformBufferImpl *buffer,
-                           uint32_t frameIndex, VkDeviceSize offset = 0,
+    void BindUniformBuffer(u32 binding, const UniformBufferImpl *buffer,
+                           u32 frameIndex, VkDeviceSize offset = 0,
                            VkDeviceSize range = VK_WHOLE_SIZE) const override;
 
 private:
-    void CreateDescriptorPool(uint32_t count);
-    void CreateDescriptorSets(uint32_t count);
+    void CreateDescriptorPool(u32 count);
+    void CreateDescriptorSets(u32 count);
     void CreateBindingMap();
 
     std::shared_ptr<VkCore> mVkCore;
-    const VkGraphicsPipeline *mPipeline;
+    const VkPipeline *mPipeline;
 
-    uint32_t mSetIndex;
-    std::map<std::string, uint32_t> mBindingMap;
+    u32 mSetIndex;
+    std::map<std::string, u32> mBindingMap;
     std::vector<::VkDescriptorSet> mDescriptorSets;
     VkDescriptorPool mDescriptorPool;
 };

@@ -11,15 +11,14 @@
 namespace SnowEngine {
 
 std::pair<std::vector<Framebuffer *>, std::shared_ptr<RenderPass>>
-Framebuffer::Create(u32 width, u32 height, ImageFormat colorFormat,
-                    uint32_t count) {
+Framebuffer::Create(u32 width, u32 height, ImageFormat colorFormat, u32 count) {
     std::shared_ptr<Vulkan::VkCore> vkCore =
         Application::Get()->GetGraphicsCore();
 
     std::shared_ptr<Vulkan::VkRenderPass> vkRenderPass;
     std::vector<Framebuffer *> framebuffers;
     framebuffers.reserve(count);
-    for (uint32_t i = 0; i < count; i++) {
+    for (u32 i = 0; i < count; i++) {
         Vulkan::VkImage *colorImage = new Vulkan::VkImage(
             vkCore, width, height, Vulkan::ConvertImageFormat(colorFormat),
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -41,14 +40,14 @@ Framebuffer::Create(u32 width, u32 height, ImageFormat colorFormat,
 
 std::pair<std::vector<Framebuffer *>, std::shared_ptr<RenderPass>>
 Framebuffer::Create(u32 width, u32 height, ImageFormat colorFormat,
-                    ImageFormat depthFormat, uint32_t count) {
+                    ImageFormat depthFormat, u32 count) {
     std::shared_ptr<Vulkan::VkCore> vkCore =
         Application::Get()->GetGraphicsCore();
 
     std::shared_ptr<Vulkan::VkRenderPass> vkRenderPass;
     std::vector<Framebuffer *> framebuffers;
     framebuffers.reserve(count);
-    for (uint32_t i = 0; i < count; i++) {
+    for (u32 i = 0; i < count; i++) {
         Vulkan::VkImage *colorImage = new Vulkan::VkImage(
             vkCore, width, height, Vulkan::ConvertImageFormat(colorFormat),
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,

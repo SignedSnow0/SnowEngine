@@ -4,8 +4,8 @@
 #include <iostream>
 
 namespace SnowEngine {
-Window::Window(const std::string &title, uint32_t width, uint32_t height,
-               bool resizable, bool decorated) {
+Window::Window(const std::string &title, u32 width, u32 height, b8 resizable,
+               b8 decorated) {
 
     glfwWindowHint(GLFW_DECORATED, decorated ? GLFW_TRUE : GLFW_FALSE);
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -19,8 +19,8 @@ Window::Window(const std::string &title, uint32_t width, uint32_t height,
     glfwSetMouseButtonCallback(mWindow, OnMouseButton);
     glfwSetScrollCallback(mWindow, OnMouseScroll);
 
-    lastMouseX = static_cast<float>(width) / 2.0f;
-    lastMouseY = static_cast<float>(height) / 2.0f;
+    mLastMousePos =
+        vec2(static_cast<f32>(width) / 2.0f, static_cast<f32>(height) / 2.0f);
 }
 
 Window::~Window() {
@@ -29,31 +29,19 @@ Window::~Window() {
     }
 }
 
-uint32_t Window::GetWidth() const {
-    int32_t width, height;
+uvec2 Window::GetSize() const {
+    i32 width, height;
     glfwGetFramebufferSize(mWindow, &width, &height);
-    return static_cast<uint32_t>(width);
+    return uvec2(static_cast<u32>(width), static_cast<u32>(height));
 }
 
-uint32_t Window::GetHeight() const {
-    int32_t width, height;
-    glfwGetFramebufferSize(mWindow, &width, &height);
-    return static_cast<uint32_t>(height);
-}
-
-int32_t Window::GetPosX() const {
-    int32_t x, y;
+ivec2 Window::GetPos() const {
+    i32 x, y;
     glfwGetWindowPos(mWindow, &x, &y);
-    return x;
+    return ivec2(x, y);
 }
 
-int32_t Window::GetPosY() const {
-    int32_t x, y;
-    glfwGetWindowPos(mWindow, &x, &y);
-    return y;
-}
-
-bool Window::IsMaximized() const {
+b8 Window::IsMaximized() const {
     return glfwGetWindowAttrib(mWindow, GLFW_MAXIMIZED) == GLFW_TRUE;
 }
 
@@ -62,20 +50,24 @@ std::string Window::GetTitle() const {
     return title ? std::string(title) : std::string();
 }
 
-bool Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }
+b8 Window::ShouldClose() const { return glfwWindowShouldClose(mWindow); }
 
-bool Window::IsKeyPressed(int32_t key) const {
+b8 Window::IsKeyPressed(i32 key) const {
     return glfwGetKey(mWindow, key) == GLFW_PRESS;
 }
 
-bool Window::IsMouseButtonPressed(int32_t button) const {
+b8 Window::IsMouseButtonPressed(i32 button) const {
     if (button >= 0 && button < 16) {
         return mMouseButtons[button];
     }
     return false;
 }
 
-void Window::SetMaximized(bool maximized) {
+vec2 Window::GetMouseDelta() { return mMouseDelta; }
+
+vec2 Window::GetMouseScroll() { return mMouseScroll; }
+
+void Window::SetMaximized(b8 maximized) {
     if (maximized) {
         glfwMaximizeWindow(mWindow);
     } else {
@@ -83,11 +75,11 @@ void Window::SetMaximized(bool maximized) {
     }
 }
 
-void Window::SetShouldClose(bool shouldClose) {
+void Window::SetShouldClose(b8 shouldClose) {
     glfwSetWindowShouldClose(mWindow, shouldClose ? GLFW_TRUE : GLFW_FALSE);
 }
 
-void Window::SetPos(int32_t x, int32_t y) { glfwSetWindowPos(mWindow, x, y); }
+void Window::SetPos(i32 x, i32 y) { glfwSetWindowPos(mWindow, x, y); }
 
 void Window::SetTitle(const std::string &title) {
     glfwSetWindowTitle(mWindow, title.c_str());
@@ -96,10 +88,8 @@ void Window::SetTitle(const std::string &title) {
 void Window::Minimize() { glfwIconifyWindow(mWindow); }
 
 void Window::PollEvents() {
-    mMouseScrollX = 0.0f;
-    mMouseScrollY = 0.0f;
-    mouseDeltaX = 0.0f;
-    mouseDeltaY = 0.0f;
+    mMouseScroll = vec2(0.0f, 0.0f);
+    mMouseDelta = vec2(0.0f, 0.0f);
 
     glfwPollEvents();
 }
@@ -108,22 +98,22 @@ void Window::Init() { glfwInit(); }
 
 void Window::Shutdown() { glfwTerminate(); }
 
-void Window::OnMouseMove(GLFWwindow *window, double xpos, double ypos) {
+void Window::OnMouseMove(GLFWwindow *window, f64 xpos, f64 ypos) {
     Window *win =
         static_cast<SnowEngine::Window *>(glfwGetWindowUserPointer(window));
 
-    float deltaX = static_cast<float>(xpos) - win->lastMouseX;
-    float deltaY = win->lastMouseY - static_cast<float>(ypos);
+    f32 deltaX = static_cast<f32>(xpos) - win->mLastMousePos.x;
+    f32 deltaY = win->mLastMousePos.y - static_cast<f32>(ypos);
 
-    win->lastMouseX = static_cast<float>(xpos);
-    win->lastMouseY = static_cast<float>(ypos);
+    win->mLastMousePos.x = static_cast<f32>(xpos);
+    win->mLastMousePos.y = static_cast<f32>(ypos);
 
-    win->mouseDeltaX = deltaX;
-    win->mouseDeltaY = deltaY;
+    win->mMouseDelta.x = deltaX;
+    win->mMouseDelta.y = deltaY;
 }
 
-void Window::OnMouseButton(GLFWwindow *window, int button, int action,
-                           int mods) {
+void Window::OnMouseButton(GLFWwindow *window, i32 button, i32 action,
+                           i32 mods) {
     Window *win =
         static_cast<SnowEngine::Window *>(glfwGetWindowUserPointer(window));
 
@@ -132,11 +122,11 @@ void Window::OnMouseButton(GLFWwindow *window, int button, int action,
     }
 }
 
-void Window::OnMouseScroll(GLFWwindow *window, double xoffset, double yoffset) {
+void Window::OnMouseScroll(GLFWwindow *window, f64 xoffset, f64 yoffset) {
     Window *win =
         static_cast<SnowEngine::Window *>(glfwGetWindowUserPointer(window));
 
-    win->mMouseScrollX = static_cast<float>(xoffset);
-    win->mMouseScrollY = static_cast<float>(yoffset);
+    win->mMouseScroll.x = static_cast<f32>(xoffset);
+    win->mMouseScroll.y = static_cast<f32>(yoffset);
 }
 } // namespace SnowEngine

@@ -10,13 +10,17 @@
 namespace SnowEngine {
 class Window;
 
+enum class ColorSpace { Linear, sRGB };
+
+ImageFormat ColorSpaceToImageFormat(ColorSpace colorSpace);
+
 class FramebufferResizedEvent
     : public IAnonymousEvent<std::vector<std::shared_ptr<Framebuffer>>> {};
 
 class Surface {
 public:
     static std::pair<Surface *, std::shared_ptr<RenderPass>>
-    CreateFromWindow(std::shared_ptr<Window> window, bool useDepth = false,
+    CreateFromWindow(std::shared_ptr<Window> window, b8 useDepth = false,
                      ImageFormat colorFormat = ImageFormat::B8G8R8A8_SRGB);
     virtual ~Surface() = default;
 

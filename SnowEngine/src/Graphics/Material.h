@@ -6,6 +6,7 @@
 
 #include "Core/Application.h"
 #include "Core/AssetPool.hpp"
+#include "Core/Types.h"
 #include "Graphics/DescriptorSet.h"
 #include "Graphics/Pipeline.h"
 #include "Graphics/Texture.h"
@@ -13,7 +14,7 @@
 namespace SnowEngine {
 class Material {
 public:
-    Material(const Asset<Pipeline> &pipeline, uint32_t setIndex);
+    Material(const Asset<Pipeline> &pipeline, u32 setIndex);
 
     const Asset<Pipeline> &GetPipeline() const { return mPipeline; }
     const std::unordered_map<std::string, Asset<Texture>> &
@@ -31,8 +32,8 @@ public:
     template <typename T>
     void SetUniformBuffer(const std::string &binding,
                           UniformBuffer<T> *buffer) {
-        for (uint32_t i = 0;
-             i < Application::Get()->GetSurface()->GetImageCount(); i++) {
+        for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
+             i++) {
             mDescriptorSet->BindUniformBuffer(binding, buffer, i);
         }
     }

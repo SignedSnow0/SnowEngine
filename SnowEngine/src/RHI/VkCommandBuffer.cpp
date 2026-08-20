@@ -2,8 +2,7 @@
 
 namespace SnowEngine::Vulkan {
 VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
-                                 uint32_t queueFamilyIndex,
-                                 uint32_t commandBufferCount)
+                                 u32 queueFamilyIndex, u32 commandBufferCount)
     : mCore(core) {
     CreateCommandPool(mCore->GetDevice(), queueFamilyIndex);
     CreateCommandBuffers(mCore->GetDevice(), commandBufferCount);
@@ -11,13 +10,13 @@ VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
 
 VkCommandBuffer::~VkCommandBuffer() {
     vkFreeCommandBuffers(mCore->GetDevice(), mCommandPool,
-                         static_cast<uint32_t>(mCommandBuffers.size()),
+                         static_cast<u32>(mCommandBuffers.size()),
                          mCommandBuffers.data());
 
     vkDestroyCommandPool(mCore->GetDevice(), mCommandPool, nullptr);
 }
 
-void VkCommandBuffer::Begin(uint32_t index) {
+void VkCommandBuffer::Begin(u32 index) {
     VK_CHECK(vkResetCommandBuffer(mCommandBuffers[index], 0));
 
     VkCommandBufferBeginInfo beginInfo{};
@@ -32,14 +31,13 @@ void VkCommandBuffer::End() {
     VK_CHECK(vkEndCommandBuffer(mCommandBuffers[mCurrentCommandBufferIndex]));
 }
 
-void VkCommandBuffer::Draw(uint32_t vertexCount, uint32_t instanceCount,
-                           uint32_t firstVertex, uint32_t firstInstance) const {
+void VkCommandBuffer::Draw(u32 vertexCount, u32 instanceCount, u32 firstVertex,
+                           u32 firstInstance) const {
     vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex], vertexCount,
               instanceCount, firstVertex, firstInstance);
 }
 
-void VkCommandBuffer::CreateCommandPool(VkDevice device,
-                                        uint32_t queueFamilyIndex) {
+void VkCommandBuffer::CreateCommandPool(VkDevice device, u32 queueFamilyIndex) {
     VkCommandPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     poolInfo.queueFamilyIndex = queueFamilyIndex;
@@ -49,7 +47,7 @@ void VkCommandBuffer::CreateCommandPool(VkDevice device,
 }
 
 void VkCommandBuffer::CreateCommandBuffers(VkDevice device,
-                                           uint32_t commandBufferCount) {
+                                           u32 commandBufferCount) {
     mCommandBuffers.resize(commandBufferCount);
 
     VkCommandBufferAllocateInfo allocInfo{};

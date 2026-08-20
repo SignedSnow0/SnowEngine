@@ -5,8 +5,20 @@
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine {
+ImageFormat ColorSpaceToImageFormat(ColorSpace colorSpace) {
+    switch (colorSpace) {
+    case ColorSpace::Linear:
+        return ImageFormat::B8G8R8A8_UNORM;
+    case ColorSpace::sRGB:
+        return ImageFormat::B8G8R8A8_SRGB;
+    default:
+        LOG_ERROR("Unsupported color space");
+        return ImageFormat::Undefined;
+    }
+}
+
 std::pair<Surface *, std::shared_ptr<RenderPass>>
-Surface::CreateFromWindow(std::shared_ptr<Window> window, bool useDepth,
+Surface::CreateFromWindow(std::shared_ptr<Window> window, b8 useDepth,
                           ImageFormat colorFormat) {
     auto [vkSurface, vkRenderPass] = Vulkan::VkSurface::CreateSurface(
         Application::Get()->GetGraphicsCore(), window, useDepth,

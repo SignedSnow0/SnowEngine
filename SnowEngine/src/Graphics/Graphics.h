@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include "Core/ILayer.h"
+#include "Core/Types.h"
 #include "Graphics/Buffers.hpp"
 #include "Graphics/DescriptorSet.h"
 #include "Graphics/Framebuffer.h"
@@ -15,14 +16,14 @@
 
 namespace SnowEngine {
 struct Camera {
-    glm::mat4 View;
-    glm::mat4 Projection;
+    mat4 View;
+    mat4 Projection;
 };
 
 struct SkySettings {
-    glm::mat4 InverseViewProjection;
-    glm::vec3 SunDirection{0.0f, 1.0f, 0.0f};
-    float Time{0.0f};
+    mat4 InverseViewProjection;
+    vec3 SunDirection{0.0f, 1.0f, 0.0f};
+    f32 Time{0.0f};
 };
 
 class Graphics : public ILayer {
@@ -43,7 +44,7 @@ public:
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
-    virtual void OnUpdate(float dt) override;
+    virtual void OnUpdate(f32 dt) override;
     virtual void OnRender() override;
 
 private:
@@ -54,7 +55,7 @@ private:
     std::vector<std::shared_ptr<Framebuffer>> mFramebuffers;
 
     FramebufferResizedEvent *mFramebufferResizedEvent;
-    uint32_t mResizedSubscriptionId;
+    u32 mResizedSubscriptionId;
 
     std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
     std::unique_ptr<UniformBuffer<Camera>> mCameraUniformBuffer;

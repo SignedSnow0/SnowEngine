@@ -1,6 +1,6 @@
 #include "VkDescriptorSet.hpp"
 
-#include "RHI/VkGraphicsPipeline.hpp"
+#include "RHI/VkPipeline.h"
 
 namespace SnowEngine::Vulkan {
 VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore)
@@ -32,8 +32,8 @@ void VkImageSampler::CreateSampler() {
 }
 
 VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
-                                 const VkGraphicsPipeline *pipeline,
-                                 uint32_t setIndex, uint32_t count)
+                                 const VkPipeline *pipeline, u32 setIndex,
+                                 u32 count)
     : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex) {
     CreateDescriptorPool(count);
     CreateDescriptorSets(count);
@@ -44,8 +44,8 @@ VkDescriptorSet::~VkDescriptorSet() {
     vkDestroyDescriptorPool(mVkCore->GetDevice(), mDescriptorPool, nullptr);
 }
 
-void VkDescriptorSet::BindTexture(uint32_t binding, Texture *texture,
-                                  uint32_t index) const {
+void VkDescriptorSet::BindTexture(u32 binding, Texture *texture,
+                                  u32 index) const {
     const VkImage *image =
         reinterpret_cast<const VkImage *>(texture->GetImage());
     const VkImageSampler *sampler =
@@ -70,21 +70,20 @@ void VkDescriptorSet::BindTexture(uint32_t binding, Texture *texture,
 }
 
 void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
-                                  uint32_t index) const {
+                                  u32 index) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for texture: {}", binding);
         return;
     }
 
-    uint32_t bindingIndex = it->second;
+    u32 bindingIndex = it->second;
     BindTexture(bindingIndex, texture, index);
 }
 
 void VkDescriptorSet::BindUniformBuffer(const std::string &binding,
                                         const UniformBufferImpl *buffer,
-                                        uint32_t frameIndex,
-                                        VkDeviceSize offset,
+                                        u32 frameIndex, VkDeviceSize offset,
                                         VkDeviceSize range) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
@@ -92,14 +91,13 @@ void VkDescriptorSet::BindUniformBuffer(const std::string &binding,
         return;
     }
 
-    uint32_t bindingIndex = it->second;
+    u32 bindingIndex = it->second;
     BindUniformBuffer(bindingIndex, buffer, frameIndex, offset, range);
 }
 
-void VkDescriptorSet::BindUniformBuffer(uint32_t binding,
+void VkDescriptorSet::BindUniformBuffer(u32 binding,
                                         const UniformBufferImpl *buffer,
-                                        uint32_t frameIndex,
-                                        VkDeviceSize offset,
+                                        u32 frameIndex, VkDeviceSize offset,
                                         VkDeviceSize range) const {
     const VkUniformBuffer *vkBuffer =
         reinterpret_cast<const VkUniformBuffer *>(buffer);
@@ -122,7 +120,7 @@ void VkDescriptorSet::BindUniformBuffer(uint32_t binding,
                            nullptr);
 }
 
-void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
+void VkDescriptorSet::CreateDescriptorPool(u32 count) {
     std::vector<VkDescriptorPoolSize> poolSizes;
     const auto descriptorSetLayout =
         mPipeline->GetDescriptorSetLayout(mSetIndex);
@@ -139,7 +137,7 @@ void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+    poolInfo.poolSizeCount = static_cast<u32>(poolSizes.size());
     poolInfo.pPoolSizes = poolSizes.data();
     poolInfo.maxSets = count;
 
@@ -147,9 +145,9 @@ void VkDescriptorSet::CreateDescriptorPool(uint32_t count) {
                                     &mDescriptorPool));
 }
 
-void VkDescriptorSet::CreateDescriptorSets(uint32_t count) {
+void VkDescriptorSet::CreateDescriptorSets(u32 count) {
     std::vector<::VkDescriptorSetLayout> layouts(count);
-    for (uint32_t i = 0; i < count; ++i) {
+    for (u32 i = 0; i < count; ++i) {
         layouts[i] = mPipeline->GetDescriptorSetLayout(mSetIndex);
     }
 

@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cstdint>
 #include <string>
 
 #include "Core/AssetPool.hpp"
+#include "Core/Types.h"
 #include "Graphics/Material.h"
 #include "Graphics/Model.h"
 #include "Graphics/Pipeline.h"
@@ -16,6 +16,16 @@ struct aiMaterial;
 enum aiTextureType;
 
 namespace SnowEngine {
+/**
+ *@brief The AssetLoader is a collection of static methods used to import assets
+ * that are expensive.
+ *
+ *  To avoid reusing already loaded assets, the AssetLoader
+ * uses AssetPools to query already imported assets and return an instance of
+ * the already loaded asset if it exists. If the asset does not exist, it will
+ * be imported and added to the AssetPool.
+ *
+ */
 class AssetLoader {
 public:
     AssetLoader() = delete;

@@ -11,7 +11,7 @@
 namespace SnowEngine::Vulkan {
 std::pair<VkSurface *, std::shared_ptr<VkRenderPass>>
 VkSurface::CreateSurface(std::shared_ptr<VkCore> core,
-                         std::shared_ptr<Window> window, bool useDepth,
+                         std::shared_ptr<Window> window, b8 useDepth,
                          VkFormat colorFormat) {
     auto surface = new VkSurface();
     surface->mWindow = window;
@@ -32,7 +32,7 @@ VkSurface::CreateSurface(std::shared_ptr<VkCore> core,
 }
 
 VkSurface::~VkSurface() {
-    for (uint32_t i = 0; i < mImageCount; i++) {
+    for (u32 i = 0; i < mImageCount; i++) {
         vkDestroyFence(mCore->GetDevice(), mInFlightFences[i], nullptr);
         vkDestroySemaphore(mCore->GetDevice(), mImageAvailableSemaphores[i],
                            nullptr);
@@ -44,21 +44,21 @@ VkSurface::~VkSurface() {
     vkDestroySurfaceKHR(mCore->GetInstance(), mSurface, nullptr);
 }
 
-uint32_t VkSurface::AcquireNextImage() {
+u32 VkSurface::AcquireNextImage() {
     VK_CHECK(vkWaitForFences(mCore->GetDevice(), 1,
                              &mInFlightFences[mCurrentFrame], VK_TRUE,
-                             std::numeric_limits<uint64_t>::max()));
+                             std::numeric_limits<u64>::max()));
 
-    uint32_t imageIndex;
+    u32 imageIndex;
     VkResult result = vkAcquireNextImageKHR(
-        mCore->GetDevice(), mSwapchain, std::numeric_limits<uint64_t>::max(),
+        mCore->GetDevice(), mSwapchain, std::numeric_limits<u64>::max(),
         mImageAvailableSemaphores[mCurrentFrame], VK_NULL_HANDLE, &imageIndex);
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         RecreateSwapchain();
 
         VK_CHECK(vkAcquireNextImageKHR(mCore->GetDevice(), mSwapchain,
-                                       std::numeric_limits<uint64_t>::max(),
+                                       std::numeric_limits<u64>::max(),
                                        mImageAvailableSemaphores[mCurrentFrame],
                                        VK_NULL_HANDLE, &imageIndex));
     } else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
@@ -77,7 +77,7 @@ void VkSurface::SubmitCommandBuffer(
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer)
             ->GetCommandBuffer()};
     VkSemaphore waitSemaphores[] = {mImageAvailableSemaphores[mCurrentFrame]};
-    uint32_t imageIndex = commandBuffer->GetCurrentFrameIndex();
+    u32 imageIndex = commandBuffer->GetCurrentFrameIndex();
     VkSemaphore signalSemaphores[] = {mRenderFinishedSemaphores[imageIndex]};
     VkPipelineStageFlags waitStages[] = {
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
@@ -127,7 +127,7 @@ void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
         mCore->GetPhysicalDevice(), mSurface, &capabilities));
 
     std::vector<VkSurfaceFormatKHR> formats;
-    uint32_t formatCount;
+    u32 formatCount;
     VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(
         mCore->GetPhysicalDevice(), mSurface, &formatCount, nullptr));
     if (formatCount != 0) {
@@ -138,7 +138,7 @@ void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
     }
 
     std::vector<VkPresentModeKHR> presentModes;
-    uint32_t presentModeCount;
+    u32 presentModeCount;
     VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(
         mCore->GetPhysicalDevice(), mSurface, &presentModeCount, nullptr));
     if (presentModeCount != 0) {
@@ -165,10 +165,10 @@ void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
 
     VkExtent2D extent = capabilities.currentExtent;
     extent.width =
-        std::clamp(mWindow->GetWidth(), capabilities.minImageExtent.width,
+        std::clamp(mWindow->GetSize().x, capabilities.minImageExtent.width,
                    capabilities.maxImageExtent.width);
     extent.height =
-        std::clamp(mWindow->GetHeight(), capabilities.minImageExtent.height,
+        std::clamp(mWindow->GetSize().y, capabilities.minImageExtent.height,
                    capabilities.maxImageExtent.height);
 
     mImageCount = capabilities.minImageCount + 1;
@@ -192,8 +192,8 @@ void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
     createInfo.clipped = VK_TRUE;
 
     if (mCore->GetGraphicsQueue().Index != mCore->GetPresentQueue().Index) {
-        uint32_t queueFamilyIndices[] = {mCore->GetGraphicsQueue().Index,
-                                         mCore->GetPresentQueue().Index};
+        u32 queueFamilyIndices[] = {mCore->GetGraphicsQueue().Index,
+                                    mCore->GetPresentQueue().Index};
         createInfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
         createInfo.queueFamilyIndexCount = 2;
         createInfo.pQueueFamilyIndices = queueFamilyIndices;
@@ -212,7 +212,7 @@ void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
 void VkSurface::CreateImages(
     std::vector<std::unique_ptr<VkImage>> &colorImages,
     std::vector<std::unique_ptr<VkImage>> &depthImages) {
-    uint32_t swapchainImageCount;
+    u32 swapchainImageCount;
     VK_CHECK(vkGetSwapchainImagesKHR(mCore->GetDevice(), mSwapchain,
                                      &swapchainImageCount, nullptr));
     std::vector<::VkImage> swapchainImages(swapchainImageCount);
@@ -223,7 +223,7 @@ void VkSurface::CreateImages(
     colorImages.reserve(swapchainImageCount);
     depthImages.reserve(swapchainImageCount);
 
-    for (uint32_t i = 0; i < swapchainImageCount; i++) {
+    for (u32 i = 0; i < swapchainImageCount; i++) {
         colorImages.push_back(
             std::make_unique<VkImage>(mCore, swapchainImages[i], mExtent.width,
                                       mExtent.height, mColorFormat));
@@ -290,7 +290,7 @@ void VkSurface::RecreateSwapchain() {
     std::vector<std::unique_ptr<VkImage>> depthImages;
     CreateImages(colorImages, depthImages);
 
-    for (size_t i = 0; i < mFramebuffers.size(); i++) {
+    for (u32 i = 0; i < mFramebuffers.size(); i++) {
         std::dynamic_pointer_cast<VkFramebuffer>(mFramebuffers[i])
             ->Resize(std::move(colorImages[i]), std::move(depthImages[i]));
     }

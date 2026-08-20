@@ -38,7 +38,7 @@ void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
 }
 
 void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
-                       ::VkImage dstImage, uint32_t width, uint32_t height) {
+                       ::VkImage dstImage, u32 width, u32 height) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
         VkBufferImageCopy region{};
         region.bufferOffset = 0;
@@ -57,12 +57,12 @@ void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
     });
 }
 
-uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
-                        VkMemoryPropertyFlags properties) {
+u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 typeFilter,
+                   VkMemoryPropertyFlags properties) {
     VkPhysicalDeviceMemoryProperties memProperties;
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
 
-    for (uint32_t i = 0; i < memProperties.memoryTypeCount; i++) {
+    for (u32 i = 0; i < memProperties.memoryTypeCount; i++) {
         if ((typeFilter & (1 << i)) &&
             (memProperties.memoryTypes[i].propertyFlags & properties) ==
                 properties) {
@@ -77,7 +77,7 @@ uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
 VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
                               VkMemoryPropertyFlags properties,
                               VkMemoryRequirements memRequirements) {
-    uint32_t memoryTypeIndex = FindMemoryType(
+    u32 memoryTypeIndex = FindMemoryType(
         physicalDevice, memRequirements.memoryTypeBits, properties);
 
     VkMemoryAllocateInfo allocInfo{};

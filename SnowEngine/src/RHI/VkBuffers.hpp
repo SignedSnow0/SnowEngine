@@ -3,6 +3,7 @@
 #include <array>
 #include <string>
 
+#include "Core/Types.h"
 #include "Graphics/Buffers.hpp"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
@@ -35,47 +36,44 @@ private:
 
 class VkVertexBuffer : public VkBuffer, public VertexBuffer {
 public:
-    VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
-                   uint32_t count);
+    VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data, u32 count);
 
-    inline uint32_t GetCount() const { return mCount; }
+    inline u32 GetCount() const { return mCount; }
 
     void
     Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
     void Draw(const std::shared_ptr<CommandBuffer> &commandBuffer,
-              uint32_t instanceCount = 1, uint32_t firstVertex = 0,
-              uint32_t firstInstance = 0) const override;
+              u32 instanceCount = 1, u32 firstVertex = 0,
+              u32 firstInstance = 0) const override;
 
 private:
-    uint32_t mCount;
+    u32 mCount;
 };
 
 class VkIndexBuffer : public VkBuffer, public IndexBuffer {
 public:
-    VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
-                  uint32_t count);
+    VkIndexBuffer(std::shared_ptr<VkCore> core, const u32 *data, u32 count);
 
-    inline uint32_t GetCount() const { return mCount; }
+    inline u32 GetCount() const { return mCount; }
 
     void
     Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
     void DrawIndexed(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                     uint32_t instanceCount = 1, uint32_t firstIndex = 0,
-                     uint32_t vertexOffset = 0,
-                     uint32_t firstInstance = 0) const override;
+                     u32 instanceCount = 1, u32 firstIndex = 0,
+                     u32 vertexOffset = 0,
+                     u32 firstInstance = 0) const override;
 
 private:
-    uint32_t mCount;
+    u32 mCount;
 };
 
 class VkUniformBuffer : public VkBuffer, public UniformBufferImpl {
 public:
-    VkUniformBuffer(std::shared_ptr<VkCore> core, uint32_t size)
+    VkUniformBuffer(std::shared_ptr<VkCore> core, u32 size)
         : VkBuffer(core, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {}
-    VkUniformBuffer(std::shared_ptr<VkCore> core, const void *data,
-                    uint32_t size)
+    VkUniformBuffer(std::shared_ptr<VkCore> core, const void *data, u32 size)
         : VkBuffer(core, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {
@@ -93,12 +91,12 @@ public:
 
 class VkImage : public Image {
 public:
-    VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+    VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageUsageFlags usage, VkImageLayout layout);
-    VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+    VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, const void *data);
-    VkImage(std::shared_ptr<VkCore> core, ::VkImage image, uint32_t width,
-            uint32_t height, VkFormat format);
+    VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
+            u32 height, VkFormat format);
     ~VkImage();
 
     inline ::VkImage GetImage() const { return mImage; }
@@ -123,7 +121,7 @@ private:
 
 template <typename T> class VkStorageBuffer : public VkBuffer {
 public:
-    VkStorageBuffer(std::shared_ptr<VkCore> core, const T *data, uint32_t count)
+    VkStorageBuffer(std::shared_ptr<VkCore> core, const T *data, u32 count)
         : mCount(count), VkBuffer(core, sizeof(T) * count,
                                   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                       VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -143,7 +141,7 @@ public:
         CopyBuffer(core, stagingBuffer.GetBuffer(), mBuffer, bufferSize);
     }
 
-    void Update(const T *data, uint32_t count = 0, uint32_t offset = 0) {
+    void Update(const T *data, u32 count = 0, u32 offset = 0) {
         VkDeviceSize bufferSize = sizeof(T) * (count > 0 ? count : mCount);
         VkDeviceSize offsetSize = sizeof(T) * offset;
 
@@ -162,6 +160,6 @@ public:
     }
 
 private:
-    uint32_t mCount;
+    u32 mCount;
 };
 } // namespace SnowEngine::Vulkan

@@ -21,10 +21,10 @@ struct EmptyVertex : public IVertex {
 };
 
 struct Vertex : public IVertex {
-    glm::vec3 Position;
-    glm::vec3 Normal;
-    glm::vec3 Tangent;
-    glm::vec2 UV;
+    vec3 Position;
+    vec3 Normal;
+    vec3 Tangent;
+    vec2 UV;
 
     inline std::vector<VkVertexInputBindingDescription>
     GetBindingDescriptions() const override {

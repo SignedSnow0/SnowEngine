@@ -37,7 +37,7 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
 }
 
 VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
-                               uint32_t count)
+                               u32 count)
     : VkBuffer(core, sizeof(Vertex) * count,
                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -77,14 +77,14 @@ void VkVertexBuffer::Draw(const std::shared_ptr<CommandBuffer> &commandBuffer,
               firstVertex, firstInstance);
 }
 
-VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const uint32_t *data,
-                             uint32_t count)
-    : VkBuffer(core, sizeof(uint32_t) * count,
+VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const u32 *data,
+                             u32 count)
+    : VkBuffer(core, sizeof(u32) * count,
                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
       mCount(count) {
-    VkDeviceSize bufferSize = sizeof(uint32_t) * count;
+    VkDeviceSize bufferSize = sizeof(u32) * count;
 
     VkBuffer stagingBuffer(core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
@@ -108,15 +108,15 @@ void VkIndexBuffer::Bind(
 }
 
 void VkIndexBuffer::DrawIndexed(
-    const std::shared_ptr<CommandBuffer> &commandBuffer, uint32_t instanceCount,
-    uint32_t firstIndex, uint32_t vertexOffset, uint32_t firstInstance) const {
+    const std::shared_ptr<CommandBuffer> &commandBuffer, u32 instanceCount,
+    u32 firstIndex, u32 vertexOffset, u32 firstInstance) const {
     std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     vkCmdDrawIndexed(vkCommandBuffer->GetCommandBuffer(), mCount, instanceCount,
                      firstIndex, vertexOffset, firstInstance);
 }
 
-VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageUsageFlags usage, VkImageLayout layout)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mImageLayout(layout) {
@@ -130,7 +130,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
     CreateImageView(aspectFlags);
 }
 
-VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
+VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, const void *data)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mImageLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
@@ -158,8 +158,8 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, uint32_t width, uint32_t height,
     CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
 }
 
-VkImage::VkImage(std::shared_ptr<VkCore> core, ::VkImage image, uint32_t width,
-                 uint32_t height, VkFormat format)
+VkImage::VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
+                 u32 height, VkFormat format)
     : mCore(core), mImage(image), mExtent({width, height}), mFormat(format) {
     CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
 }

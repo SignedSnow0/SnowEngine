@@ -50,4 +50,30 @@ public:
 protected:
     Pipeline() = default;
 };
+
+class ComputePipeline {
+public:
+    static ComputePipeline *Create(const Asset<Shader> &shader);
+    virtual ~ComputePipeline() = default;
+
+    virtual void
+    Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const = 0;
+    virtual void BindDescriptorSet(
+        const std::shared_ptr<CommandBuffer> &commandBuffer,
+        const std::shared_ptr<DescriptorSet> &descriptorSet) const = 0;
+    virtual void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                          uvec3 groupCount) const = 0;
+
+    void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                  uvec2 groupCount) const {
+        Dispatch(commandBuffer, uvec3(groupCount, 1));
+    }
+    void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                  u32 groupCount) const {
+        Dispatch(commandBuffer, uvec3(groupCount, 1, 1));
+    }
+
+protected:
+    ComputePipeline() = default;
+};
 } // namespace SnowEngine

@@ -3,9 +3,8 @@
 #include <nfd.h>
 
 namespace SnowEngine {
-
-bool OpenFileDialog(std::string &outPath, const char *filter,
-                    const char *defaultPath) {
+b8 OpenFileDialog(std::string &outPath, const char *filter,
+                  const char *defaultPath) {
     nfdchar_t *out = nullptr;
     nfdresult_t result = NFD_OpenDialog(filter, defaultPath, &out);
 
@@ -17,8 +16,8 @@ bool OpenFileDialog(std::string &outPath, const char *filter,
     return false;
 }
 
-bool OpenFolderDialog(std::string &outPath, const char *filter,
-                      const char *defaultPath) {
+b8 OpenFolderDialog(std::string &outPath, const char *filter,
+                    const char *defaultPath) {
     nfdchar_t *out = nullptr;
     nfdresult_t result = NFD_PickFolder(defaultPath, &out);
 
@@ -30,8 +29,8 @@ bool OpenFolderDialog(std::string &outPath, const char *filter,
     return false;
 }
 
-bool OpenSaveDialog(std::string &outPath, const char *filter,
-                    const char *defaultPath) {
+b8 OpenSaveDialog(std::string &outPath, const char *filter,
+                  const char *defaultPath) {
     nfdchar_t *out = nullptr;
     nfdresult_t result = NFD_SaveDialog(filter, defaultPath, &out);
 

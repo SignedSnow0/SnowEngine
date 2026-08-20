@@ -17,8 +17,8 @@ struct DrawData {
     Asset<Mesh> mesh;
 
     struct PushConstants {
-        glm::mat4 Model;
-        glm::mat4 TransposeInverseModel;
+        mat4 Model;
+        mat4 TransposeInverseModel;
     } pushConstants;
 };
 
@@ -71,13 +71,13 @@ void DrawMinBindings(std::shared_ptr<CommandBuffer> &commandBuffer,
     }
 }
 
-void FlattenModel(const Asset<Model> &model, const glm::mat4 &parentTransform,
+void FlattenModel(const Asset<Model> &model, const mat4 &parentTransform,
                   std::vector<DrawData> &drawList) {
     const auto &meshes = model->Meshes();
     const auto &materials = model->Materials();
     const auto &children = model->Children();
 
-    for (size_t i = 0; i < meshes.size(); ++i) {
+    for (u32 i = 0; i < meshes.size(); ++i) {
         const auto &mesh = meshes[i];
         const auto &material = materials[i];
         const auto &pipeline = material->GetPipeline();
@@ -136,7 +136,7 @@ void Graphics::OnAttach() {
         mSkyPipeline.get(), 0,
         Application::Get()->GetSurface()->GetImageCount()));
 
-    for (uint32_t i = 0; i < Application::Get()->GetSurface()->GetImageCount();
+    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
          i++) {
         mSkyDescriptorSet->BindUniformBuffer("SkySettings",
                                              mSkyUniformBuffer.get(), i);
@@ -147,7 +147,7 @@ void Graphics::OnDetach() {
     mFramebufferResizedEvent->Unsubscribe(mResizedSubscriptionId);
 }
 
-void Graphics::OnUpdate(float dt) {
+void Graphics::OnUpdate(f32 dt) {
     mCameraUniformBuffer->Update(&mCameraData);
 
     glm::vec3 cameraPosition = glm::vec3(glm::inverse(mCameraData.View)[3]);
@@ -182,14 +182,12 @@ void Graphics::OnRender() {
         SortDrawData(drawData);
 
         if (!mGlobalDescriptorSet) {
-            std::shared_ptr<Vulkan::VkCore> core =
-                Application::Get()->GetGraphicsCore();
             mGlobalDescriptorSet =
                 std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
                     drawData[0].pipeline.Get(), 0,
                     Application::Get()->GetSurface()->GetImageCount()));
 
-            for (uint32_t i = 0;
+            for (u32 i = 0;
                  i < Application::Get()->GetSurface()->GetImageCount(); i++) {
                 mGlobalDescriptorSet->BindUniformBuffer(
                     "Camera", mCameraUniformBuffer.get(), i);

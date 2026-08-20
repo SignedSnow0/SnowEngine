@@ -4,6 +4,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include "Core/Types.h"
 #include "Graphics/Framebuffer.h"
 #include "RHI/VkCore.h"
 

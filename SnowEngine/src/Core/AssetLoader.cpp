@@ -57,32 +57,32 @@ const char *GetMaterialTextureBindingStr(const aiTextureType type) {
     }
 }
 
-bool GetPbrMaterialTextureBinding(const aiTextureType type,
-                                  std::string &binding) {
+b8 GetPbrMaterialTextureBinding(const aiTextureType type,
+                                std::string &outBinding) {
     switch (type) {
     case aiTextureType_DIFFUSE:
     case aiTextureType_BASE_COLOR:
-        binding = "albedo";
+        outBinding = "albedo";
         return true;
     case aiTextureType_NORMALS:
-        binding = "normal";
+        outBinding = "normal";
         return true;
     case aiTextureType_GLTF_METALLIC_ROUGHNESS:
     case aiTextureType_METALNESS:
     case aiTextureType_DIFFUSE_ROUGHNESS:
-        binding = "metallicRoughness";
+        outBinding = "metallicRoughness";
         return true;
     default:
         return false;
     }
 }
 
-bool GetBlinnPhongMaterialTextureBinding(const aiTextureType type,
-                                         std::string &binding) {
+b8 GetBlinnPhongMaterialTextureBinding(const aiTextureType type,
+                                       std::string &outBinding) {
     switch (type) {
     case aiTextureType_DIFFUSE:
     case aiTextureType_BASE_COLOR:
-        binding = "albedo";
+        outBinding = "albedo";
         return true;
     default:
         return false;
@@ -132,13 +132,13 @@ Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
     Model *model = new Model();
 
     model->mChildren.reserve(node->mNumChildren);
-    for (uint32_t i = 0; i < node->mNumChildren; i++) {
+    for (u32 i = 0; i < node->mNumChildren; i++) {
         auto childModel = ProcessNode(node->mChildren[i], scene, directory);
         model->mChildren.push_back(childModel);
     }
 
     model->mMeshes.reserve(node->mNumMeshes);
-    for (uint32_t i = 0; i < node->mNumMeshes; i++) {
+    for (u32 i = 0; i < node->mNumMeshes; i++) {
         aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
 
         Asset<Material> materialAsset = ImportMaterial(mesh, scene, directory);
@@ -161,7 +161,7 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
     }
 
     std::vector<Vulkan::Vertex> vertices(mesh->mNumVertices);
-    for (uint32_t i = 0; i < mesh->mNumVertices; i++) {
+    for (u32 i = 0; i < mesh->mNumVertices; i++) {
         Vulkan::Vertex vertex;
         vertex.Position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
                            mesh->mVertices[i].z};
@@ -180,18 +180,18 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
         vertices[i] = vertex;
     }
 
-    std::vector<uint32_t> indices;
+    std::vector<u32> indices;
     indices.resize(mesh->mNumFaces * 3);
-    for (uint32_t i = 0; i < mesh->mNumFaces; i++) {
+    for (u32 i = 0; i < mesh->mNumFaces; i++) {
         aiFace face = mesh->mFaces[i];
-        for (uint32_t j = 0; j < face.mNumIndices; j++) {
+        for (u32 j = 0; j < face.mNumIndices; j++) {
             indices[i * 3 + j] = face.mIndices[j];
         }
     }
 
     auto meshAsset = std::make_shared<Mesh>(
-        vertices.data(), static_cast<uint32_t>(vertices.size()), indices.data(),
-        static_cast<uint32_t>(indices.size()));
+        vertices.data(), static_cast<u32>(vertices.size()), indices.data(),
+        static_cast<u32>(indices.size()));
     return sMeshPool.Add(assetEntry, meshAsset);
 }
 
@@ -200,7 +200,7 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
     aiString materialName = material->GetName();
 
-    int shadingMode;
+    u32 shadingMode;
     if (material->Get(AI_MATKEY_SHADING_MODEL, shadingMode) != AI_SUCCESS) {
         LOG_WARNING("Failed to get shading model for material: {}",
                     materialName.C_Str());
@@ -210,7 +210,7 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     if (shadingMode == aiShadingMode_PBR_BRDF) {
         materialAsset = CreatePbrMaterial(materialName.C_Str());
 
-        for (uint32_t i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
+        for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
             if (material->GetTextureCount(textureType) == 0) {
                 continue;
@@ -229,7 +229,7 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     } else {
         materialAsset = CreateBlinnPhongMaterial(materialName.C_Str());
 
-        for (uint32_t i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
+        for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
             if (material->GetTextureCount(textureType) == 0) {
                 continue;

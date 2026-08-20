@@ -2,6 +2,7 @@
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/Logger.h"
+#include "Core/Types.h"
 #include "Core/Utils.h"
 #include "Core/Window.h"
 

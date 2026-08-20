@@ -3,34 +3,31 @@
 #include <cstdint>
 #include <string>
 
+#include "Core/Types.h"
+
 typedef struct GLFWwindow GLFWwindow;
 
 namespace SnowEngine {
 class Window {
 public:
-    Window(const std::string &title, uint32_t width, uint32_t height,
-           bool resizable = false, bool decorated = false);
+    Window(const std::string &title, u32 width, u32 height,
+           b8 resizable = false, b8 decorated = false);
     ~Window();
 
-    uint32_t GetWidth() const;
-    uint32_t GetHeight() const;
-    int32_t GetPosX() const;
-    int32_t GetPosY() const;
-    bool IsMaximized() const;
+    uvec2 GetSize() const;
+    ivec2 GetPos() const;
+    b8 IsMaximized() const;
     std::string GetTitle() const;
-    bool ShouldClose() const;
+    b8 ShouldClose() const;
+    b8 IsKeyPressed(i32 key) const;
+    b8 IsMouseButtonPressed(i32 button) const;
+    vec2 GetMouseDelta();
+    vec2 GetMouseScroll();
     GLFWwindow *NativeWindow() const { return mWindow; }
 
-    bool IsKeyPressed(int32_t key) const;
-    bool IsMouseButtonPressed(int32_t button) const;
-    float MouseDeltaX() const { return mouseDeltaX; }
-    float MouseDeltaY() const { return mouseDeltaY; }
-    float MouseScrollX() const { return mMouseScrollX; }
-    float MouseScrollY() const { return mMouseScrollY; }
-
-    void SetMaximized(bool maximized);
-    void SetShouldClose(bool shouldClose);
-    void SetPos(int32_t x, int32_t y);
+    void SetMaximized(b8 maximized);
+    void SetShouldClose(b8 shouldClose);
+    void SetPos(i32 x, i32 y);
     void SetTitle(const std::string &title);
 
     void Minimize();
@@ -40,22 +37,17 @@ public:
     static void Shutdown();
 
 private:
-    static void OnMouseMove(GLFWwindow *window, double xpos, double ypos);
-    static void OnMouseButton(GLFWwindow *window, int button, int action,
-                              int mods);
-    static void OnMouseScroll(GLFWwindow *window, double xoffset,
-                              double yoffset);
+    static void OnMouseMove(GLFWwindow *window, f64 xpos, f64 ypos);
+    static void OnMouseButton(GLFWwindow *window, i32 button, i32 action,
+                              i32 mods);
+    static void OnMouseScroll(GLFWwindow *window, f64 xoffset, f64 yoffset);
 
     GLFWwindow *mWindow{nullptr};
 
-    float lastMouseX{0.0f};
-    float lastMouseY{0.0f};
-    float mouseDeltaX{0.0f};
-    float mouseDeltaY{0.0f};
+    vec2 mLastMousePos{0.0f, 0.0f};
+    vec2 mMouseDelta{0.0f, 0.0f};
+    vec2 mMouseScroll{0.0f, 0.0f};
 
-    float mMouseScrollX{0.0f};
-    float mMouseScrollY{0.0f};
-
-    bool mMouseButtons[16]{false};
+    b8 mMouseButtons[16]{false};
 };
 } // namespace SnowEngine

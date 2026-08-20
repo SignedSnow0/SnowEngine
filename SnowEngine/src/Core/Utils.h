@@ -2,11 +2,13 @@
 
 #include <string>
 
+#include "Core/Types.h"
+
 namespace SnowEngine {
-bool OpenFileDialog(std::string &outPath, const char *filter = nullptr,
+b8 OpenFileDialog(std::string &outPath, const char *filter = nullptr,
+                  const char *defaultPath = nullptr);
+b8 OpenFolderDialog(std::string &outPath, const char *filter = nullptr,
                     const char *defaultPath = nullptr);
-bool OpenFolderDialog(std::string &outPath, const char *filter = nullptr,
-                      const char *defaultPath = nullptr);
-bool OpenSaveDialog(std::string &outPath, const char *filter = nullptr,
-                    const char *defaultPath = nullptr);
+b8 OpenSaveDialog(std::string &outPath, const char *filter = nullptr,
+                  const char *defaultPath = nullptr);
 } // namespace SnowEngine

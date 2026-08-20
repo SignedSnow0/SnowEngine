@@ -5,7 +5,7 @@
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
-CommandBuffer *CommandBuffer::Create(uint32_t count) {
+CommandBuffer *CommandBuffer::Create(u32 count) {
     auto core = Application::Get()->GetGraphicsCore();
     auto queueFamilyIndex = core->GetGraphicsQueue().Index;
 

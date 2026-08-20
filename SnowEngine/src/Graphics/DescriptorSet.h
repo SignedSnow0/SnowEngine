@@ -10,6 +10,8 @@ class DescriptorSet {
 public:
     static DescriptorSet *Create(const Pipeline *pipeline, u32 setIndex,
                                  u32 count);
+    static DescriptorSet *Create(const ComputePipeline *pipeline, u32 setIndex,
+                                 const std::vector<Asset<Texture>> &textures);
     virtual ~DescriptorSet() = default;
 
     template <typename T>
@@ -26,10 +28,10 @@ public:
         BindUniformBuffer(name, buffer->mImpl.get(), frameIndex, offset, range);
     }
 
-    virtual void BindTexture(uint32_t binding, Texture *texture,
-                             uint32_t frameIndex) const = 0;
+    virtual void BindTexture(u32 binding, Texture *texture,
+                             u32 frameIndex) const = 0;
     virtual void BindTexture(const std::string &binding, Texture *texture,
-                             uint32_t frameIndex) const = 0;
+                             u32 frameIndex) const = 0;
 
 protected:
     virtual void BindUniformBuffer(const std::string &binding,

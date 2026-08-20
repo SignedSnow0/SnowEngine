@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 
+#include "Core/Types.h"
 #include "Graphics/Shader.h"
 #include "RHI/VkCore.h"
 
@@ -17,12 +18,11 @@ public:
 
     inline VkShaderModule GetShaderModule() const { return mShaderModule; }
     VkPipelineShaderStageCreateInfo GetPipelineShaderStageCreateInfo() const;
-    inline const std::map<uint32_t,
-                          std::map<uint32_t, VkDescriptorSetLayoutBinding>> &
+    inline const std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>> &
     GetDescriptorSetLayoutBindings() const {
         return mDescriptorSetLayoutBindings;
     }
-    inline const std::map<std::string, std::pair<uint32_t, uint32_t>> &
+    inline const std::map<std::string, std::pair<u32, u32>> &
     GetBindingMap() const {
         return mBindingMap;
     }
@@ -33,13 +33,12 @@ public:
     inline VkShaderStageFlagBits GetStage() const { return mStage; }
 
 private:
-    static std::vector<uint32_t> CompileShader(const std::string &filePath,
-                                               VkShaderStageFlagBits stage,
-                                               const std::string &entryPoint);
+    static std::vector<u32> CompileShader(const std::string &filePath,
+                                          VkShaderStageFlagBits stage,
+                                          const std::string &entryPoint);
 
-    void CreateShaderModule(const std::vector<uint32_t> &bytecode);
-    void
-    CreateDescriptorSetLayoutBindings(const std::vector<uint32_t> &bytecode);
+    void CreateShaderModule(const std::vector<u32> &bytecode);
+    void CreateDescriptorSetLayoutBindings(const std::vector<u32> &bytecode);
 
     std::shared_ptr<VkCore> mVkCore;
 
@@ -47,9 +46,9 @@ private:
     std::string mEntryPoint;
     VkShaderModule mShaderModule{VK_NULL_HANDLE};
 
-    std::map<uint32_t, std::map<uint32_t, VkDescriptorSetLayoutBinding>>
+    std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
-    std::map<std::string, std::pair<uint32_t, uint32_t>> mBindingMap;
+    std::map<std::string, std::pair<u32, u32>> mBindingMap;
     std::map<std::string, VkPushConstantRange> mPushConstantRanges;
 };
 } // namespace SnowEngine::Vulkan

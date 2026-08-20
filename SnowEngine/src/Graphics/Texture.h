@@ -1,12 +1,11 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <string>
 
 #include "Core/Types.h"
 
-typedef uint64_t ImTextureID;
+typedef u64 ImTextureID;
 
 namespace SnowEngine {
 enum class ImageFormat {

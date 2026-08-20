@@ -6,21 +6,10 @@
 #include <imgui.h>
 
 #include "Core/Logger.h"
+#include "RHI/VkCore.h"
 
 namespace SnowEngine {
 Application *Application::sInstance{nullptr};
-
-ImageFormat getImageFormat(ColorSpace colorSpace) {
-    switch (colorSpace) {
-    case ColorSpace::Linear:
-        return ImageFormat::B8G8R8A8_UNORM;
-    case ColorSpace::sRGB:
-        return ImageFormat::B8G8R8A8_SRGB;
-    default:
-        LOG_ERROR("Unsupported color space");
-        return ImageFormat::Undefined;
-    }
-}
 
 void Application::Init(ApplicationSettings settings) {
     Logger::Init("SnowEngine.log");
@@ -39,7 +28,8 @@ void Application::Init(ApplicationSettings settings) {
     mVulkan = std::make_shared<Vulkan::VkCore>(mWindow);
 
     auto [surface, renderPass] = Surface::CreateFromWindow(
-        mWindow, settings.UseDepth, getImageFormat(settings.WindowColorSpace));
+        mWindow, settings.UseDepth,
+        ColorSpaceToImageFormat(settings.WindowColorSpace));
     mSurface = std::shared_ptr<Surface>(surface);
     mRenderPass = renderPass;
 
@@ -83,13 +73,12 @@ void Application::Run() {
         std::chrono::duration<float> dt = currentTime - lastTime;
         lastTime = currentTime;
 
-        uint32_t width = mWindow->GetWidth();
-        uint32_t height = mWindow->GetHeight();
-        if (width == 0 || height == 0) {
+        uvec2 windowSize = mWindow->GetSize();
+        if (windowSize.x == 0 || windowSize.y == 0) {
             continue;
         }
 
-        uint32_t imageIndex = mSurface->AcquireNextImage();
+        u32 imageIndex = mSurface->AcquireNextImage();
         mCommandBuffer->Begin(imageIndex);
 
         for (ILayer *layer : mLayers) {
@@ -107,6 +96,8 @@ void Application::Run() {
     mVulkan->WaitIdle();
     Shutdown();
 }
+
+void Application::WaitGpuIdle() { mVulkan->WaitIdle(); }
 
 void Application::AddGraphicsLayer(Graphics *graphicsLayer) {
     mGraphicsLayer = graphicsLayer;

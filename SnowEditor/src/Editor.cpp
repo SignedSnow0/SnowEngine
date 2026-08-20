@@ -199,14 +199,12 @@ void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {
 
 void GuiLayer::OnResize(
     const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers) {
+    SnowEngine::Application::Get()->WaitGpuIdle();
+
     mFramebuffers = framebuffers;
 }
 
 void GuiLayer::ResizeViewport(const ImVec2 &size) {
-    std::shared_ptr<SnowEngine::Vulkan::VkCore> core =
-        SnowEngine::Application::Get()->GetGraphicsCore();
-    core->WaitIdle();
-
     CreateSceneResources(static_cast<uint32_t>(size.x),
                          static_cast<uint32_t>(size.y));
 
@@ -346,8 +344,8 @@ void GuiLayer::DrawTitleBar() {
             const std::string text = window->GetTitle();
             ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
 
-            float offsetX = (availSize.x - textSize.x) * 0.5f;
-            float offsetY = (availSize.y - textSize.y) * 0.5f;
+            f32 offsetX = (availSize.x - textSize.x) * 0.5f;
+            f32 offsetY = (availSize.y - textSize.y) * 0.5f;
 
             ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPos().x + offsetX,
                                        ImGui::GetCursorPos().y + offsetY));
@@ -358,8 +356,8 @@ void GuiLayer::DrawTitleBar() {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
             ImGui::IsWindowHovered()) {
             ImVec2 mousePos = ImGui::GetMousePos();
-            ImVec2 windowPos(static_cast<float>(window->GetPosX()),
-                             static_cast<float>(window->GetPosY()));
+            ImVec2 windowPos(static_cast<f32>(window->GetPos().x),
+                             static_cast<f32>(window->GetPos().y));
 
             mDraggingTitleBar = true;
             mTitleBarDragOffset =
@@ -383,8 +381,8 @@ void GuiLayer::DrawTitleBar() {
 
         // Control buttons
         {
-            float buttonWidth = 40.0f;
-            float buttonHeight = ImGui::GetWindowHeight();
+            f32 buttonWidth = 40.0f;
+            f32 buttonHeight = ImGui::GetWindowHeight();
 
             ImGui::SameLine(viewport->Size.x - (buttonWidth * 3));
 

@@ -2,7 +2,7 @@
 
 #include "Core/Application.h"
 #include "Graphics/RenderPass.h"
-#include "RHI/VkGraphicsPipeline.hpp"
+#include "RHI/VkPipeline.h"
 #include "RHI/VkShader.h"
 #include "RHI/VkSurface.h"
 
@@ -21,8 +21,16 @@ Pipeline *Pipeline::Create(const std::vector<Asset<Shader>> &shaders,
 
     auto extent = Application::Get()->GetSurface()->GetExtent();
 
-    return new Vulkan::VkGraphicsPipeline(
-        Application::Get()->GetGraphicsCore(), vkShaders,
-        VkExtent2D{extent.x, extent.y}, vkRenderPass, settings);
+    return new Vulkan::VkPipeline(Application::Get()->GetGraphicsCore(),
+                                  vkShaders, VkExtent2D{extent.x, extent.y},
+                                  vkRenderPass, settings);
+}
+
+ComputePipeline *ComputePipeline::Create(const Asset<Shader> &shader) {
+    const Vulkan::VkShader *vkShader =
+        reinterpret_cast<const Vulkan::VkShader *>(shader.Get());
+
+    return new Vulkan::VkComputePipeline(Application::Get()->GetGraphicsCore(),
+                                         vkShader);
 }
 } // namespace SnowEngine

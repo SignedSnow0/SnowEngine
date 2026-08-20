@@ -7,6 +7,7 @@
 #include <vulkan/vulkan.h>
 
 #include "Core/Logger.h"
+#include "Core/Types.h"
 #include "Core/Window.h"
 
 namespace SnowEngine::Vulkan {
@@ -23,7 +24,7 @@ namespace SnowEngine::Vulkan {
 #endif
 
 struct Queue {
-    uint32_t Index{UINT32_MAX};
+    u32 Index{UINT32_MAX};
     VkQueue Queue;
 };
 
@@ -52,16 +53,14 @@ private:
     void CreateLogicalDevice(std::vector<const char *> requiredExtensions);
     void CreateInstantCommandBuffer();
 
-    bool AreInstanceExtensionsSupported(
+    b8 AreInstanceExtensionsSupported(
         const std::vector<const char *> &requiredExtensions);
-    bool
+    b8
     AreExtensionsSupported(VkPhysicalDevice device,
                            const std::vector<const char *> &requiredExtensions);
-    bool AreLayersSupported(const std::vector<const char *> &requiredLayers);
-    uint32_t FindQueueFamilies(VkPhysicalDevice device,
-                               VkQueueFlags queueFlags);
-    uint32_t FindPresentQueueFamily(VkPhysicalDevice device,
-                                    VkSurfaceKHR surface);
+    b8 AreLayersSupported(const std::vector<const char *> &requiredLayers);
+    u32 FindQueueFamilies(VkPhysicalDevice device, VkQueueFlags queueFlags);
+    u32 FindPresentQueueFamily(VkPhysicalDevice device, VkSurfaceKHR surface);
 
     VkInstance mInstance;
     VkPhysicalDevice mPhysicalDevice;

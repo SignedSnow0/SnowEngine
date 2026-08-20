@@ -1,23 +1,28 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
 
 #include "Core/Logger.h"
+#include "Core/Types.h"
 
 namespace SnowEngine {
 template <typename TAsset> class AssetPool;
 
+/**
+ * @brief An asset is an atomic reference counted container to a resource with
+ * an id. It is used with an AssetPool to reutilize already present assets and
+ * avoid creating multiple copies of the same resource.
+ */
 template <typename TAsset> class Asset {
 public:
     explicit Asset() : mId(0), mAsset(nullptr) {}
 
-    bool IsValid() const { return mId != 0; }
+    b8 IsValid() const { return mId != 0; }
     TAsset *Get() { return mAsset.get(); }
     const TAsset *Get() const { return mAsset.get(); }
-    uint64_t GetId() const { return mId; }
+    u64 GetId() const { return mId; }
 
     bool operator==(const Asset<TAsset> &other) const {
         if (!IsValid() || !other.IsValid()) {
@@ -33,18 +38,25 @@ public:
     TAsset &operator*() { return *mAsset; }
     const TAsset &operator*() const { return *mAsset; }
 
-    uint64_t operator()() const { return mId; }
+    u64 operator()() const { return mId; }
 
 private:
-    Asset(uint64_t id, std::shared_ptr<TAsset> asset)
-        : mId(id), mAsset(asset) {}
+    Asset(u64 id, std::shared_ptr<TAsset> asset) : mId(id), mAsset(asset) {}
 
-    uint64_t mId{0};
+    u64 mId{0};
     std::shared_ptr<TAsset> mAsset;
 
     friend class AssetPool<TAsset>;
 };
 
+/**
+ * @brief The AssetPool is a thread-safe container that stores assets added to
+ * the pool.
+ *
+ * The pool does not maintain ownership of the asset. If the asset is not
+ * referenced elsewhere, the pool will not contain the item and trying to get
+ * it will return an invalid asset.
+ */
 template <typename TAsset> class AssetPool {
 public:
     Asset<TAsset> Get(const std::string &key) {

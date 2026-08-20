@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Core/Types.h"
+
 namespace SnowEngine {
 class ILayer {
 public:
@@ -7,7 +9,7 @@ public:
 
     virtual void OnAttach() {};
     virtual void OnDetach() {};
-    virtual void OnUpdate(float dt) {};
+    virtual void OnUpdate(f32 dt) {};
     virtual void OnRender() {};
 };
 } // namespace SnowEngine

@@ -64,7 +64,7 @@ VkShader *VkShader::Create(std::shared_ptr<VkCore> vkCore,
                            VkShaderStageFlagBits stage,
                            const std::string &entryPoint) {
     shaderc_shader_kind shaderKind = getShadercShaderKind(stage);
-    std::vector<uint32_t> bytecode = CompileShader(filePath, stage, entryPoint);
+    std::vector<u32> bytecode = CompileShader(filePath, stage, entryPoint);
     if (bytecode.empty()) {
         return nullptr;
     }
@@ -94,20 +94,20 @@ VkShader::GetPipelineShaderStageCreateInfo() const {
     return shaderStageInfo;
 }
 
-std::vector<uint32_t> VkShader::CompileShader(const std::string &filePath,
-                                              VkShaderStageFlagBits stage,
-                                              const std::string &entryPoint) {
+std::vector<u32> VkShader::CompileShader(const std::string &filePath,
+                                         VkShaderStageFlagBits stage,
+                                         const std::string &entryPoint) {
     shaderc::Compiler compiler;
 
     std::string sourceCode = readFile(filePath);
     if (sourceCode.empty()) {
         LOG_WARNING("Shader file not found: {}", filePath);
-        return std::vector<uint32_t>();
+        return std::vector<u32>();
     }
 
     shaderc::CompileOptions options;
     options.SetTargetEnvironment(shaderc_target_env_vulkan,
-                                 shaderc_env_version_vulkan_1_2);
+                                 shaderc_env_version_vulkan_1_4);
 
     shaderc::CompilationResult result = compiler.CompileGlslToSpv(
         sourceCode, getShadercShaderKind(stage), filePath.c_str(),
@@ -116,36 +116,36 @@ std::vector<uint32_t> VkShader::CompileShader(const std::string &filePath,
     if (result.GetCompilationStatus() != shaderc_compilation_status_success) {
         LOG_WARNING("Shader compilation failed for file: {}\n\t Error: {}",
                     filePath, result.GetErrorMessage());
-        return std::vector<uint32_t>();
+        return std::vector<u32>();
     }
 
-    const uint32_t *spirvData = result.cbegin();
+    const u32 *spirvData = result.cbegin();
     size_t spirvSize = result.cend() - result.cbegin();
-    return std::vector<uint32_t>(spirvData, spirvData + spirvSize);
+    return std::vector<u32>(spirvData, spirvData + spirvSize);
 }
 
-void VkShader::CreateShaderModule(const std::vector<uint32_t> &bytecode) {
+void VkShader::CreateShaderModule(const std::vector<u32> &bytecode) {
     VkShaderModuleCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    createInfo.codeSize = bytecode.size() * sizeof(uint32_t);
-    createInfo.pCode = reinterpret_cast<const uint32_t *>(bytecode.data());
+    createInfo.codeSize = bytecode.size() * sizeof(u32);
+    createInfo.pCode = bytecode.data();
 
     VK_CHECK(vkCreateShaderModule(mVkCore->GetDevice(), &createInfo, nullptr,
                                   &mShaderModule));
 }
 
 void VkShader::CreateDescriptorSetLayoutBindings(
-    const std::vector<uint32_t> &bytecode) {
+    const std::vector<u32> &bytecode) {
     spirv_cross::Compiler glslCompiler(bytecode);
     spirv_cross::ShaderResources resources =
         glslCompiler.get_shader_resources();
 
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     for (const spirv_cross::Resource &resource : resources.storage_buffers) {
-        uint32_t binding =
+        u32 binding =
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
-        uint32_t set = glslCompiler.get_decoration(
-            resource.id, spv::DecorationDescriptorSet);
+        u32 set = glslCompiler.get_decoration(resource.id,
+                                              spv::DecorationDescriptorSet);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -159,10 +159,10 @@ void VkShader::CreateDescriptorSetLayoutBindings(
     }
 
     for (const spirv_cross::Resource &resource : resources.sampled_images) {
-        uint32_t binding =
+        u32 binding =
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
-        uint32_t set = glslCompiler.get_decoration(
-            resource.id, spv::DecorationDescriptorSet);
+        u32 set = glslCompiler.get_decoration(resource.id,
+                                              spv::DecorationDescriptorSet);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -177,10 +177,10 @@ void VkShader::CreateDescriptorSetLayoutBindings(
     }
 
     for (const spirv_cross::Resource &resource : resources.uniform_buffers) {
-        uint32_t binding =
+        u32 binding =
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
-        uint32_t set = glslCompiler.get_decoration(
-            resource.id, spv::DecorationDescriptorSet);
+        u32 set = glslCompiler.get_decoration(resource.id,
+                                              spv::DecorationDescriptorSet);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -194,10 +194,10 @@ void VkShader::CreateDescriptorSetLayoutBindings(
     }
 
     for (const spirv_cross::Resource &resource : resources.storage_images) {
-        uint32_t binding =
+        u32 binding =
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
-        uint32_t set = glslCompiler.get_decoration(
-            resource.id, spv::DecorationDescriptorSet);
+        u32 set = glslCompiler.get_decoration(resource.id,
+                                              spv::DecorationDescriptorSet);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -210,13 +210,12 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         mBindingMap[resource.name] = {set, binding};
     }
 
-    uint32_t pushConstantsOffset{0};
+    u32 pushConstantsOffset{0};
     for (const spirv_cross::Resource &resource :
          resources.push_constant_buffers) {
         const spirv_cross::SPIRType &resourceType =
             glslCompiler.get_type(resource.base_type_id);
-        uint32_t resourceSize =
-            glslCompiler.get_declared_struct_size(resourceType);
+        u32 resourceSize = glslCompiler.get_declared_struct_size(resourceType);
 
         VkPushConstantRange range{};
         range.stageFlags = mStage;

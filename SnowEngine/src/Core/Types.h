@@ -3,7 +3,9 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 
-namespace SnowEngine {
+typedef uint8_t b8;
+typedef uint32_t b32;
+
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -42,4 +44,3 @@ typedef glm::bvec4 bvec4;
 typedef glm::dvec2 dvec2;
 typedef glm::dvec3 dvec3;
 typedef glm::dvec4 dvec4;
-} // namespace SnowEngine

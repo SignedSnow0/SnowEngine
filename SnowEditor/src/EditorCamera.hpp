@@ -47,13 +47,13 @@ struct EditorCamera {
 
         if (window->IsKeyPressed(GLFW_KEY_LEFT_CONTROL) &&
             window->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE)) {
-            float deltaY = window->MouseDeltaY();
+            float deltaY = window->GetMouseDelta().y;
             Distance += deltaY * ZoomSensitivity;
             if (Distance < 0.1f)
                 Distance = 0.1f;
         } else if (window->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE)) {
-            float deltaX = window->MouseDeltaX();
-            float deltaY = window->MouseDeltaY();
+            float deltaX = window->GetMouseDelta().x;
+            float deltaY = window->GetMouseDelta().y;
 
             if (window->IsKeyPressed(GLFW_KEY_LEFT_SHIFT) ||
                 window->IsKeyPressed(GLFW_KEY_RIGHT_SHIFT)) {
@@ -76,8 +76,8 @@ struct EditorCamera {
             }
         }
 
-        if (window->MouseScrollY() != 0.0f) {
-            Distance -= window->MouseScrollY() * ZoomSensitivity;
+        if (window->GetMouseScroll().y != 0.0f) {
+            Distance -= window->GetMouseScroll().y * ZoomSensitivity;
             if (Distance < 0.1f)
                 Distance = 0.1f;
         }

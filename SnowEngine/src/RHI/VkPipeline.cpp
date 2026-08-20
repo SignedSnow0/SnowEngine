@@ -1,4 +1,4 @@
-#include "VkGraphicsPipeline.hpp"
+#include "VkPipeline.h"
 
 #include "RHI/VkBuffers.hpp"
 #include "RHI/VkDescriptorSet.hpp"
@@ -62,10 +62,10 @@ VkBool32 ConvertDepthWrite(DepthWrite depthWrite) {
     }
 }
 
-VkGraphicsPipeline::VkGraphicsPipeline(
-    std::shared_ptr<VkCore> vkCore,
-    const std::vector<const VkShader *> &shaders, VkExtent2D extent,
-    const VkRenderPass *renderPass, const Settings &settings)
+VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
+                       const std::vector<const VkShader *> &shaders,
+                       VkExtent2D extent, const VkRenderPass *renderPass,
+                       const Settings &settings)
     : mVkCore(vkCore) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
@@ -77,7 +77,7 @@ VkGraphicsPipeline::VkGraphicsPipeline(
     CreateGraphicsPipeline(shaders, extent, renderPass, settings);
 }
 
-VkGraphicsPipeline::~VkGraphicsPipeline() {
+VkPipeline::~VkPipeline() {
     for (const auto &descriptorSetLayout : mDescriptorSetLayouts) {
         vkDestroyDescriptorSetLayout(mVkCore->GetDevice(), descriptorSetLayout,
                                      nullptr);
@@ -87,9 +87,8 @@ VkGraphicsPipeline::~VkGraphicsPipeline() {
     vkDestroyPipelineLayout(mVkCore->GetDevice(), mPipelineLayout, nullptr);
 }
 
-void VkGraphicsPipeline::Bind(
-    const std::shared_ptr<CommandBuffer> &commandBuffer, const uvec2 &extent,
-    const uvec2 &offset) const {
+void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      const uvec2 &extent, const uvec2 &offset) const {
     ::VkCommandBuffer vkCommandBuffer =
         reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
             ->GetCommandBuffer();
@@ -98,23 +97,22 @@ void VkGraphicsPipeline::Bind(
                       mPipeline);
 
     VkViewport viewport{};
-    viewport.x = static_cast<float>(offset.x);
-    viewport.y = static_cast<float>(offset.y);
-    viewport.width = static_cast<float>(extent.x);
-    viewport.height = static_cast<float>(extent.y);
+    viewport.x = static_cast<f32>(offset.x);
+    viewport.y = static_cast<f32>(offset.y);
+    viewport.width = static_cast<f32>(extent.x);
+    viewport.height = static_cast<f32>(extent.y);
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
     vkCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);
 
     VkRect2D scissor{};
-    scissor.offset = {static_cast<int32_t>(offset.x),
-                      static_cast<int32_t>(offset.y)};
-    scissor.extent = VkExtent2D{static_cast<uint32_t>(extent.x),
-                                static_cast<uint32_t>(extent.y)};
+    scissor.offset = {static_cast<i32>(offset.x), static_cast<i32>(offset.y)};
+    scissor.extent =
+        VkExtent2D{static_cast<u32>(extent.x), static_cast<u32>(extent.y)};
     vkCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);
 }
 
-void VkGraphicsPipeline::BindDescriptorSet(
+void VkPipeline::BindDescriptorSet(
     const std::shared_ptr<CommandBuffer> &commandBuffer,
     const std::shared_ptr<DescriptorSet> &descriptorSet) const {
     const auto &vkCommandBuffer =
@@ -131,7 +129,7 @@ void VkGraphicsPipeline::BindDescriptorSet(
                             &descriptorSetHandle, 0, nullptr);
 }
 
-void VkGraphicsPipeline::PushConstant(
+void VkPipeline::PushConstant(
     const std::shared_ptr<CommandBuffer> &commandBuffer,
     const std::string &name, const void *data, u32 size) const {
     std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
@@ -157,7 +155,7 @@ void VkGraphicsPipeline::PushConstant(
                        stageFlags, range.offset, size, data);
 }
 
-void VkGraphicsPipeline::CreatePipelineLayout() {
+void VkPipeline::CreatePipelineLayout() {
     std::vector<VkPushConstantRange> pushConstantRanges;
     for (const auto &[name, range] : mPushConstantRanges) {
         pushConstantRanges.push_back(range.second);
@@ -166,17 +164,17 @@ void VkGraphicsPipeline::CreatePipelineLayout() {
     VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipelineLayoutInfo.setLayoutCount =
-        static_cast<uint32_t>(mDescriptorSetLayouts.size());
+        static_cast<u32>(mDescriptorSetLayouts.size());
     pipelineLayoutInfo.pSetLayouts = mDescriptorSetLayouts.data();
     pipelineLayoutInfo.pushConstantRangeCount =
-        static_cast<uint32_t>(pushConstantRanges.size());
+        static_cast<u32>(pushConstantRanges.size());
     pipelineLayoutInfo.pPushConstantRanges = pushConstantRanges.data();
 
     VK_CHECK(vkCreatePipelineLayout(mVkCore->GetDevice(), &pipelineLayoutInfo,
                                     nullptr, &mPipelineLayout));
 }
 
-void VkGraphicsPipeline::CreateGraphicsPipeline(
+void VkPipeline::CreateGraphicsPipeline(
     const std::vector<const VkShader *> &shaders, VkExtent2D extent,
     const VkRenderPass *renderPass, const Settings &settings) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
@@ -190,8 +188,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
 
     VkPipelineDynamicStateCreateInfo dynamicState{};
     dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamicState.dynamicStateCount =
-        static_cast<uint32_t>(dynamicStates.size());
+    dynamicState.dynamicStateCount = static_cast<u32>(dynamicStates.size());
     dynamicState.pDynamicStates = dynamicStates.data();
 
     std::vector<VkVertexInputBindingDescription> bindingDescriptions =
@@ -319,7 +316,7 @@ void VkGraphicsPipeline::CreateGraphicsPipeline(
                                        &pipelineInfo, nullptr, &mPipeline));
 }
 
-void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
+void VkPipeline::MergeDescriptorSetLayoutBindings(
     const std::vector<const VkShader *> &shaders) {
 
     for (const auto &shader : shaders) {
@@ -339,7 +336,7 @@ void VkGraphicsPipeline::MergeDescriptorSetLayoutBindings(
     }
 }
 
-void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
+void VkPipeline::CreateDescriptorSetLayouts() {
     mDescriptorSetLayouts.reserve(mDescriptorSetLayoutBindings.size());
 
     for (const auto &[set, bindings] : mDescriptorSetLayoutBindings) {
@@ -350,7 +347,7 @@ void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
 
         VkDescriptorSetLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        layoutInfo.bindingCount = static_cast<uint32_t>(layoutBindings.size());
+        layoutInfo.bindingCount = static_cast<u32>(layoutBindings.size());
         layoutInfo.pBindings = layoutBindings.data();
 
         VkDescriptorSetLayout descriptorSetLayout;
@@ -360,7 +357,7 @@ void VkGraphicsPipeline::CreateDescriptorSetLayouts() {
     }
 }
 
-void VkGraphicsPipeline::MergeBindingMaps(
+void VkPipeline::MergeBindingMaps(
     const std::vector<const VkShader *> &shaders) {
     for (const auto &shader : shaders) {
         const auto &shaderBindingMap = shader->GetBindingMap();
@@ -374,9 +371,9 @@ void VkGraphicsPipeline::MergeBindingMaps(
     }
 }
 
-void VkGraphicsPipeline::MergePushConstantRanges(
+void VkPipeline::MergePushConstantRanges(
     const std::vector<const VkShader *> &shaders) {
-    uint32_t currentOffset{0};
+    u32 currentOffset{0};
     for (const auto &shader : shaders) {
         const auto &shaderPushConstantRanges = shader->GetPushConstantRanges();
         for (const auto &[name, range] : shaderPushConstantRanges) {
@@ -392,5 +389,75 @@ void VkGraphicsPipeline::MergePushConstantRanges(
             }
         }
     }
+}
+
+VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
+                                     const VkShader *shader)
+    : VkPipeline(vkCore, shader->GetDescriptorSetLayoutBindings(),
+                 shader->GetBindingMap()) {
+    CreateDescriptorSetLayouts();
+
+    CreatePipelineLayout();
+    CreateComputePipeline(shader);
+}
+
+VkComputePipeline::~VkComputePipeline() {
+    for (const auto &descriptorSetLayout : mDescriptorSetLayouts) {
+        vkDestroyDescriptorSetLayout(mVkCore->GetDevice(), descriptorSetLayout,
+                                     nullptr);
+    }
+
+    vkDestroyPipeline(mVkCore->GetDevice(), mPipeline, nullptr);
+    vkDestroyPipelineLayout(mVkCore->GetDevice(), mPipelineLayout, nullptr);
+}
+
+void VkComputePipeline::Bind(
+    const std::shared_ptr<CommandBuffer> &commandBuffer) const {
+    ::VkCommandBuffer vkCommandBuffer =
+        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
+            ->GetCommandBuffer();
+
+    vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                      mPipeline);
+}
+
+void VkComputePipeline::BindDescriptorSet(
+    const std::shared_ptr<CommandBuffer> &commandBuffer,
+    const std::shared_ptr<DescriptorSet> &descriptorSet) const {
+    const auto &vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    const auto &vkDescriptorSet =
+        std::dynamic_pointer_cast<VkDescriptorSet>(descriptorSet);
+
+    ::VkDescriptorSet descriptorSetHandle = vkDescriptorSet->GetDescriptorSet(
+        vkCommandBuffer->GetCurrentCommandBufferIndex());
+
+    vkCmdBindDescriptorSets(vkCommandBuffer->GetCommandBuffer(),
+                            VK_PIPELINE_BIND_POINT_COMPUTE, mPipelineLayout,
+                            vkDescriptorSet->SetIndex(), 1,
+                            &descriptorSetHandle, 0, nullptr);
+}
+
+void VkComputePipeline::Dispatch(
+    const std::shared_ptr<CommandBuffer> &commandBuffer,
+    uvec3 groupCount) const {
+    ::VkCommandBuffer vkCommandBuffer =
+        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
+            ->GetCommandBuffer();
+
+    vkCmdDispatch(vkCommandBuffer, groupCount.x, groupCount.y, groupCount.z);
+}
+
+void VkComputePipeline::CreateComputePipeline(const VkShader *shader) {
+    VkPipelineShaderStageCreateInfo shaderStageInfo =
+        shader->GetPipelineShaderStageCreateInfo();
+
+    VkComputePipelineCreateInfo pipelineInfo{};
+    pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+    pipelineInfo.stage = shaderStageInfo;
+    pipelineInfo.layout = mPipelineLayout;
+
+    VK_CHECK(vkCreateComputePipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
+                                      &pipelineInfo, nullptr, &mPipeline));
 }
 } // namespace SnowEngine::Vulkan

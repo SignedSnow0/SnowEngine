@@ -46,8 +46,6 @@ void Logger::Log(const std::string &message, LogLevel level) {
 
     if (sLogFile.is_open()) {
         sLogFile << logMessage << std::endl;
-    } else {
-        std::cerr << "Failed to write to log file" << std::endl;
     }
 }
 

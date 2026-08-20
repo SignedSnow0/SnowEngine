@@ -6,7 +6,7 @@
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
-Mesh::Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount) {
+Mesh::Mesh(const Vulkan::Vertex *vertices, u32 vertexCount) {
     std::shared_ptr<Vulkan::VkCore> vkCore =
         Application::Get()->GetGraphicsCore();
 
@@ -14,8 +14,8 @@ Mesh::Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount) {
         std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices, vertexCount);
 }
 
-Mesh::Mesh(const Vulkan::Vertex *vertices, uint32_t vertexCount,
-           const uint32_t *indices, uint32_t indexCount) {
+Mesh::Mesh(const Vulkan::Vertex *vertices, u32 vertexCount, const u32 *indices,
+           u32 indexCount) {
     std::shared_ptr<Vulkan::VkCore> vkCore =
         Application::Get()->GetGraphicsCore();
 

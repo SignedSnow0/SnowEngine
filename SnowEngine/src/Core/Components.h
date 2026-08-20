@@ -5,6 +5,7 @@
 
 #include <glm/glm.hpp>
 
+#include "Core/Types.h"
 #include "Graphics/Model.h"
 
 namespace SnowEngine {
@@ -13,11 +14,11 @@ struct TagComponent {
 };
 
 struct TransformComponent {
-    glm::vec3 Position{0.0f, 0.0f, 0.0f};
-    glm::vec3 Rotation{0.0f, 0.0f, 0.0f};
-    glm::vec3 Scale{1.0f, 1.0f, 1.0f};
+    vec3 Position{0.0f, 0.0f, 0.0f};
+    vec3 Rotation{0.0f, 0.0f, 0.0f};
+    vec3 Scale{1.0f, 1.0f, 1.0f};
 
-    glm::mat4 Model() const;
+    mat4 Model() const;
 };
 
 struct ModelComponent {

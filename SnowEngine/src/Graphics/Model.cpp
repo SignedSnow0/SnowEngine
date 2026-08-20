@@ -3,7 +3,7 @@
 namespace SnowEngine {
 
 void Model::Draw(std::shared_ptr<CommandBuffer> commandBuffer) const {
-    for (size_t i = 0; i < mMeshes.size(); i++) {
+    for (u32 i = 0; i < mMeshes.size(); i++) {
         mMaterials[i]->Bind(commandBuffer);
         mMeshes[i]->Draw(commandBuffer);
     }

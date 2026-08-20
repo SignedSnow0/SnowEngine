@@ -6,6 +6,7 @@
 #include <vulkan/vulkan.h>
 
 #include "Core/IEvent.hpp"
+#include "Core/Types.h"
 #include "Graphics/Framebuffer.h"
 #include "Graphics/Surface.h"
 #include "RHI/VkBuffers.hpp"
@@ -21,15 +22,15 @@ class VkSurface : public Surface {
 public:
     static std::pair<VkSurface *, std::shared_ptr<VkRenderPass>>
     CreateSurface(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
-                  bool useDepth = false,
+                  b8 useDepth = false,
                   VkFormat colorFormat = VK_FORMAT_B8G8R8A8_SRGB);
     ~VkSurface();
 
-    uint32_t GetImageCount() const override { return mImageCount; }
+    u32 GetImageCount() const override { return mImageCount; }
     uvec2 GetExtent() const override {
         return uvec2(mExtent.width, mExtent.height);
     }
-    uint32_t AcquireNextImage() override;
+    u32 AcquireNextImage() override;
     void SubmitCommandBuffer(
         const std::shared_ptr<CommandBuffer> &commandBuffer) override;
     const std::vector<std::shared_ptr<Framebuffer>> &
@@ -41,7 +42,7 @@ public:
     }
 
     inline const std::shared_ptr<VkFramebuffer> &
-    GetFramebuffer(uint32_t index) const {
+    GetFramebuffer(u32 index) const {
         return std::dynamic_pointer_cast<VkFramebuffer>(mFramebuffers[index]);
     }
     inline VkFormat GetColorFormat() const { return mColorFormat; }
@@ -71,10 +72,10 @@ private:
     VkImageLayout mColorLayout;
 
     VkExtent2D mExtent;
-    uint32_t mMaxFramesInFlight;
-    uint32_t mImageCount;
-    uint32_t mCurrentFrame{0};
-    bool mUseDepth{false};
+    u32 mMaxFramesInFlight;
+    u32 mImageCount;
+    u32 mCurrentFrame{0};
+    b8 mUseDepth{false};
 
     FramebufferResizedEvent mFramebufferResizedEvent;
 };

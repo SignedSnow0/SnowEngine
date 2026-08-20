@@ -135,7 +135,7 @@ void VkCore::CreateInstance() {
 
     requiredExtensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
 
-    uint32_t glfwExtensionCount = 0;
+    u32 glfwExtensionCount = 0;
     const char **glfwExtensions;
     glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
     requiredExtensions.insert(requiredExtensions.end(), glfwExtensions,
@@ -170,15 +170,15 @@ void VkCore::CreateInstance() {
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     appInfo.pEngineName = "SnowEngine";
     appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.apiVersion = VK_API_VERSION_1_2;
+    appInfo.apiVersion = VK_API_VERSION_1_4;
 
     VkInstanceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     createInfo.pApplicationInfo = &appInfo;
-    createInfo.enabledLayerCount = static_cast<uint32_t>(requiredLayers.size());
+    createInfo.enabledLayerCount = static_cast<u32>(requiredLayers.size());
     createInfo.ppEnabledLayerNames = requiredLayers.data();
     createInfo.enabledExtensionCount =
-        static_cast<uint32_t>(requiredExtensions.size());
+        static_cast<u32>(requiredExtensions.size());
     createInfo.ppEnabledExtensionNames = requiredExtensions.data();
 #ifndef NDEBUG
     createInfo.pNext = nullptr;
@@ -194,7 +194,7 @@ void VkCore::CreateInstance() {
 
 void VkCore::PickPhysicalDevice(VkSurfaceKHR surface,
                                 std::vector<const char *> requiredExtensions) {
-    uint32_t deviceCount = 0;
+    u32 deviceCount = 0;
     vkEnumeratePhysicalDevices(mInstance, &deviceCount, nullptr);
 
     if (deviceCount == 0) {
@@ -206,10 +206,10 @@ void VkCore::PickPhysicalDevice(VkSurfaceKHR surface,
     vkEnumeratePhysicalDevices(mInstance, &deviceCount, devices.data());
 
     for (const auto &device : devices) {
-        uint32_t graphicsFamilyIndex =
+        u32 graphicsFamilyIndex =
             FindQueueFamilies(device, VK_QUEUE_GRAPHICS_BIT);
-        uint32_t presentFamilyIndex = FindPresentQueueFamily(device, surface);
-        uint32_t computeFamilyIndex =
+        u32 presentFamilyIndex = FindPresentQueueFamily(device, surface);
+        u32 computeFamilyIndex =
             FindQueueFamilies(device, VK_QUEUE_COMPUTE_BIT);
 
         if (graphicsFamilyIndex != UINT32_MAX) {
@@ -237,11 +237,11 @@ void VkCore::PickPhysicalDevice(VkSurfaceKHR surface,
 }
 
 void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
-    std::set<uint32_t> uniqueQueueFamilies = {
+    std::set<u32> uniqueQueueFamilies = {
         mGraphicsQueue.Index, mPresentQueue.Index, mComputeQueue.Index};
 
     std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
-    for (uint32_t queueFamily : uniqueQueueFamilies) {
+    for (u32 queueFamily : uniqueQueueFamilies) {
         VkDeviceQueueCreateInfo queueCreateInfo{};
         queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
         queueCreateInfo.queueFamilyIndex = queueFamily;
@@ -253,16 +253,15 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
 
     VkDeviceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    createInfo.queueCreateInfoCount =
-        static_cast<uint32_t>(queueCreateInfos.size());
+    createInfo.queueCreateInfoCount = static_cast<u32>(queueCreateInfos.size());
     createInfo.pQueueCreateInfos = queueCreateInfos.data();
     createInfo.enabledExtensionCount =
-        static_cast<uint32_t>(requiredExtensions.size());
+        static_cast<u32>(requiredExtensions.size());
     createInfo.ppEnabledExtensionNames = requiredExtensions.data();
 
     VK_CHECK(vkCreateDevice(mPhysicalDevice, &createInfo, nullptr, &mDevice));
 
-    for (uint32_t queueFamily : uniqueQueueFamilies) {
+    for (u32 queueFamily : uniqueQueueFamilies) {
         vkGetDeviceQueue(mDevice, queueFamily, 0, &mGraphicsQueue.Queue);
         vkGetDeviceQueue(mDevice, queueFamily, 0, &mPresentQueue.Queue);
         vkGetDeviceQueue(mDevice, queueFamily, 0, &mComputeQueue.Queue);
@@ -289,9 +288,9 @@ void VkCore::CreateInstantCommandBuffer() {
         vkAllocateCommandBuffers(mDevice, &allocInfo, &mInstantCommandBuffer));
 }
 
-bool VkCore::AreInstanceExtensionsSupported(
+b8 VkCore::AreInstanceExtensionsSupported(
     const std::vector<const char *> &requiredExtensions) {
-    uint32_t extensionCount = 0;
+    u32 extensionCount = 0;
     vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
 
     std::vector<VkExtensionProperties> availableExtensions(extensionCount);
@@ -313,10 +312,10 @@ bool VkCore::AreInstanceExtensionsSupported(
     return true;
 }
 
-bool VkCore::AreExtensionsSupported(
+b8 VkCore::AreExtensionsSupported(
     VkPhysicalDevice device,
     const std::vector<const char *> &requiredExtensions) {
-    uint32_t extensionCount = 0;
+    u32 extensionCount = 0;
     vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount,
                                          nullptr);
 
@@ -339,16 +338,15 @@ bool VkCore::AreExtensionsSupported(
     return true;
 }
 
-bool VkCore::AreLayersSupported(
-    const std::vector<const char *> &requiredLayers) {
-    uint32_t layerCount;
+b8 VkCore::AreLayersSupported(const std::vector<const char *> &requiredLayers) {
+    u32 layerCount;
     vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
 
     std::vector<VkLayerProperties> availableLayers(layerCount);
     vkEnumerateInstanceLayerProperties(&layerCount, availableLayers.data());
 
     for (const char *requiredLayer : requiredLayers) {
-        bool found = false;
+        b8 found = false;
         for (const auto &layer : availableLayers) {
             if (strcmp(requiredLayer, layer.layerName) == 0) {
                 found = true;
@@ -362,9 +360,9 @@ bool VkCore::AreLayersSupported(
     return true;
 }
 
-uint32_t VkCore::FindQueueFamilies(VkPhysicalDevice device,
-                                   VkQueueFlags queueFlags) {
-    uint32_t queueFamilyCount = 0;
+u32 VkCore::FindQueueFamilies(VkPhysicalDevice device,
+                              VkQueueFlags queueFlags) {
+    u32 queueFamilyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount,
                                              nullptr);
 
@@ -372,7 +370,7 @@ uint32_t VkCore::FindQueueFamilies(VkPhysicalDevice device,
     vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount,
                                              queueFamilies.data());
 
-    for (uint32_t i = 0; i < queueFamilies.size(); i++) {
+    for (u32 i = 0; i < queueFamilies.size(); i++) {
         if (queueFamilies[i].queueFlags & queueFlags) {
             return i;
         }
@@ -381,9 +379,9 @@ uint32_t VkCore::FindQueueFamilies(VkPhysicalDevice device,
     return UINT32_MAX;
 }
 
-uint32_t VkCore::FindPresentQueueFamily(VkPhysicalDevice device,
-                                        VkSurfaceKHR surface) {
-    uint32_t queueFamilyCount = 0;
+u32 VkCore::FindPresentQueueFamily(VkPhysicalDevice device,
+                                   VkSurfaceKHR surface) {
+    u32 queueFamilyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount,
                                              nullptr);
 
@@ -391,7 +389,7 @@ uint32_t VkCore::FindPresentQueueFamily(VkPhysicalDevice device,
     vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount,
                                              queueFamilies.data());
 
-    for (uint32_t i = 0; i < queueFamilies.size(); i++) {
+    for (u32 i = 0; i < queueFamilies.size(); i++) {
         VkBool32 presentSupport = false;
         vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface,
                                              &presentSupport);

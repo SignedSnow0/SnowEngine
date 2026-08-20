@@ -17,13 +17,13 @@
 namespace SnowEngine::Vulkan {
 class VkDescriptorSet;
 
-class VkGraphicsPipeline : public Pipeline {
+class VkPipeline : public Pipeline {
 public:
-    VkGraphicsPipeline(std::shared_ptr<VkCore> vkCore,
-                       const std::vector<const VkShader *> &shaders,
-                       VkExtent2D extent, const VkRenderPass *renderPass,
-                       const Settings &settings = Settings());
-    ~VkGraphicsPipeline();
+    VkPipeline(std::shared_ptr<VkCore> vkCore,
+               const std::vector<const VkShader *> &shaders, VkExtent2D extent,
+               const VkRenderPass *renderPass,
+               const Settings &settings = Settings());
+    ~VkPipeline();
 
     void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
               const uvec2 &extent, const uvec2 &offset) const override;
@@ -36,26 +36,47 @@ public:
 
     inline ::VkPipeline GetPipeline() const { return mPipeline; }
     inline VkPipelineLayout GetLayout() const { return mPipelineLayout; }
-    inline VkDescriptorSetLayout
-    GetDescriptorSetLayout(uint32_t setIndex) const {
+    inline VkDescriptorSetLayout GetDescriptorSetLayout(u32 setIndex) const {
         return mDescriptorSetLayouts.at(setIndex);
     }
-    inline const std::map<uint32_t, VkDescriptorSetLayoutBinding> &
-    GetDescriptorSetLayoutBindings(uint32_t setIndex) const {
+    inline const std::map<u32, VkDescriptorSetLayoutBinding> &
+    GetDescriptorSetLayoutBindings(u32 setIndex) const {
         return mDescriptorSetLayoutBindings.at(setIndex);
     }
-    inline const std::map<std::string, std::pair<uint32_t, uint32_t>> &
+    inline const std::map<std::string, std::pair<u32, u32>> &
     GetBindingMap() const {
         return mBindingMap;
     }
+
     inline const std::map<std::string,
                           std::pair<VkShaderStageFlags, VkPushConstantRange>> &
     GetPushConstantRanges() const {
         return mPushConstantRanges;
     }
 
-private:
+protected:
+    VkPipeline(std::shared_ptr<VkCore> vkCore,
+               std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
+                   descriptorSetLayoutBindings,
+               std::map<std::string, std::pair<u32, u32>> bindingMap)
+        : mVkCore(vkCore),
+          mDescriptorSetLayoutBindings(descriptorSetLayoutBindings),
+          mBindingMap(bindingMap), mPushConstantRanges() {}
+
+    void CreateDescriptorSetLayouts();
     void CreatePipelineLayout();
+
+    std::shared_ptr<VkCore> mVkCore;
+
+    ::VkPipeline mPipeline;
+    VkPipelineLayout mPipelineLayout;
+
+    std::vector<VkDescriptorSetLayout> mDescriptorSetLayouts;
+    std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
+        mDescriptorSetLayoutBindings;
+    std::map<std::string, std::pair<u32, u32>> mBindingMap;
+
+private:
     void CreateGraphicsPipeline(const std::vector<const VkShader *> &shaders,
                                 VkExtent2D extent,
                                 const VkRenderPass *renderPass,
@@ -65,18 +86,25 @@ private:
         const std::vector<const VkShader *> &shaders);
     void MergeBindingMaps(const std::vector<const VkShader *> &shaders);
     void MergePushConstantRanges(const std::vector<const VkShader *> &shaders);
-    void CreateDescriptorSetLayouts();
 
-    std::shared_ptr<VkCore> mVkCore;
-
-    VkPipelineLayout mPipelineLayout;
-    VkPipeline mPipeline;
-
-    std::vector<VkDescriptorSetLayout> mDescriptorSetLayouts;
-    std::map<uint32_t, std::map<uint32_t, VkDescriptorSetLayoutBinding>>
-        mDescriptorSetLayoutBindings;
-    std::map<std::string, std::pair<uint32_t, uint32_t>> mBindingMap;
     std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
         mPushConstantRanges;
+};
+
+class VkComputePipeline : public ComputePipeline, public VkPipeline {
+public:
+    VkComputePipeline(std::shared_ptr<VkCore> vkCore, const VkShader *shader);
+    ~VkComputePipeline();
+
+    void
+    Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
+    void BindDescriptorSet(
+        const std::shared_ptr<CommandBuffer> &commandBuffer,
+        const std::shared_ptr<DescriptorSet> &descriptorSet) const override;
+    void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                  uvec3 groupCount) const override;
+
+private:
+    void CreateComputePipeline(const VkShader *shader);
 };
 } // namespace SnowEngine::Vulkan

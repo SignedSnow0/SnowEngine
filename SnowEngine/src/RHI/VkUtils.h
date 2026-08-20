@@ -5,6 +5,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include "Core/Types.h"
 #include "Graphics/Texture.h"
 #include "RHI/VkCore.h"
 
@@ -15,9 +16,9 @@ void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size,
                 VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
 void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
-                       ::VkImage dstImage, uint32_t width, uint32_t height);
-uint32_t FindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter,
-                        VkMemoryPropertyFlags properties);
+                       ::VkImage dstImage, u32 width, u32 height);
+u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 typeFilter,
+                   VkMemoryPropertyFlags properties);
 VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
                               VkMemoryPropertyFlags properties,
                               VkMemoryRequirements memRequirements);

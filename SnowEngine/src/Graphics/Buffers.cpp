@@ -5,13 +5,13 @@
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
-VertexBuffer *VertexBuffer::Create(const Vulkan::Vertex *data, uint32_t count) {
+VertexBuffer *VertexBuffer::Create(const Vulkan::Vertex *data, u32 count) {
     std::shared_ptr<Vulkan::VkCore> core =
         Application::Get()->GetGraphicsCore();
     return new Vulkan::VkVertexBuffer(core, data, count);
 }
 
-IndexBuffer *IndexBuffer::Create(const uint32_t *data, uint32_t count) {
+IndexBuffer *IndexBuffer::Create(const uint32_t *data, u32 count) {
     std::shared_ptr<Vulkan::VkCore> core =
         Application::Get()->GetGraphicsCore();
     return new Vulkan::VkIndexBuffer(core, data, count);

@@ -3,55 +3,88 @@
 #include <glm/glm.hpp>
 
 #include "Core/Scene.h"
+#include "Core/Types.h"
 #include "Core/Window.h"
 #include "Graphics/CommandBuffer.h"
 #include "Graphics/Graphics.h"
 #include "Graphics/RenderPass.h"
 #include "Graphics/Surface.h"
 #include "Graphics/Texture.h"
-#include "RHI/VkCore.h"
 
 namespace SnowEngine {
-enum class ColorSpace { Linear, sRGB };
+namespace Vulkan {
+class VkCore;
+} // namespace Vulkan
 
 struct ApplicationSettings {
     std::string WindowTitle{"SnowEngine App"};
-    uint32_t WindowWidth{1280};
-    uint32_t WindowHeight{720};
-    bool WindowResizable{true};
-    bool WindowDecorated{true};
+    u32 WindowWidth{1280};
+    u32 WindowHeight{720};
+    b8 WindowResizable{true};
+    b8 WindowDecorated{true};
     ColorSpace WindowColorSpace{ColorSpace::sRGB};
 
-    bool UseDepth{false};
+    b8 UseDepth{false};
 };
 
+/**
+ *@brief Represents the main class that runs the application loop. It is
+ * implemented as a singleton accessed by the static method Application::Get().
+ *
+ * To handle creation/destruction of resources use the appropriate virtual
+ * methods:
+ *
+ * - OnInit() - called after the application is initialized, use this to create
+ * resources.
+ *
+ * - OnShutdown() - called before the application is destroyed, use this to
+ * destroy resources.
+ *
+ * To add custom behavior to the application create a custom ILayer and add it
+ * to the application using AddLayer().
+ */
 class Application {
 public:
     virtual ~Application() = default;
 
-    std::shared_ptr<Window> GetWindow() const { return mWindow; }
-    std::shared_ptr<CommandBuffer> GetCommandBuffer() const {
+    const std::shared_ptr<Window> &GetWindow() const { return mWindow; }
+    const std::shared_ptr<CommandBuffer> &GetCommandBuffer() const {
         return mCommandBuffer;
     }
-    std::shared_ptr<Surface> GetSurface() const { return mSurface; }
-    std::shared_ptr<RenderPass> GetRenderPass() const { return mRenderPass; }
-    std::shared_ptr<Vulkan::VkCore> GetGraphicsCore() const { return mVulkan; }
-    std::shared_ptr<Scene> GetActiveScene() const { return mScene; }
-    void SetActiveScene(std::shared_ptr<Scene> scene) { mScene = scene; }
+    const std::shared_ptr<Surface> &GetSurface() const { return mSurface; }
+    const std::shared_ptr<RenderPass> &GetRenderPass() const {
+        return mRenderPass;
+    }
+    const std::shared_ptr<Scene> &GetActiveScene() const { return mScene; }
+    const std::shared_ptr<Vulkan::VkCore> &GetGraphicsCore() const {
+        return mVulkan;
+    }
     Graphics *GetGraphicsLayer() const { return mGraphicsLayer; }
 
+    void SetActiveScene(const std::shared_ptr<Scene> &scene) { mScene = scene; }
+
+    /**
+     * @brief Start the application loop. This method will run until the default
+     * window is closed.
+     *
+     */
     void Run();
+    /**
+     * @brief Blocks CPU execution until the GPU has finished executing all
+     * submitted commands.
+     */
+    void WaitGpuIdle();
 
     static Application *Get() { return sInstance; }
 
 protected:
-    virtual void OnUpdate(float dt) {};
-    virtual void OnRender(float dt) {};
+    virtual void OnUpdate(f32 dt) {};
+    virtual void OnRender(f32 dt) {};
 
     virtual void OnInit() {};
     virtual void OnShutdown() {};
 
-    void AddGraphicsLayer(Graphics *qgraphicsLayer);
+    void AddGraphicsLayer(Graphics *graphicsLayer);
 
     void AddLayer(ILayer *layer);
     void RemoveLayer(ILayer *layer);
@@ -79,5 +112,10 @@ private:
     static Application *sInstance;
 };
 
+/**
+ * @brief Create a Application object. This function must be implemented by the
+ * user in order to create a custom application class that inherits from
+ * Application.
+ */
 Application *CreateApplication();
 } // namespace SnowEngine
