@@ -94,7 +94,6 @@ private:
 class VkComputePipeline : public ComputePipeline, public VkPipeline {
 public:
     VkComputePipeline(std::shared_ptr<VkCore> vkCore, const VkShader *shader);
-    ~VkComputePipeline();
 
     void
     Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;

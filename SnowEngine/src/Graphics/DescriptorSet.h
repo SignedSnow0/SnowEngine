@@ -11,7 +11,7 @@ public:
     static DescriptorSet *Create(const Pipeline *pipeline, u32 setIndex,
                                  u32 count);
     static DescriptorSet *Create(const ComputePipeline *pipeline, u32 setIndex,
-                                 const std::vector<Asset<Texture>> &textures);
+                                 u32 count);
     virtual ~DescriptorSet() = default;
 
     template <typename T>
@@ -32,6 +32,10 @@ public:
                              u32 frameIndex) const = 0;
     virtual void BindTexture(const std::string &binding, Texture *texture,
                              u32 frameIndex) const = 0;
+
+    virtual void BindImage(u32 binding, Image *image, u32 frameIndex) const = 0;
+    virtual void BindImage(const std::string &binding, Image *image,
+                           u32 frameIndex) const = 0;
 
 protected:
     virtual void BindUniformBuffer(const std::string &binding,

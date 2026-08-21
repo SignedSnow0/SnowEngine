@@ -141,6 +141,18 @@ void Graphics::OnAttach() {
         mSkyDescriptorSet->BindUniformBuffer("SkySettings",
                                              mSkyUniformBuffer.get(), i);
     }
+
+    Asset<Shader> postProcessComputeShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/grayscale.comp", ShaderStage::Compute);
+    mPostProcessPipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(postProcessComputeShader));
+
+    mPostProcessDescriptorSet =
+        std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+            mPostProcessPipeline.get(), 0,
+            Application::Get()->GetSurface()->GetImageCount()));
+
+    OnResize(mFramebuffers);
 }
 
 void Graphics::OnDetach() {
@@ -208,10 +220,55 @@ void Graphics::OnRender() {
     commandBuffer->Draw(3);
 
     mRenderPass->End(commandBuffer);
+
+    if (!mEnablePostProcessing) {
+        return;
+    }
+
+    mPostProcessImages[commandBuffer->GetCurrentFrameIndex()]->ChangeLayout(
+        commandBuffer, ImageLayout::General, RenderStage::Graphics,
+        RenderStage::Compute);
+
+    mPostProcessPipeline->Bind(commandBuffer);
+    mPostProcessPipeline->BindDescriptorSet(commandBuffer,
+                                            mPostProcessDescriptorSet);
+
+    uvec2 extent = Application::Get()->GetSurface()->GetExtent();
+    uvec2 groupCount = {(extent.x + 7) / 8, (extent.y + 7) / 8};
+
+    mPostProcessPipeline->Dispatch(commandBuffer, groupCount);
+
+    mPostProcessImages[commandBuffer->GetCurrentFrameIndex()]->CopyTo(
+        commandBuffer,
+        mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetColorImage());
+
+    mFramebuffers[commandBuffer->GetCurrentFrameIndex()]
+        ->GetColorImage()
+        ->ChangeLayout(commandBuffer, ImageLayout::ShaderReadOnly,
+                       RenderStage::Compute, RenderStage::Graphics);
 }
 
 void Graphics::OnResize(
     const std::vector<std::shared_ptr<Framebuffer>> &framebuffers) {
     mFramebuffers = framebuffers;
+
+    u32 width = mFramebuffers[0]->GetExtent().x;
+    u32 height = mFramebuffers[0]->GetExtent().y;
+
+    mPostProcessImages.resize(mFramebuffers.size());
+    mSceneTextures.resize(mFramebuffers.size());
+    for (u32 i = 0; i < mFramebuffers.size(); ++i) {
+        mPostProcessImages[i] = std::unique_ptr<Image>(
+            Image::Create(width, height, ImageFormat::R8G8B8A8_UNORM));
+
+        mSceneTextures[i] = new Texture(
+            std::shared_ptr<Image>(mFramebuffers[i]->GetColorImage()));
+
+        mPostProcessDescriptorSet->BindImage("uOutputImage",
+                                             mPostProcessImages[i].get(), i);
+
+        mPostProcessDescriptorSet->BindTexture("uInputTexture",
+                                               mSceneTextures[i], i);
+    }
 }
 } // namespace SnowEngine

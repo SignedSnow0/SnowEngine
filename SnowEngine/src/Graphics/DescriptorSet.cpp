@@ -15,14 +15,13 @@ DescriptorSet *DescriptorSet::Create(const Pipeline *pipeline, u32 setIndex,
         count);
 }
 
-DescriptorSet *
-DescriptorSet::Create(const ComputePipeline *pipeline, u32 setIndex,
-                      const std::vector<Asset<Texture>> &textures) {
+DescriptorSet *DescriptorSet::Create(const ComputePipeline *pipeline,
+                                     u32 setIndex, u32 count) {
     std::shared_ptr<Vulkan::VkCore> vkCore =
         Application::Get()->GetGraphicsCore();
 
     return new Vulkan::VkDescriptorSet(
-        vkCore, dynamic_cast<const Vulkan::VkComputePipeline *>(pipeline),
-        setIndex, textures.size());
+        vkCore, dynamic_cast<const Vulkan::VkPipeline *>(pipeline), setIndex,
+        count);
 }
 } // namespace SnowEngine

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 
-typedef uint8_t b8;
+typedef bool b8;
 typedef uint32_t b32;
 
 typedef uint8_t u8;

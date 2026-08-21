@@ -23,6 +23,8 @@ public:
     virtual ~Framebuffer() = default;
 
     virtual uvec2 GetExtent() const = 0;
+    virtual Image *GetColorImage() = 0;
+    virtual Image *GetDepthImage() = 0;
 
 protected:
     Framebuffer() = default;

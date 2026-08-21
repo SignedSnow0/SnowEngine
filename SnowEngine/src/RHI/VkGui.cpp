@@ -1,7 +1,5 @@
 #include "VkGui.h"
 
-#include <algorithm>
-
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
 
@@ -49,7 +47,9 @@ ImTextureID VkGui::SetSceneFramebuffer(
         std::dynamic_pointer_cast<VkFramebuffer>(sceneFramebuffer);
 
     return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
-        mSceneSampler, vkFramebuffer->Image()->GetImageView(),
+        mSceneSampler,
+        reinterpret_cast<VkImage *>(vkFramebuffer->GetColorImage())
+            ->GetImageView(),
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
 }
 

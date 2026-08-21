@@ -81,6 +81,39 @@ void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
     BindTexture(bindingIndex, texture, index);
 }
 
+void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 index) const {
+    const VkImage *vkImage = reinterpret_cast<const VkImage *>(image);
+
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.imageLayout = vkImage->GetLayout();
+    imageInfo.imageView = vkImage->GetImageView();
+    imageInfo.sampler = VK_NULL_HANDLE;
+
+    VkWriteDescriptorSet descriptorWrite{};
+    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    descriptorWrite.dstSet = mDescriptorSets[index];
+    descriptorWrite.dstBinding = binding;
+    descriptorWrite.dstArrayElement = 0;
+    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    descriptorWrite.descriptorCount = 1;
+    descriptorWrite.pImageInfo = &imageInfo;
+
+    vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
+                           nullptr);
+}
+
+void VkDescriptorSet::BindImage(const std::string &binding, Image *image,
+                                u32 index) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for image: {}", binding);
+        return;
+    }
+
+    u32 bindingIndex = it->second;
+    BindImage(bindingIndex, image, index);
+}
+
 void VkDescriptorSet::BindUniformBuffer(const std::string &binding,
                                         const UniformBufferImpl *buffer,
                                         u32 frameIndex, VkDeviceSize offset,

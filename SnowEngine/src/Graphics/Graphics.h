@@ -13,6 +13,7 @@
 #include "Graphics/Pipeline.h"
 #include "Graphics/RenderPass.h"
 #include "Graphics/Surface.h"
+#include "Graphics/Texture.h"
 
 namespace SnowEngine {
 struct Camera {
@@ -41,6 +42,10 @@ public:
     void SetSkySettings(const SkySettings &skySettings) {
         mSkySettings = skySettings;
     }
+    b8 GetEnablePostProcessing() const { return mEnablePostProcessing; }
+    void SetEnablePostProcessing(b8 enablePostProcessing) {
+        mEnablePostProcessing = enablePostProcessing;
+    }
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -66,6 +71,12 @@ private:
     std::shared_ptr<Pipeline> mSkyPipeline;
     std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
+
+    std::shared_ptr<ComputePipeline> mPostProcessPipeline;
+    std::vector<std::unique_ptr<Image>> mPostProcessImages;
+    std::shared_ptr<DescriptorSet> mPostProcessDescriptorSet;
+    std::vector<Texture *> mSceneTextures;
+    b8 mEnablePostProcessing{true};
 
     Camera mCameraData;
 };

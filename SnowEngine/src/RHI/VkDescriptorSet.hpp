@@ -46,6 +46,10 @@ public:
     void BindTexture(const std::string &binding, Texture *texture,
                      u32 frameIndex) const override;
 
+    void BindImage(u32 binding, Image *image, u32 frameIndex) const override;
+    void BindImage(const std::string &binding, Image *image,
+                   u32 frameIndex) const override;
+
 protected:
     void BindUniformBuffer(const std::string &binding,
                            const UniformBufferImpl *buffer, u32 frameIndex,

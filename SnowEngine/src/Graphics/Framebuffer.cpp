@@ -50,7 +50,8 @@ Framebuffer::Create(u32 width, u32 height, ImageFormat colorFormat,
     for (u32 i = 0; i < count; i++) {
         Vulkan::VkImage *colorImage = new Vulkan::VkImage(
             vkCore, width, height, Vulkan::ConvertImageFormat(colorFormat),
-            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
         Vulkan::VkImage *depthImage = new Vulkan::VkImage(

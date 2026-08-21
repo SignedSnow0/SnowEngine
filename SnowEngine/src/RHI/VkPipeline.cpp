@@ -401,16 +401,6 @@ VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
     CreateComputePipeline(shader);
 }
 
-VkComputePipeline::~VkComputePipeline() {
-    for (const auto &descriptorSetLayout : mDescriptorSetLayouts) {
-        vkDestroyDescriptorSetLayout(mVkCore->GetDevice(), descriptorSetLayout,
-                                     nullptr);
-    }
-
-    vkDestroyPipeline(mVkCore->GetDevice(), mPipeline, nullptr);
-    vkDestroyPipelineLayout(mVkCore->GetDevice(), mPipelineLayout, nullptr);
-}
-
 void VkComputePipeline::Bind(
     const std::shared_ptr<CommandBuffer> &commandBuffer) const {
     ::VkCommandBuffer vkCommandBuffer =

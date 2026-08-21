@@ -21,13 +21,16 @@ public:
                   std::unique_ptr<VkImage> depthImage = nullptr);
     ~VkFramebuffer();
 
+    Image *GetColorImage() override {
+        return reinterpret_cast<Image *>(mImage.get());
+    }
+    Image *GetDepthImage() override {
+        return reinterpret_cast<Image *>(mDepthImage.get());
+    }
+
     inline ::VkFramebuffer GetFramebuffer() const { return mFramebuffer; }
     inline uvec2 GetExtent() const {
         return uvec2(mExtent.width, mExtent.height);
-    }
-    inline const std::unique_ptr<VkImage> &Image() const { return mImage; }
-    inline const std::unique_ptr<VkImage> &DepthImage() const {
-        return mDepthImage;
     }
 
 private:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 
@@ -10,8 +11,15 @@
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
+VkPipelineStageFlags ConvertRenderStage(RenderStage stage);
 VkFormat ConvertImageFormat(ImageFormat format);
+VkImageLayout ConvertImageLayout(ImageLayout layout);
+std::pair<VkPipelineStageFlags, VkAccessFlags>
+GetBarrierFlagsForLayout(VkImageLayout layout);
+VkImageAspectFlags GetImageAspectFlags(VkFormat format);
 
+std::pair<VkPipelineStageFlags, VkAccessFlags>
+GetBarrierFlagsForLayout(VkImageLayout layout);
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size,
                 VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
@@ -25,4 +33,7 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout);
+void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
+                          VkFormat format, VkImageLayout oldLayout,
+                          VkImageLayout newLayout);
 } // namespace SnowEngine::Vulkan

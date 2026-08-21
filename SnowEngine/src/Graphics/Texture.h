@@ -4,6 +4,7 @@
 #include <string>
 
 #include "Core/Types.h"
+#include "Graphics/CommandBuffer.h"
 
 typedef u64 ImTextureID;
 
@@ -27,12 +28,34 @@ protected:
     ImageSampler() = default;
 };
 
+enum class RenderStage {
+    Graphics,
+    Compute,
+    Present,
+};
+
+enum class ImageLayout {
+    Undefined,
+    General,
+    ShaderReadOnly,
+    ColorAttachment,
+    DepthStencilAttachment,
+};
+
 class Image {
 public:
     static Image *Create(u32 width, u32 height, ImageFormat format,
                          const void *data);
     static Image *Create(u32 width, u32 height, ImageFormat format);
     virtual ~Image() = default;
+
+    virtual void
+    ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                 ImageLayout newLayout,
+                 RenderStage sourceStage = RenderStage::Graphics,
+                 RenderStage destinationStage = RenderStage::Graphics) = 0;
+    virtual void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                        Image *dstImage) = 0;
 
 protected:
     Image() = default;
@@ -41,6 +64,7 @@ protected:
 class Texture {
 public:
     Texture(const std::string &filePath);
+    Texture(const std::shared_ptr<Image> &image);
 
     ImTextureID GetImGuiTexture();
 
@@ -48,7 +72,7 @@ public:
     const ImageSampler *GetSampler() const { return mSampler.get(); }
 
 private:
-    std::unique_ptr<Image> mImage;
+    std::shared_ptr<Image> mImage;
     std::unique_ptr<ImageSampler> mSampler;
 
     ImTextureID mImGuiTextureId{0};

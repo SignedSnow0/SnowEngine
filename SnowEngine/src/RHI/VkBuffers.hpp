@@ -99,6 +99,12 @@ public:
             u32 height, VkFormat format);
     ~VkImage();
 
+    void ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      ImageLayout newLayout, RenderStage sourceStage,
+                      RenderStage destinationStage) override;
+    void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                Image *dstImage) override;
+
     inline ::VkImage GetImage() const { return mImage; }
     inline VkImageView GetImageView() const { return mImageView; }
     inline VkImageLayout GetLayout() const { return mImageLayout; }

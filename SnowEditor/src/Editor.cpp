@@ -13,16 +13,14 @@ SnowEngine::Application *SnowEngine::CreateApplication() {
 
 namespace SnowEditor {
 void Editor::OnInit() {
-    SnowEditor::GuiLayer *guiLayer =
-        std::make_unique<SnowEditor::GuiLayer>(
-            GetRenderPass(), GetSurface()->GetFramebuffers(),
-            &GetSurface()->GetFramebufferResizedEvent())
-            .release();
+    SnowEditor::GuiLayer *guiLayer = new SnowEditor::GuiLayer(
+        GetRenderPass(), GetSurface()->GetFramebuffers(),
+        &GetSurface()->GetFramebufferResizedEvent());
     AddLayer(guiLayer);
+
     SnowEngine::Graphics *graphicsLayer = new SnowEngine::Graphics(
         guiLayer->RenderPass(), guiLayer->Framebuffers(),
         &guiLayer->ViewportResized());
-
     AddGraphicsLayer(graphicsLayer);
 }
 

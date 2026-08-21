@@ -173,6 +173,56 @@ VkImage::~VkImage() {
     }
 }
 
+void VkImage::ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                           ImageLayout newLayout, RenderStage sourceStage,
+                           RenderStage destinationStage) {
+    VkImageLayout newVkLayout = ConvertImageLayout(newLayout);
+    if (mImageLayout == newVkLayout && sourceStage == destinationStage) {
+        LOG_WARNING("Image layout is already in the desired state: {}",
+                    string_VkImageLayout(mImageLayout));
+        return;
+    }
+
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    TransitionImageStage(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
+                         mImageLayout, newVkLayout);
+
+    mImageLayout = newVkLayout;
+}
+
+void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                     Image *dstImage) {
+    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    VkImage *vkDstImage = reinterpret_cast<VkImage *>(dstImage);
+
+    TransitionImageStage(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
+                         mImageLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+
+    VkImageLayout dstLayout = vkDstImage->GetLayout();
+    TransitionImageStage(vkCommandBuffer->GetCommandBuffer(),
+                         vkDstImage->GetImage(), vkDstImage->GetFormat(),
+                         dstLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
+    VkImageCopy copyRegion{};
+    copyRegion.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copyRegion.srcOffset = {0, 0, 0};
+    copyRegion.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copyRegion.dstOffset = {0, 0, 0};
+    copyRegion.extent = {mExtent.width, mExtent.height, 1};
+    vkCmdCopyImage(vkCommandBuffer->GetCommandBuffer(), mImage,
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vkDstImage->GetImage(),
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
+
+    TransitionImageStage(vkCommandBuffer->GetCommandBuffer(),
+                         vkDstImage->GetImage(), vkDstImage->GetFormat(),
+                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, dstLayout);
+
+    TransitionImageStage(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
+                         VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mImageLayout);
+}
+
 void VkImage::CreateImage(VkImageUsageFlags usage) {
     VkImageCreateInfo imageInfo{};
     imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;

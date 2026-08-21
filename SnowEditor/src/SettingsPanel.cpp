@@ -18,6 +18,17 @@ void SettingsPanel::Render() {
 
             graphics->SetSkySettings(skySettings);
         }
+
+        if (ImGui::CollapsingHeader("Post Processing")) {
+            SnowEngine::Graphics *graphics =
+                SnowEngine::Application::Get()->GetGraphicsLayer();
+            b8 enablePostProcessing = graphics->GetEnablePostProcessing();
+
+            if (ImGui::Checkbox("Enable Post Processing",
+                                &enablePostProcessing)) {
+                graphics->SetEnablePostProcessing(enablePostProcessing);
+            }
+        }
     }
     ImGui::End();
 }
