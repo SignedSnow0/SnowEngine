@@ -1,0 +1,45 @@
+#version 450
+
+
+layout(binding = 0) uniform sampler2D uSceneColorTexture;
+
+layout(binding = 1) uniform sampler2D uBloomTexture;
+
+layout(binding = 2, rgba8) uniform writeonly image2D uOutputImage;
+
+layout(push_constant) uniform PostProcessParams {
+    float uBloomIntensity; // e.g. 0.04
+    float uExposure;       // e.g. 1.0
+} uParams;
+
+vec3 ACESFilm(vec3 x) {
+    float a = 2.51;
+    float b = 0.03;
+    float c = 2.43;
+    float d = 0.59;
+    float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+layout(local_size_x = 16, local_size_y = 16) in;
+void main() {
+    ivec2 outputCoords = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 outputSize = imageSize(uOutputImage);
+
+    if (outputCoords.x >= outputSize.x || outputCoords.y >= outputSize.y)
+        return;
+
+    vec2 uv = (vec2(outputCoords) + vec2(0.5)) / vec2(outputSize);
+
+    vec3 sceneColor = texture(uSceneColorTexture, uv).rgb;
+    vec3 bloomColor = texture(uBloomTexture, uv).rgb;
+
+    // Additive blend with bloom
+    vec3 hdrColor = sceneColor + (bloomColor * uParams.uBloomIntensity);
+
+    // Apply exposure & ACES film tonemapping
+    hdrColor *= uParams.uExposure;
+    vec3 ldrColor = ACESFilm(hdrColor);
+
+    imageStore(uOutputImage, outputCoords, vec4(ldrColor, 1.0));
+}

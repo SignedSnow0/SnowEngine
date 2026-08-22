@@ -41,14 +41,20 @@ public:
     inline u32 SetIndex() const { return mSetIndex; }
     inline const VkPipeline *Pipeline() const { return mPipeline; }
 
-    void BindTexture(u32 binding, Texture *texture,
-                     u32 frameIndex) const override;
+    void BindTexture(u32 binding, Texture *texture, u32 frameIndex,
+                     ImageLayout layout = ImageLayout::Undefined,
+                     u32 mipLevel = 0) const override;
     void BindTexture(const std::string &binding, Texture *texture,
-                     u32 frameIndex) const override;
+                     u32 frameIndex,
+                     ImageLayout layout = ImageLayout::Undefined,
+                     u32 mipLevel = 0) const override;
 
-    void BindImage(u32 binding, Image *image, u32 frameIndex) const override;
-    void BindImage(const std::string &binding, Image *image,
-                   u32 frameIndex) const override;
+    void BindImage(u32 binding, Image *image, u32 frameIndex,
+                   ImageLayout layout = ImageLayout::Undefined,
+                   u32 mipLevel = 0) const override;
+    void BindImage(const std::string &binding, Image *image, u32 frameIndex,
+                   ImageLayout layout = ImageLayout::Undefined,
+                   u32 mipLevel = 0) const override;
 
 protected:
     void BindUniformBuffer(const std::string &binding,

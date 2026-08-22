@@ -41,19 +41,15 @@ void VkGui::End(const std::shared_ptr<CommandBuffer> &commandBuffer) const {
                                     vkCommandBuffer->GetCommandBuffer());
 }
 
-ImTextureID VkGui::SetSceneFramebuffer(
-    const std::shared_ptr<Framebuffer> &sceneFramebuffer) {
-    auto vkFramebuffer =
-        std::dynamic_pointer_cast<VkFramebuffer>(sceneFramebuffer);
+ImTextureID VkGui::SetSceneImage(const std::shared_ptr<Image> &image) {
+    auto vkImage = std::dynamic_pointer_cast<VkImage>(image);
 
-    return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
-        mSceneSampler,
-        reinterpret_cast<VkImage *>(vkFramebuffer->GetColorImage())
-            ->GetImageView(),
-        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
+    return reinterpret_cast<ImTextureID>(
+        ImGui_ImplVulkan_AddTexture(mSceneSampler, vkImage->GetImageView(),
+                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
 }
 
-void VkGui::DeregisterSceneFramebuffer(ImTextureID textureId) {
+void VkGui::DeregisterSceneImage(ImTextureID textureId) {
     DeleteImGuiTexture(textureId);
 }
 

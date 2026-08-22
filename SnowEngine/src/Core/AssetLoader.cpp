@@ -1,6 +1,7 @@
 #include "AssetLoader.h"
 
 #include <filesystem>
+#include <set>
 
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>
@@ -12,6 +13,15 @@
 #include "RHI/VkVertex.hpp"
 
 namespace SnowEngine {
+struct DefaultTexture {
+    std::string binding;
+    u8 defaultValue;
+
+    bool operator<(const DefaultTexture &other) const {
+        return binding < other.binding;
+    }
+};
+
 const char *GetMaterialTextureBindingStr(const aiTextureType type) {
     switch (type) {
     case aiTextureType_DIFFUSE:
@@ -71,6 +81,13 @@ b8 GetPbrMaterialTextureBinding(const aiTextureType type,
     case aiTextureType_METALNESS:
     case aiTextureType_DIFFUSE_ROUGHNESS:
         outBinding = "metallicRoughness";
+        return true;
+    case aiTextureType_AMBIENT_OCCLUSION:
+    case aiTextureType_LIGHTMAP:
+        outBinding = "ambientOcclusion";
+        return true;
+    case aiTextureType_EMISSIVE:
+        outBinding = "emission";
         return true;
     default:
         return false;
@@ -201,14 +218,19 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     aiString materialName = material->GetName();
 
     u32 shadingMode;
-    if (material->Get(AI_MATKEY_SHADING_MODEL, shadingMode) != AI_SUCCESS) {
-        LOG_WARNING("Failed to get shading model for material: {}",
-                    materialName.C_Str());
-    }
+    material->Get(AI_MATKEY_SHADING_MODEL, shadingMode);
 
     Asset<Material> materialAsset = Asset<Material>();
     if (shadingMode == aiShadingMode_PBR_BRDF) {
         materialAsset = CreatePbrMaterial(materialName.C_Str());
+
+        LoadPbrMaterialSettings(materialAsset, material);
+
+        std::set<DefaultTexture> requiredTextures = {{"albedo", 255},
+                                                     {"normal", 255},
+                                                     {"metallicRoughness", 255},
+                                                     {"ambientOcclusion", 255},
+                                                     {"emission", 0}};
 
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
@@ -223,12 +245,41 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                 continue;
             }
 
-            LoadTextureInMaterial(materialAsset, textureType, material,
-                                  directory, binding);
+            if (LoadTextureInMaterial(materialAsset, textureType, material,
+                                      directory, binding)) {
+                std::erase_if(requiredTextures,
+                              [binding](const DefaultTexture &it) {
+                                  return it.binding == binding;
+                              });
+            }
+        }
+
+        for (const auto &requiredTexture : requiredTextures) {
+            Asset<Texture> defaultTexture = Asset<Texture>();
+            std::string defaultTexturePath =
+                "default" + requiredTexture.binding;
+
+            if (sTexturePool.Contains(defaultTexturePath)) {
+                defaultTexture = sTexturePool.Get(defaultTexturePath);
+            } else {
+                constexpr u32 width = 32;
+                constexpr u32 height = 32;
+                std::vector<u8> whitePixelData(width * height * 4,
+                                               requiredTexture.defaultValue);
+
+                defaultTexture =
+                    sTexturePool.Add(defaultTexturePath,
+                                     std::make_shared<Texture>(
+                                         whitePixelData.data(), width, height,
+                                         ImageFormat::R8G8B8A8_UNORM));
+            }
+
+            materialAsset->SetTexture(requiredTexture.binding, defaultTexture);
         }
     } else {
         materialAsset = CreateBlinnPhongMaterial(materialName.C_Str());
 
+        std::set<DefaultTexture> requiredTextures = {{"albedo", 255}};
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
             if (material->GetTextureCount(textureType) == 0) {
@@ -243,32 +294,65 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                 continue;
             }
 
-            LoadTextureInMaterial(materialAsset, textureType, material,
-                                  directory, binding);
+            if (LoadTextureInMaterial(materialAsset, textureType, material,
+                                      directory, binding)) {
+                std::erase_if(requiredTextures,
+                              [binding](const DefaultTexture &it) {
+                                  return it.binding == binding;
+                              });
+            }
+        }
+
+        for (const auto &requiredTexture : requiredTextures) {
+            Asset<Texture> defaultTexture = Asset<Texture>();
+            std::string defaultTexturePath =
+                "default" + requiredTexture.binding;
+
+            if (sTexturePool.Contains(defaultTexturePath)) {
+                defaultTexture = sTexturePool.Get(defaultTexturePath);
+            } else {
+                constexpr u32 width = 32;
+                constexpr u32 height = 32;
+                std::vector<u8> whitePixelData(width * height * 4,
+                                               requiredTexture.defaultValue);
+
+                defaultTexture =
+                    sTexturePool.Add(defaultTexturePath,
+                                     std::make_shared<Texture>(
+                                         whitePixelData.data(), width, height,
+                                         ImageFormat::R8G8B8A8_UNORM));
+            }
+
+            materialAsset->SetTexture(requiredTexture.binding, defaultTexture);
         }
     }
 
     return materialAsset;
 }
 
-void AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
+bool AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
                                         const aiTextureType type,
                                         const aiMaterial *material,
                                         const std::string &directory,
                                         const std::string &binding) {
+
     aiString str;
     if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
         std::string texturePath = directory + "/" + str.C_Str();
-        Asset<Texture> albedo = Asset<Texture>();
+        Asset<Texture> texture = Asset<Texture>();
         if (sTexturePool.Contains(texturePath)) {
-            albedo = sTexturePool.Get(texturePath);
+            texture = sTexturePool.Get(texturePath);
         } else {
-            albedo = sTexturePool.Add(texturePath,
-                                      std::make_shared<Texture>(texturePath));
+            texture = sTexturePool.Add(texturePath,
+                                       std::make_shared<Texture>(texturePath));
         }
 
-        materialAsset->SetTexture(binding, albedo);
+        materialAsset->SetTexture(binding, texture);
+
+        return true;
     }
+
+    return false;
 }
 
 Asset<Material>
@@ -370,5 +454,32 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
             materialName, std::make_shared<Material>(pipeline, 1));
     }
     return materialAsset;
+}
+
+void AssetLoader::LoadPbrMaterialSettings(Asset<Material> &materialAsset,
+                                          const aiMaterial *material) {
+    MaterialSettings materialSettings = materialAsset->GetMaterialSettings();
+
+    aiColor3D color3;
+    aiColor4D color4;
+    f32 flt;
+
+    if (material->Get(AI_MATKEY_COLOR_DIFFUSE, color4) == AI_SUCCESS) {
+        materialSettings.Color = {color4.r, color4.g, color4.b};
+    }
+    if (material->Get(AI_MATKEY_COLOR_EMISSIVE, color3) == AI_SUCCESS) {
+        materialSettings.EmissiveColor = {color3.r, color3.g, color3.b};
+    }
+    if (material->Get(AI_MATKEY_ROUGHNESS_FACTOR, flt) == AI_SUCCESS) {
+        materialSettings.RoughnessFactor = flt;
+    }
+    if (material->Get(AI_MATKEY_METALLIC_FACTOR, flt) == AI_SUCCESS) {
+        materialSettings.MetallicFactor = flt;
+    }
+    if (material->Get(AI_MATKEY_EMISSIVE_INTENSITY, flt) == AI_SUCCESS) {
+        materialSettings.EmissiveFactor = flt;
+    }
+
+    materialAsset->SetMaterialSettings(materialSettings);
 }
 } // namespace SnowEngine

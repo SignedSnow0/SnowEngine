@@ -96,14 +96,24 @@ void FlattenModel(const Asset<Model> &model, const mat4 &parentTransform,
     }
 }
 
-Graphics::Graphics(
-    const std::shared_ptr<RenderPass> &renderPass,
-    const std::vector<std::shared_ptr<Framebuffer>> &framebuffers,
-    FramebufferResizedEvent *framebufferResizedEvent)
-    : mRenderPass(renderPass), mFramebuffers(framebuffers),
-      mFramebufferResizedEvent(framebufferResizedEvent) {}
+Graphics::Graphics(SceneResizedEvent *framebufferResizedEvent)
+    : mFramebufferResizedEvent(framebufferResizedEvent) {}
 
 void Graphics::OnAttach() {
+    uint32_t imageCount = Application::Get()->GetSurface()->GetImageCount();
+    uvec2 framebufferSize = Application::Get()->GetSurface()->GetExtent();
+
+    auto [framebuffers, renderPass] = SnowEngine::Framebuffer::Create(
+        framebufferSize.x, framebufferSize.y,
+        SnowEngine::ImageFormat::R16G16B16A16_SFLOAT,
+        SnowEngine::ImageFormat::D32_SFLOAT, imageCount);
+    mRenderPass = renderPass;
+    mFramebuffers.resize(imageCount);
+    for (uint32_t i = 0; i < imageCount; i++) {
+        mFramebuffers[i] =
+            std::shared_ptr<SnowEngine::Framebuffer>(framebuffers[i]);
+    }
+
     mResizedSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&Graphics::OnResize, this, std::placeholders::_1));
 
@@ -142,22 +152,31 @@ void Graphics::OnAttach() {
                                              mSkyUniformBuffer.get(), i);
     }
 
-    Asset<Shader> postProcessComputeShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/grayscale.comp", ShaderStage::Compute);
-    mPostProcessPipeline = std::shared_ptr<ComputePipeline>(
-        ComputePipeline::Create(postProcessComputeShader));
+    Asset<Shader> bloomDownsampleShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/bloomDownsample.comp", ShaderStage::Compute);
+    Asset<Shader> bloomUpsampleShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/bloomUpsample.comp", ShaderStage::Compute);
 
-    mPostProcessDescriptorSet =
+    mBloomDownsamplePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(bloomDownsampleShader));
+    mBloomUpsamplePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(bloomUpsampleShader));
+
+    Asset<Shader> compositeShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/composite.comp", ShaderStage::Compute);
+
+    mCompositePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(compositeShader));
+
+    mCompositeDescriptorSet =
         std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
-            mPostProcessPipeline.get(), 0,
+            mCompositePipeline.get(), 0,
             Application::Get()->GetSurface()->GetImageCount()));
 
-    OnResize(mFramebuffers);
+    OnResize(framebufferSize);
 }
 
-void Graphics::OnDetach() {
-    mFramebufferResizedEvent->Unsubscribe(mResizedSubscriptionId);
-}
+void Graphics::OnDetach() {}
 
 void Graphics::OnUpdate(f32 dt) {
     mCameraUniformBuffer->Update(&mCameraData);
@@ -221,54 +240,211 @@ void Graphics::OnRender() {
 
     mRenderPass->End(commandBuffer);
 
-    if (!mEnablePostProcessing) {
-        return;
+    u32 width =
+        mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetExtent().x;
+    u32 height =
+        mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetExtent().y;
+    u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
+    Texture *bloomTexture = mBloomTextures[frameIndex];
+
+    mSceneTextures[frameIndex]->GetImage()->ChangeLayout(
+        commandBuffer, ImageLayout::ShaderReadOnly);
+
+    bloomTexture->GetImage()->ChangeLayout(commandBuffer,
+                                           ImageLayout::ShaderReadOnly);
+
+    mBloomDownsamplePipeline->Bind(commandBuffer);
+
+    for (u32 mipLevel = 0; mipLevel < mBloomMipLevels; mipLevel++) {
+        u32 currentWidth = std::max(1u, width >> mipLevel);
+        u32 currentHeight = std::max(1u, height >> mipLevel);
+
+        bloomTexture->GetImage()->ChangeLayout(
+            commandBuffer, ImageLayout::General, mipLevel, 1);
+
+        u32 groupCountX = (currentWidth + 15) / 16;
+        u32 groupCountY = (currentHeight + 15) / 16;
+
+        struct DownSampleSettings {
+            i32 uMipLevel;
+            f32 treshold;
+        } settings;
+        settings.uMipLevel = static_cast<i32>(mipLevel);
+        settings.treshold = mBloomSettings.Treshold;
+
+        mBloomDownsamplePipeline->PushConstant(
+            commandBuffer, "settings", &settings, sizeof(DownSampleSettings));
+        std::shared_ptr<DescriptorSet> descriptorSet =
+            mBloomDownsampleDescriptorSets[frameIndex][mipLevel];
+        mBloomDownsamplePipeline->BindDescriptorSet(commandBuffer,
+                                                    descriptorSet);
+
+        mBloomDownsamplePipeline->Dispatch(commandBuffer,
+                                           {groupCountX, groupCountY});
+
+        bloomTexture->GetImage()->ChangeLayout(
+            commandBuffer, ImageLayout::ShaderReadOnly, mipLevel, 1);
     }
 
-    mPostProcessImages[commandBuffer->GetCurrentFrameIndex()]->ChangeLayout(
-        commandBuffer, ImageLayout::General, RenderStage::Graphics,
-        RenderStage::Compute);
+    bloomTexture->GetImage()->ChangeLayout(commandBuffer,
+                                           ImageLayout::ShaderReadOnly);
 
-    mPostProcessPipeline->Bind(commandBuffer);
-    mPostProcessPipeline->BindDescriptorSet(commandBuffer,
-                                            mPostProcessDescriptorSet);
+    mBloomUpsamplePipeline->Bind(commandBuffer);
 
-    uvec2 extent = Application::Get()->GetSurface()->GetExtent();
-    uvec2 groupCount = {(extent.x + 7) / 8, (extent.y + 7) / 8};
+    width = mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetExtent().x;
+    height =
+        mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetExtent().y;
 
-    mPostProcessPipeline->Dispatch(commandBuffer, groupCount);
+    for (u32 mipLevel = mBloomMipLevels - 1; mipLevel > 0; mipLevel--) {
+        u32 targetMip = mipLevel - 1;
+        u32 targetWidth = width >> targetMip;
+        u32 targetHeight = height >> targetMip;
 
-    mPostProcessImages[commandBuffer->GetCurrentFrameIndex()]->CopyTo(
-        commandBuffer,
-        mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetColorImage());
+        bloomTexture->GetImage()->ChangeLayout(
+            commandBuffer, ImageLayout::General, targetMip, 1);
 
-    mFramebuffers[commandBuffer->GetCurrentFrameIndex()]
-        ->GetColorImage()
-        ->ChangeLayout(commandBuffer, ImageLayout::ShaderReadOnly,
-                       RenderStage::Compute, RenderStage::Graphics);
+        u32 groupCountX = (targetWidth + 15) / 16;
+        u32 groupCountY = (targetHeight + 15) / 16;
+
+        struct UpSampleSettings {
+            uvec2 uFilterRadius;
+        } settings;
+        f32 aspectRatio = static_cast<f32>(targetWidth) / targetHeight;
+        u32 filterRadiusX = mBloomSettings.Radius * aspectRatio;
+        u32 filterRadiusY = mBloomSettings.Radius;
+
+        mBloomUpsamplePipeline->PushConstant(
+            commandBuffer, "settings", &settings, sizeof(UpSampleSettings));
+        std::shared_ptr<DescriptorSet> descriptorSet =
+            mBloomUpsampleDescriptorSets[frameIndex][targetMip];
+        mBloomUpsamplePipeline->BindDescriptorSet(commandBuffer, descriptorSet);
+
+        mBloomUpsamplePipeline->Dispatch(commandBuffer,
+                                         {groupCountX, groupCountY});
+
+        bloomTexture->GetImage()->ChangeLayout(
+            commandBuffer, ImageLayout::ShaderReadOnly, targetMip, 1);
+    }
+
+    mCompositeImages[frameIndex]->ChangeLayout(commandBuffer,
+                                               ImageLayout::General);
+
+    mCompositePipeline->Bind(commandBuffer);
+
+    struct CompositeSettings {
+        f32 uBloomIntensity;
+        f32 uExposure;
+    } settings;
+    settings.uBloomIntensity = mBloomSettings.Intensity;
+    settings.uExposure = mBloomSettings.Exposure;
+
+    mCompositePipeline->PushConstant(commandBuffer, "uParams", &settings,
+                                     sizeof(CompositeSettings));
+
+    mCompositePipeline->BindDescriptorSet(commandBuffer,
+                                          mCompositeDescriptorSet);
+
+    uvec2 groupCount{(width + 15) / 16, (height + 15) / 16};
+    mCompositePipeline->Dispatch(commandBuffer, groupCount);
+
+    mCompositeImages[frameIndex]->ChangeLayout(commandBuffer,
+                                               ImageLayout::ShaderReadOnly);
 }
 
-void Graphics::OnResize(
-    const std::vector<std::shared_ptr<Framebuffer>> &framebuffers) {
-    mFramebuffers = framebuffers;
+void Graphics::OnResize(uvec2 newSize) {
+    u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
-    u32 width = mFramebuffers[0]->GetExtent().x;
-    u32 height = mFramebuffers[0]->GetExtent().y;
+    auto [framebuffers, renderPass] = SnowEngine::Framebuffer::Create(
+        newSize.x, newSize.y, SnowEngine::ImageFormat::R16G16B16A16_SFLOAT,
+        SnowEngine::ImageFormat::D32_SFLOAT, imageCount);
 
-    mPostProcessImages.resize(mFramebuffers.size());
-    mSceneTextures.resize(mFramebuffers.size());
-    for (u32 i = 0; i < mFramebuffers.size(); ++i) {
-        mPostProcessImages[i] = std::unique_ptr<Image>(
-            Image::Create(width, height, ImageFormat::R8G8B8A8_UNORM));
+    mRenderPass = renderPass;
 
-        mSceneTextures[i] = new Texture(
-            std::shared_ptr<Image>(mFramebuffers[i]->GetColorImage()));
+    mFramebuffers.resize(imageCount);
+    mSceneTextures.resize(imageCount);
+    mBloomTextures.resize(imageCount);
+    mCompositeImages.resize(imageCount);
+    mBloomDownsampleDescriptorSets.resize(imageCount);
+    mBloomUpsampleDescriptorSets.resize(imageCount);
 
-        mPostProcessDescriptorSet->BindImage("uOutputImage",
-                                             mPostProcessImages[i].get(), i);
+    for (u32 frameIndex = 0; frameIndex < imageCount; ++frameIndex) {
+        mFramebuffers[frameIndex] =
+            std::shared_ptr<SnowEngine::Framebuffer>(framebuffers[frameIndex]);
 
-        mPostProcessDescriptorSet->BindTexture("uInputTexture",
-                                               mSceneTextures[i], i);
+        Texture *&sceneTexture = mSceneTextures[frameIndex];
+        Texture *&bloomTexture = mBloomTextures[frameIndex];
+        std::shared_ptr<Image> &compositeImage = mCompositeImages[frameIndex];
+
+        // Scene color image
+        sceneTexture = new Texture(
+            std::shared_ptr<Image>(mFramebuffers[frameIndex]->GetColorImage()));
+
+        // Bloom image used to downsample & upsample the scene color image
+        Image *bloomImage = Image::Create(newSize.x, newSize.y,
+                                          ImageFormat::R16G16B16A16_SFLOAT,
+                                          mBloomMipLevels, true);
+        bloomTexture = new Texture(std::shared_ptr<Image>(bloomImage));
+
+        // Final image render + post processing
+        compositeImage = std::shared_ptr<Image>(
+            Image::Create(newSize.x, newSize.y, ImageFormat::R8G8B8A8_UNORM));
+        compositeImage->ChangeLayout(ImageLayout::ShaderReadOnly);
+
+        mBloomDownsampleDescriptorSets[frameIndex].resize(mBloomMipLevels);
+        mBloomUpsampleDescriptorSets[frameIndex].resize(mBloomMipLevels - 1);
+
+        mCompositeDescriptorSet->BindTexture("uSceneColorTexture", sceneTexture,
+                                             frameIndex);
+        mCompositeDescriptorSet->BindTexture("uBloomTexture", bloomTexture,
+                                             frameIndex,
+                                             ImageLayout::ShaderReadOnly);
+        mCompositeDescriptorSet->BindImage("uOutputImage",
+                                           mCompositeImages[frameIndex].get(),
+                                           frameIndex, ImageLayout::General);
+
+        bloomTexture->GetImage()->ChangeLayout(ImageLayout::General);
+
+        for (u32 mip = 0; mip < mBloomMipLevels; mip++) {
+            std::shared_ptr<DescriptorSet> &descriptorSet =
+                mBloomDownsampleDescriptorSets[frameIndex][mip];
+
+            descriptorSet =
+                std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+                    mBloomDownsamplePipeline.get(), 0,
+                    Application::Get()->GetSurface()->GetImageCount()));
+
+            if (mip == 0) {
+                descriptorSet->BindTexture("uSourceTexture", sceneTexture,
+                                           frameIndex,
+                                           ImageLayout::ShaderReadOnly, 0);
+            } else {
+                descriptorSet->BindTexture(
+                    "uSourceTexture", bloomTexture, frameIndex,
+                    ImageLayout::ShaderReadOnly, mip - 1);
+            }
+
+            descriptorSet->BindImage("uOutputImage", bloomTexture->GetImage(),
+                                     frameIndex, ImageLayout::General, mip);
+        }
+
+        for (u32 mip = mBloomMipLevels - 1; mip > 0; mip--) {
+            u32 targetMip = mip - 1;
+            std::shared_ptr<DescriptorSet> &descriptorSet =
+                mBloomUpsampleDescriptorSets[frameIndex][targetMip];
+
+            descriptorSet =
+                std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+                    mBloomUpsamplePipeline.get(), 0,
+                    Application::Get()->GetSurface()->GetImageCount()));
+
+            descriptorSet->BindTexture("uLowerMipTexture", bloomTexture,
+                                       frameIndex, ImageLayout::ShaderReadOnly,
+                                       mip);
+
+            descriptorSet->BindImage("uTargetMipImage",
+                                     bloomTexture->GetImage(), frameIndex,
+                                     ImageLayout::General, targetMip);
+        }
     }
 }
 } // namespace SnowEngine

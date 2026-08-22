@@ -10,6 +10,14 @@ layout (set = 0, binding = 1) uniform CameraFrag {
     vec3 Position;
 } camera;
 
+layout (set = 1, binding = 0) uniform MaterialSettings {
+    vec3 Color;
+    vec3 EmissiveColor;
+    float MetallicFactor;
+    float RoughnessFactor;
+    float EmissiveFactor;
+} material;
+
 layout (set = 1, binding = 1) uniform sampler2D albedo;
 
 struct AmbientLight {

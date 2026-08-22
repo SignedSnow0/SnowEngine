@@ -1,0 +1,66 @@
+#version 450
+
+layout (binding = 0) uniform sampler2D uSourceTexture;
+layout (binding = 1, rgba16f) uniform writeonly image2D uOutputImage;
+
+layout (push_constant) uniform Settings {
+    int uMipLevel;
+    float treshold;
+} settings;
+
+vec3 Threshold(vec3 color) {
+    float brightness = max(color.r, max(color.g, color.b));
+    float threshold = settings.treshold;
+    float knee = 0.1;
+    
+    float soft = clamp(brightness - threshold + knee, 0.0, 2.0 * knee);
+    soft = (soft * soft) / (4.0 * knee + 0.00001);
+    
+    float contribution = max(soft, brightness - threshold) / max(brightness, 0.00001);
+    return color * contribution;
+}
+
+layout(local_size_x = 16, local_size_y = 16) in;
+void main() {
+    ivec2 outputCoords = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 outputSize = imageSize(uOutputImage);
+
+    if (outputCoords.x >= outputSize.x || outputCoords.y >= outputSize.y)
+        return;
+
+    // Calculate normalized UV for sampling source texture
+    vec2 texelSize = 1.0 / vec2(textureSize(uSourceTexture, 0));
+
+    vec2 inUV = (vec2(outputCoords) + vec2(0.5)) / vec2(outputSize);
+    vec2 x = vec2(texelSize.x, 0.0);
+    vec2 y = vec2(0.0, texelSize.y);
+
+    // 13-tap sampling pattern
+    vec3 a = texture(uSourceTexture, inUV - x - y).rgb;
+    vec3 b = texture(uSourceTexture, inUV - y).rgb;
+    vec3 c = texture(uSourceTexture, inUV + x - y).rgb;
+
+    vec3 d = texture(uSourceTexture, inUV - x).rgb;
+    vec3 e = texture(uSourceTexture, inUV).rgb;
+    vec3 f = texture(uSourceTexture, inUV + x).rgb;
+
+    vec3 g = texture(uSourceTexture, inUV - x + y).rgb;
+    vec3 h = texture(uSourceTexture, inUV + y).rgb;
+    vec3 i = texture(uSourceTexture, inUV + x + y).rgb;
+
+    vec3 j = texture(uSourceTexture, inUV - x * 0.5 - y * 0.5).rgb;
+    vec3 k = texture(uSourceTexture, inUV + x * 0.5 - y * 0.5).rgb;
+    vec3 l = texture(uSourceTexture, inUV - x * 0.5 + y * 0.5).rgb;
+    vec3 m = texture(uSourceTexture, inUV + x * 0.5 + y * 0.5).rgb;
+
+    vec3 downsample = e * 0.125;
+    downsample += (a + c + g + i) * 0.03125;
+    downsample += (b + d + f + h) * 0.0625;
+    downsample += (j + k + l + m) * 0.125;
+
+    if (settings.uMipLevel == 0) {
+        downsample = Threshold(downsample);
+    }
+
+    imageStore(uOutputImage, outputCoords, vec4(downsample, 1.0));
+}

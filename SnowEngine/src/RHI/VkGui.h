@@ -25,10 +25,9 @@ public:
     void
     End(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
 
-    ImTextureID SetSceneFramebuffer(
-        const std::shared_ptr<Framebuffer> &sceneFramebuffers) override;
+    ImTextureID SetSceneImage(const std::shared_ptr<Image> &image) override;
 
-    void DeregisterSceneFramebuffer(ImTextureID textureId) override;
+    void DeregisterSceneImage(ImTextureID textureId) override;
 
     ImFont *LoadFont(const std::string &fontPath, b8 isDefault = false,
                      f32 size = 16.0f) override;

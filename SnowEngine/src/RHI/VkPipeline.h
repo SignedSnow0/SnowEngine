@@ -75,6 +75,8 @@ protected:
     std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
     std::map<std::string, std::pair<u32, u32>> mBindingMap;
+    std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
+        mPushConstantRanges;
 
 private:
     void CreateGraphicsPipeline(const std::vector<const VkShader *> &shaders,
@@ -86,9 +88,6 @@ private:
         const std::vector<const VkShader *> &shaders);
     void MergeBindingMaps(const std::vector<const VkShader *> &shaders);
     void MergePushConstantRanges(const std::vector<const VkShader *> &shaders);
-
-    std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
-        mPushConstantRanges;
 };
 
 class VkComputePipeline : public ComputePipeline, public VkPipeline {
@@ -102,6 +101,11 @@ public:
         const std::shared_ptr<DescriptorSet> &descriptorSet) const override;
     void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
                   uvec3 groupCount) const override;
+    void PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      const std::string &name, const void *data,
+                      u32 size) const override {
+        VkPipeline::PushConstant(commandBuffer, name, data, size);
+    };
 
 private:
     void CreateComputePipeline(const VkShader *shader);

@@ -13,14 +13,16 @@ SnowEngine::Application *SnowEngine::CreateApplication() {
 
 namespace SnowEditor {
 void Editor::OnInit() {
+    SnowEngine::SceneResizedEvent *sceneResizedEvent =
+        new SnowEngine::SceneResizedEvent();
+
     SnowEditor::GuiLayer *guiLayer = new SnowEditor::GuiLayer(
         GetRenderPass(), GetSurface()->GetFramebuffers(),
-        &GetSurface()->GetFramebufferResizedEvent());
+        &GetSurface()->GetFramebufferResizedEvent(), sceneResizedEvent);
     AddLayer(guiLayer);
 
-    SnowEngine::Graphics *graphicsLayer = new SnowEngine::Graphics(
-        guiLayer->RenderPass(), guiLayer->Framebuffers(),
-        &guiLayer->ViewportResized());
+    SnowEngine::Graphics *graphicsLayer =
+        new SnowEngine::Graphics(sceneResizedEvent);
     AddGraphicsLayer(graphicsLayer);
 }
 
@@ -29,9 +31,11 @@ void Editor::OnShutdown() {}
 GuiLayer::GuiLayer(
     std::shared_ptr<SnowEngine::RenderPass> renderPass,
     const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers,
-    SnowEngine::FramebufferResizedEvent *framebufferResizedEvent)
+    SnowEngine::FramebufferResizedEvent *framebufferResizedEvent,
+    SnowEngine::SceneResizedEvent *sceneResizedEvent)
     : mRenderPass(renderPass), mFramebuffers(framebuffers),
-      mFramebufferResizedEvent(framebufferResizedEvent) {}
+      mFramebufferResizedEvent(framebufferResizedEvent),
+      mViewportResizedEvent(sceneResizedEvent) {}
 
 void GuiLayer::OnAttach() {
     mSubscriptionId = mFramebufferResizedEvent->Subscribe(
@@ -60,7 +64,7 @@ void GuiLayer::OnDetach() {
     mFramebufferResizedEvent->Unsubscribe(mSubscriptionId);
 
     for (ImTextureID textureId : mSceneTextureIds) {
-        mGui->DeregisterSceneFramebuffer(textureId);
+        mGui->DeregisterSceneImage(textureId);
     }
 }
 
@@ -82,15 +86,28 @@ void GuiLayer::OnRender() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 
+    SnowEngine::Graphics *graphics =
+        SnowEngine::Application::Get()->GetGraphicsLayer();
     if (ImGui::Begin("Viewport")) {
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
         ImVec2 frambufferSize =
-            ImVec2(static_cast<float>(mSceneFramebuffers[0]->GetExtent().x),
-                   static_cast<float>(mSceneFramebuffers[0]->GetExtent().y));
+            ImVec2(static_cast<float>(graphics->GetFramebufferSize().x),
+                   static_cast<float>(graphics->GetFramebufferSize().y));
 
         if (viewportSize.x != frambufferSize.x ||
             viewportSize.y != frambufferSize.y) {
-            ResizeViewport(viewportSize);
+            mViewportResizedEvent->Invoke({viewportSize.x, viewportSize.y});
+            // ResizeViewport(viewportSize);
+
+            mSceneTextureIds.resize(
+                SnowEngine::Application::Get()->GetSurface()->GetImageCount());
+            for (uint32_t i = 0;
+                 i <
+                 SnowEngine::Application::Get()->GetSurface()->GetImageCount();
+                 i++) {
+                mSceneTextureIds[i] =
+                    mGui->SetSceneImage(graphics->GetOutputImage(i));
+            }
 
             mEditorCamera.Width = viewportSize.x;
             mEditorCamera.Height = viewportSize.y;
@@ -123,10 +140,11 @@ void GuiLayer::CreateGuiResources() {
     mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
         SnowEngine::Application::Get()->GetWindow(), mRenderPass));
 
-    mSceneTextureIds.resize(imageCount);
-    for (uint32_t i = 0; i < imageCount; i++) {
-        mSceneTextureIds[i] = mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
-    }
+    // mSceneTextureIds.resize(imageCount);
+    // for (uint32_t i = 0; i < imageCount; i++) {
+    //     mSceneTextureIds[i] =
+    //     mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
+    //}
 }
 
 void GuiLayer::SetColorTheme() {
@@ -179,21 +197,7 @@ void GuiLayer::SetColorTheme() {
     colors[ImGuiCol_TabSelectedOverline] = Colors::Background4;
 }
 
-void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {
-    uint32_t imageCount =
-        SnowEngine::Application::Get()->GetSurface()->GetImageCount();
-    auto [framebuffers, renderPass] = SnowEngine::Framebuffer::Create(
-        width, height, SnowEngine::ImageFormat::R8G8B8A8_SRGB,
-        SnowEngine::ImageFormat::D32_SFLOAT, imageCount);
-
-    mSceneRenderPass = renderPass;
-
-    mSceneFramebuffers.resize(imageCount);
-    for (uint32_t i = 0; i < imageCount; i++) {
-        mSceneFramebuffers[i] =
-            std::shared_ptr<SnowEngine::Framebuffer>(framebuffers[i]);
-    }
-}
+void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {}
 
 void GuiLayer::OnResize(
     const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers) {
@@ -206,11 +210,12 @@ void GuiLayer::ResizeViewport(const ImVec2 &size) {
     CreateSceneResources(static_cast<uint32_t>(size.x),
                          static_cast<uint32_t>(size.y));
 
-    mViewportResizedEvent(mSceneFramebuffers);
+    // mViewportResizedEvent(mSceneFramebuffers);
 
-    for (uint32_t i = 0; i < mSceneFramebuffers.size(); i++) {
-        mSceneTextureIds[i] = mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
-    }
+    // for (uint32_t i = 0; i < mSceneFramebuffers.size(); i++) {
+    //     mSceneTextureIds[i] =
+    //     mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
+    // }
 }
 
 void GuiLayer::DrawTitleBar() {

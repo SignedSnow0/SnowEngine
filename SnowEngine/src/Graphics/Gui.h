@@ -23,9 +23,8 @@ public:
     virtual void
     End(const std::shared_ptr<CommandBuffer> &commandBuffer) const = 0;
 
-    virtual ImTextureID
-    SetSceneFramebuffer(const std::shared_ptr<Framebuffer> &framebuffer) = 0;
-    virtual void DeregisterSceneFramebuffer(ImTextureID textureId) = 0;
+    virtual ImTextureID SetSceneImage(const std::shared_ptr<Image> &image) = 0;
+    virtual void DeregisterSceneImage(ImTextureID textureId) = 0;
 
     virtual ImFont *LoadFont(const std::string &fontPath, b8 isDefault = false,
                              f32 size = 16.0f) = 0;

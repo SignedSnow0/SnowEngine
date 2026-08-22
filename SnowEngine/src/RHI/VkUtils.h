@@ -32,8 +32,17 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
                               VkMemoryRequirements memRequirements);
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
-                           VkImageLayout newLayout);
+                           VkImageLayout newLayout, u32 mipLevels);
 void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
                           VkFormat format, VkImageLayout oldLayout,
-                          VkImageLayout newLayout);
+                          VkImageLayout newLayout, u32 baseMipLevel = 0,
+                          u32 mipLevels = 1);
+void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
+                          VkFormat format,
+                          const std::vector<VkImageLayout> &currentMipLayouts,
+                          VkImageLayout newLayout, u32 baseMipLevel = 0,
+                          u32 mipLevels = 1);
+void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
+                     VkFormat format, u32 width, u32 height, u32 mipLevels,
+                     VkImageLayout oldLayout, VkImageLayout newLayout);
 } // namespace SnowEngine::Vulkan

@@ -40,7 +40,7 @@ private:
                                   const std::string &directory);
     static Asset<Material> ImportMaterial(aiMesh *mesh, const aiScene *scene,
                                           const std::string &directory);
-    static void LoadTextureInMaterial(Asset<Material> &materialAsset,
+    static bool LoadTextureInMaterial(Asset<Material> &materialAsset,
                                       const aiTextureType type,
                                       const aiMaterial *material,
                                       const std::string &directory,
@@ -48,6 +48,8 @@ private:
     static Asset<Material> CreatePbrMaterial(const std::string &materialName);
     static Asset<Material>
     CreateBlinnPhongMaterial(const std::string &materialName);
+    static void LoadPbrMaterialSettings(Asset<Material> &materialAsset,
+                                        const aiMaterial *material);
 
     static AssetPool<Texture> sTexturePool;
     static AssetPool<Material> sMaterialPool;

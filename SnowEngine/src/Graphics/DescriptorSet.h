@@ -28,14 +28,21 @@ public:
         BindUniformBuffer(name, buffer->mImpl.get(), frameIndex, offset, range);
     }
 
-    virtual void BindTexture(u32 binding, Texture *texture,
-                             u32 frameIndex) const = 0;
+    virtual void BindTexture(u32 binding, Texture *texture, u32 frameIndex,
+                             ImageLayout layout = ImageLayout::Undefined,
+                             u32 mipLevel = 0) const = 0;
     virtual void BindTexture(const std::string &binding, Texture *texture,
-                             u32 frameIndex) const = 0;
+                             u32 frameIndex,
+                             ImageLayout layout = ImageLayout::Undefined,
+                             u32 mipLevel = 0) const = 0;
 
-    virtual void BindImage(u32 binding, Image *image, u32 frameIndex) const = 0;
+    virtual void BindImage(u32 binding, Image *image, u32 frameIndex,
+                           ImageLayout layout = ImageLayout::Undefined,
+                           u32 mipLevel = 0) const = 0;
     virtual void BindImage(const std::string &binding, Image *image,
-                           u32 frameIndex) const = 0;
+                           u32 frameIndex,
+                           ImageLayout layout = ImageLayout::Undefined,
+                           u32 mipLevel = 0) const = 0;
 
 protected:
     virtual void BindUniformBuffer(const std::string &binding,

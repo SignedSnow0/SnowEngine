@@ -1,0 +1,42 @@
+#version 450
+
+layout(binding = 0) uniform sampler2D uLowerMipTexture;
+layout(binding = 1, rgba16f) uniform image2D uTargetMipImage;
+
+layout(push_constant) uniform Settings {
+    vec2 uFilterRadius;
+} settings;
+
+layout(local_size_x = 16, local_size_y = 16) in;
+void main() {
+    ivec2 outputCoords = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 outputSize = imageSize(uTargetMipImage);
+
+    if (outputCoords.x >= outputSize.x || outputCoords.y >= outputSize.y)
+        return;
+
+    vec2 inUV = (vec2(outputCoords) + vec2(0.5)) / vec2(outputSize);
+
+    vec2 texelSize = 1.0 / vec2(textureSize(uLowerMipTexture, 0));
+    float x = texelSize.x;
+    float y = texelSize.y;
+
+    // 9-tap tent filter
+    vec3 a = texture(uLowerMipTexture, inUV + vec2(-x,  y)).rgb;
+    vec3 b = texture(uLowerMipTexture, inUV + vec2( 0,  y)).rgb * 2.0;
+    vec3 c = texture(uLowerMipTexture, inUV + vec2( x,  y)).rgb;
+
+    vec3 d = texture(uLowerMipTexture, inUV + vec2(-x,  0)).rgb * 2.0;
+    vec3 e = texture(uLowerMipTexture, inUV + vec2( 0,  0)).rgb * 4.0;
+    vec3 f = texture(uLowerMipTexture, inUV + vec2( x,  0)).rgb * 2.0;
+
+    vec3 g = texture(uLowerMipTexture, inUV + vec2(-x, -y)).rgb;
+    vec3 h = texture(uLowerMipTexture, inUV + vec2( 0, -y)).rgb * 2.0;
+    vec3 i = texture(uLowerMipTexture, inUV + vec2( x, -y)).rgb;
+
+    vec3 upsampled = (a + b + c + d + e + f + g + h + i) * (1.0 / 16.0);
+
+    // Manual Additive Blend: Read existing color from downsample pass, add upsampled bloom
+    vec3 existingColor = imageLoad(uTargetMipImage, outputCoords).rgb;
+    imageStore(uTargetMipImage, outputCoords, vec4(existingColor + upsampled, 1.0));
+}

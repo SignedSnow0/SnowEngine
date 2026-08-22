@@ -22,12 +22,20 @@ void SettingsPanel::Render() {
         if (ImGui::CollapsingHeader("Post Processing")) {
             SnowEngine::Graphics *graphics =
                 SnowEngine::Application::Get()->GetGraphicsLayer();
-            b8 enablePostProcessing = graphics->GetEnablePostProcessing();
 
-            if (ImGui::Checkbox("Enable Post Processing",
-                                &enablePostProcessing)) {
-                graphics->SetEnablePostProcessing(enablePostProcessing);
-            }
+            SnowEngine::BloomSettings bloomSettings =
+                graphics->GetBloomSettings();
+
+            Controls::Scalar("Treshold", bloomSettings.Treshold, 1.0f, 0.01f,
+                             0.0f, FLT_MAX, 0, "%.3f");
+            Controls::Scalar("Bloom Radius", bloomSettings.Radius, 0.005f,
+                             0.01f, 0.0f, FLT_MAX, 0, "%.3f");
+            Controls::Scalar("Bloom Intensity", bloomSettings.Intensity, 0.05f,
+                             0.01f, 0.0f, FLT_MAX, 0, "%.3f");
+            Controls::Scalar("Exposure", bloomSettings.Exposure, 1.0f, 0.01f,
+                             0.0, FLT_MAX, 0, "%.3f");
+
+            graphics->SetBloomSettings(bloomSettings);
         }
     }
     ImGui::End();

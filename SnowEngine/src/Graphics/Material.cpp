@@ -11,6 +11,19 @@ Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex)
 
     mDescriptorSet = std::unique_ptr<DescriptorSet>(
         DescriptorSet::Create(pipeline.Get(), setIndex, count));
+
+    mMaterialSettingsBuffer = std::unique_ptr<UniformBuffer<MaterialSettings>>(
+        UniformBuffer<MaterialSettings>::Create());
+
+    for (u32 i = 0; i < count; i++) {
+        mDescriptorSet->BindUniformBuffer("MaterialSettings",
+                                          mMaterialSettingsBuffer.get(), i);
+    }
+}
+
+void Material::SetMaterialSettings(const MaterialSettings &settings) {
+    mMaterialSettings = settings;
+    mMaterialSettingsBuffer->Update(&mMaterialSettings);
 }
 
 void Material::Bind(std::shared_ptr<CommandBuffer> commandBuffer) const {

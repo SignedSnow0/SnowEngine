@@ -61,9 +61,12 @@ public:
     virtual void BindDescriptorSet(
         const std::shared_ptr<CommandBuffer> &commandBuffer,
         const std::shared_ptr<DescriptorSet> &descriptorSet) const = 0;
+    virtual void
+    PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                 const std::string &name, const void *data, u32 size) const = 0;
+
     virtual void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           uvec3 groupCount) const = 0;
-
     void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
                   uvec2 groupCount) const {
         Dispatch(commandBuffer, uvec3(groupCount, 1));

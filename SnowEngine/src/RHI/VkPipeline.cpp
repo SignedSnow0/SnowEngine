@@ -397,6 +397,10 @@ VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
                  shader->GetBindingMap()) {
     CreateDescriptorSetLayouts();
 
+    for (const auto &[name, range] : shader->GetPushConstantRanges()) {
+        mPushConstantRanges[name] = {shader->GetStage(), range};
+    }
+
     CreatePipelineLayout();
     CreateComputePipeline(shader);
 }

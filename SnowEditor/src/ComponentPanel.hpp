@@ -101,6 +101,55 @@ private:
         return modified;
     }
 
+    static b8 DrawMaterialSettings(SnowEngine::MaterialSettings &settings) {
+        b8 modified = false;
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("Material Settings");
+        ImGui::TableNextColumn();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("Color");
+        ImGui::TableNextColumn();
+        ImGui::PushID("Color");
+        modified |= Controls::Vec3("", settings.Color, vec3(1.0f));
+        ImGui::PopID();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("Emissive Color");
+        ImGui::TableNextColumn();
+        ImGui::PushID("EmissiveColor");
+        modified |= Controls::Vec3("", settings.EmissiveColor, vec3(1.0f));
+        ImGui::PopID();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("Metallic Factor");
+        ImGui::TableNextColumn();
+        ImGui::PushID("MetallicFactor");
+        modified |=
+            Controls::Scalar("", settings.MetallicFactor, 0.0f, 0.1f, 0.0f);
+        ImGui::PopID();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("Roughness Factor");
+        ImGui::TableNextColumn();
+        ImGui::PushID("RoughnessFactor");
+        modified |=
+            Controls::Scalar("", settings.RoughnessFactor, 0.0f, 0.1f, 0.0f);
+        ImGui::PopID();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("Emissive Factor");
+        ImGui::TableNextColumn();
+        ImGui::PushID("EmissiveFactor");
+        modified |=
+            Controls::Scalar("", settings.EmissiveFactor, 0.0f, 0.1f, 0.0f);
+        ImGui::PopID();
+
+        return modified;
+    }
+
     template <>
     bool
     Draw<SnowEngine::ModelComponent>(SnowEngine::Entity entity,
@@ -124,6 +173,14 @@ private:
             SnowEngine::Asset<SnowEngine::Model> model = component.Model;
             for (SnowEngine::Asset<SnowEngine::Material> &material :
                  model->Materials()) {
+                SnowEngine::MaterialSettings &settings =
+                    material->GetMaterialSettings();
+
+                if (DrawMaterialSettings(settings)) {
+                    material->SetMaterialSettings(settings);
+                    modified = true;
+                }
+
                 for (auto &[binding, texture] : material->GetBoundTextures()) {
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
@@ -136,6 +193,8 @@ private:
             uint32_t childIndex = 0;
             for (SnowEngine::Asset<SnowEngine::Model> &child :
                  model->Children()) {
+                ImGui::PushID(childIndex);
+
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
                 ImGui::Text("Child Model %d: ", childIndex++);
@@ -143,6 +202,16 @@ private:
 
                 for (SnowEngine::Asset<SnowEngine::Material> &material :
                      child->Materials()) {
+                    ImGui::TableNextRow();
+
+                    SnowEngine::MaterialSettings &settings =
+                        material->GetMaterialSettings();
+
+                    if (DrawMaterialSettings(settings)) {
+                        material->SetMaterialSettings(settings);
+                        modified = true;
+                    }
+
                     for (auto &[binding, texture] :
                          material->GetBoundTextures()) {
                         ImGui::TableNextRow();
@@ -153,6 +222,8 @@ private:
                                      ImVec2(128, 128));
                     }
                 }
+
+                ImGui::PopID();
             }
 
             ImGui::EndTable();

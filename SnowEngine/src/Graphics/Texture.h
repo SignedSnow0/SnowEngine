@@ -13,6 +13,8 @@ enum class ImageFormat {
     Undefined,
     R8G8B8A8_UNORM,
     B8G8R8A8_UNORM,
+    R16G16B16A16_UNORM,
+    R16G16B16A16_SFLOAT,
     R8G8B8A8_SRGB,
     B8G8R8A8_SRGB,
     D32_SFLOAT,
@@ -45,15 +47,18 @@ enum class ImageLayout {
 class Image {
 public:
     static Image *Create(u32 width, u32 height, ImageFormat format,
-                         const void *data);
-    static Image *Create(u32 width, u32 height, ImageFormat format);
+                         const void *data, u32 mipLevels = 1,
+                         bool separateViews = false);
+    static Image *Create(u32 width, u32 height, ImageFormat format,
+                         u32 mipLevels = 1, bool separateViews = false);
     virtual ~Image() = default;
 
     virtual void
     ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                 ImageLayout newLayout,
-                 RenderStage sourceStage = RenderStage::Graphics,
-                 RenderStage destinationStage = RenderStage::Graphics) = 0;
+                 ImageLayout newLayout, u32 baseMipLevel = 0,
+                 u32 mipLevels = 0) = 0;
+    virtual void ChangeLayout(ImageLayout newLayout, u32 baseMipLevel = 0,
+                              u32 mipLevels = 0) = 0;
     virtual void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                         Image *dstImage) = 0;
 
@@ -64,10 +69,13 @@ protected:
 class Texture {
 public:
     Texture(const std::string &filePath);
+    Texture(const void *data, u32 width, u32 height, ImageFormat format,
+            u32 mipLevels = 1);
     Texture(const std::shared_ptr<Image> &image);
 
     ImTextureID GetImGuiTexture();
 
+    Image *GetImage() { return mImage.get(); }
     const Image *GetImage() const { return mImage.get(); }
     const ImageSampler *GetSampler() const { return mSampler.get(); }
 

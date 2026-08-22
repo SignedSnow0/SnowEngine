@@ -39,17 +39,8 @@ public:
     GuiLayer(std::shared_ptr<SnowEngine::RenderPass> renderPass,
              const std::vector<std::shared_ptr<SnowEngine::Framebuffer>>
                  &framebuffers,
-             SnowEngine::FramebufferResizedEvent *framebufferResizedEvent);
-
-    std::shared_ptr<SnowEngine::RenderPass> RenderPass() const {
-        return mSceneRenderPass;
-    }
-    std::vector<std::shared_ptr<SnowEngine::Framebuffer>> Framebuffers() const {
-        return mSceneFramebuffers;
-    }
-    SnowEngine::FramebufferResizedEvent &ViewportResized() {
-        return mViewportResizedEvent;
-    }
+             SnowEngine::FramebufferResizedEvent *framebufferResizedEvent,
+             SnowEngine::SceneResizedEvent *sceneResizedEvent);
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -74,12 +65,9 @@ private:
     SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
     uint32_t mSubscriptionId;
 
-    std::shared_ptr<SnowEngine::RenderPass> mSceneRenderPass;
-    std::vector<std::shared_ptr<SnowEngine::Framebuffer>> mSceneFramebuffers;
-
     std::vector<ImTextureID> mSceneTextureIds;
 
-    SnowEngine::FramebufferResizedEvent mViewportResizedEvent;
+    SnowEngine::SceneResizedEvent *mViewportResizedEvent;
     bool mDraggingTitleBar{false};
     ImVec2 mTitleBarDragOffset{0.0f, 0.0f};
 

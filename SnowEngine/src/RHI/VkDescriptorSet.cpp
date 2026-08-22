@@ -1,6 +1,7 @@
 #include "VkDescriptorSet.hpp"
 
 #include "RHI/VkPipeline.h"
+#include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
 VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore)
@@ -44,21 +45,23 @@ VkDescriptorSet::~VkDescriptorSet() {
     vkDestroyDescriptorPool(mVkCore->GetDevice(), mDescriptorPool, nullptr);
 }
 
-void VkDescriptorSet::BindTexture(u32 binding, Texture *texture,
-                                  u32 index) const {
-    const VkImage *image =
+void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
+                                  ImageLayout layout, u32 mipLevel) const {
+    const VkImage *vkImage =
         reinterpret_cast<const VkImage *>(texture->GetImage());
     const VkImageSampler *sampler =
         reinterpret_cast<const VkImageSampler *>(texture->GetSampler());
 
     VkDescriptorImageInfo imageInfo{};
-    imageInfo.imageLayout = image->GetLayout();
-    imageInfo.imageView = image->GetImageView();
+    imageInfo.imageLayout = layout == ImageLayout::Undefined
+                                ? vkImage->GetLayout()
+                                : ConvertImageLayout(layout);
+    imageInfo.imageView = vkImage->GetImageView(mipLevel);
     imageInfo.sampler = sampler->GetSampler();
 
     VkWriteDescriptorSet descriptorWrite{};
     descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    descriptorWrite.dstSet = mDescriptorSets[index];
+    descriptorWrite.dstSet = mDescriptorSets[frameIndex];
     descriptorWrite.dstBinding = binding;
     descriptorWrite.dstArrayElement = 0;
     descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -70,7 +73,8 @@ void VkDescriptorSet::BindTexture(u32 binding, Texture *texture,
 }
 
 void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
-                                  u32 index) const {
+                                  u32 frameIndex, ImageLayout layout,
+                                  u32 mipLevel) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for texture: {}", binding);
@@ -78,20 +82,23 @@ void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
     }
 
     u32 bindingIndex = it->second;
-    BindTexture(bindingIndex, texture, index);
+    BindTexture(bindingIndex, texture, frameIndex, layout, mipLevel);
 }
 
-void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 index) const {
+void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
+                                ImageLayout layout, u32 mipLevel) const {
     const VkImage *vkImage = reinterpret_cast<const VkImage *>(image);
 
     VkDescriptorImageInfo imageInfo{};
-    imageInfo.imageLayout = vkImage->GetLayout();
-    imageInfo.imageView = vkImage->GetImageView();
+    imageInfo.imageLayout = layout == ImageLayout::Undefined
+                                ? vkImage->GetLayout()
+                                : ConvertImageLayout(layout);
+    imageInfo.imageView = vkImage->GetImageView(mipLevel);
     imageInfo.sampler = VK_NULL_HANDLE;
 
     VkWriteDescriptorSet descriptorWrite{};
     descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    descriptorWrite.dstSet = mDescriptorSets[index];
+    descriptorWrite.dstSet = mDescriptorSets[frameIndex];
     descriptorWrite.dstBinding = binding;
     descriptorWrite.dstArrayElement = 0;
     descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
@@ -103,7 +110,8 @@ void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 index) const {
 }
 
 void VkDescriptorSet::BindImage(const std::string &binding, Image *image,
-                                u32 index) const {
+                                u32 frameIndex, ImageLayout layout,
+                                u32 mipLevel) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for image: {}", binding);
@@ -111,7 +119,7 @@ void VkDescriptorSet::BindImage(const std::string &binding, Image *image,
     }
 
     u32 bindingIndex = it->second;
-    BindImage(bindingIndex, image, index);
+    BindImage(bindingIndex, image, frameIndex, layout, mipLevel);
 }
 
 void VkDescriptorSet::BindUniformBuffer(const std::string &binding,

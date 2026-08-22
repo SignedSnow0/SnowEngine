@@ -27,14 +27,25 @@ struct SkySettings {
     f32 Time{0.0f};
 };
 
+struct BloomSettings {
+    f32 Treshold{1.0f};
+    f32 Radius{0.005f};
+    f32 Intensity{1.0f};
+    f32 Exposure{1.0f};
+};
+
+class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
+
 class Graphics : public ILayer {
 public:
-    Graphics(const std::shared_ptr<RenderPass> &renderPass,
-             const std::vector<std::shared_ptr<Framebuffer>> &framebuffers,
-             FramebufferResizedEvent *framebufferResizedEvent);
+    Graphics(SceneResizedEvent *framebufferResizedEvent);
 
+    uvec2 GetFramebufferSize() const { return mFramebuffers[0]->GetExtent(); }
     const std::shared_ptr<RenderPass> &GetRenderPass() const {
         return mRenderPass;
+    }
+    std::shared_ptr<Image> GetOutputImage(u32 frameIndex) const {
+        return mCompositeImages[frameIndex];
     }
     const Camera &GetCameraData() const { return mCameraData; }
     void SetCameraData(const Camera &cameraData) { mCameraData = cameraData; }
@@ -47,19 +58,27 @@ public:
         mEnablePostProcessing = enablePostProcessing;
     }
 
+    BloomSettings GetBloomSettings() const { return mBloomSettings; }
+    void SetBloomSettings(BloomSettings bloomSettings) {
+        mBloomSettings = bloomSettings;
+    }
+
+    std::shared_ptr<Image> GetFinalCompositeImage(u32 frameIndex) const {
+        return mCompositeImages[frameIndex];
+    }
+
     virtual void OnAttach() override;
     virtual void OnDetach() override;
     virtual void OnUpdate(f32 dt) override;
     virtual void OnRender() override;
 
 private:
-    void
-    OnResize(const std::vector<std::shared_ptr<Framebuffer>> &framebuffers);
+    void OnResize(uvec2 newSize);
 
     std::shared_ptr<RenderPass> mRenderPass;
     std::vector<std::shared_ptr<Framebuffer>> mFramebuffers;
 
-    FramebufferResizedEvent *mFramebufferResizedEvent;
+    SceneResizedEvent *mFramebufferResizedEvent;
     u32 mResizedSubscriptionId;
 
     std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
@@ -72,11 +91,23 @@ private:
     std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
 
-    std::shared_ptr<ComputePipeline> mPostProcessPipeline;
-    std::vector<std::unique_ptr<Image>> mPostProcessImages;
-    std::shared_ptr<DescriptorSet> mPostProcessDescriptorSet;
     std::vector<Texture *> mSceneTextures;
+
+    BloomSettings mBloomSettings;
     b8 mEnablePostProcessing{true};
+    std::shared_ptr<ComputePipeline> mBloomDownsamplePipeline;
+    std::shared_ptr<ComputePipeline> mBloomUpsamplePipeline;
+    std::vector<Texture *> mBloomTextures;
+    u32 mBloomMipLevels{10};
+
+    std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
+        mBloomDownsampleDescriptorSets;
+    std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
+        mBloomUpsampleDescriptorSets;
+
+    std::shared_ptr<ComputePipeline> mCompositePipeline;
+    std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
+    std::vector<std::shared_ptr<Image>> mCompositeImages;
 
     Camera mCameraData;
 };

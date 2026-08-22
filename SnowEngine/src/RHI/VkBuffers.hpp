@@ -92,28 +92,36 @@ public:
 class VkImage : public Image {
 public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
-            VkFormat format, VkImageUsageFlags usage, VkImageLayout layout);
+            VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
+            u32 mipLevels = 1, bool separateViews = false);
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
-            VkFormat format, const void *data);
+            VkFormat format, const void *data, u32 mipLevels = 1,
+            bool separateViews = false);
     VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
             u32 height, VkFormat format);
     ~VkImage();
 
     void ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                      ImageLayout newLayout, RenderStage sourceStage,
-                      RenderStage destinationStage) override;
+                      ImageLayout newLayout, u32 baseMipLevel,
+                      u32 mipLevels) override;
+    void ChangeLayout(ImageLayout newLayout, u32 baseMipLevel,
+                      u32 mipLevels) override;
     void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 Image *dstImage) override;
 
     inline ::VkImage GetImage() const { return mImage; }
-    inline VkImageView GetImageView() const { return mImageView; }
-    inline VkImageLayout GetLayout() const { return mImageLayout; }
+    inline VkImageView GetImageView(u32 mipLevel = 0) const {
+        return mImageViews[mipLevel];
+    }
+    inline VkImageLayout GetLayout(u32 mipLevel = 0) const {
+        return mImageLayouts[mipLevel];
+    }
     inline VkFormat GetFormat() const { return mFormat; }
     inline VkExtent2D GetExtent() const { return mExtent; }
 
 private:
     void CreateImage(VkImageUsageFlags usage);
-    void CreateImageView(VkImageAspectFlags aspectFlags);
+    void CreateImageView(VkImageAspectFlags aspectFlags, bool separateViews);
 
     std::shared_ptr<VkCore> mCore;
 
@@ -121,8 +129,9 @@ private:
     VkExtent2D mExtent;
     VkFormat mFormat;
     VkDeviceMemory mImageMemory{VK_NULL_HANDLE};
-    VkImageView mImageView;
-    VkImageLayout mImageLayout;
+    std::vector<VkImageView> mImageViews;
+    std::vector<VkImageLayout> mImageLayouts;
+    u32 mMipLevels{1};
 };
 
 template <typename T> class VkStorageBuffer : public VkBuffer {
