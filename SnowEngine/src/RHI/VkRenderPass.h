@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Graphics/RenderPass.h"
+#include "Graphics/Renderer/RenderPass.h"
 #include "RHI/VkBuffers.hpp"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"

@@ -373,17 +373,10 @@ void VkPipeline::MergeBindingMaps(
 
 void VkPipeline::MergePushConstantRanges(
     const std::vector<const VkShader *> &shaders) {
-    u32 currentOffset{0};
     for (const auto &shader : shaders) {
-        const auto &shaderPushConstantRanges = shader->GetPushConstantRanges();
-        for (const auto &[name, range] : shaderPushConstantRanges) {
-
+        for (const auto &[name, range] : shader->GetPushConstantRanges()) {
             if (mPushConstantRanges.find(name) == mPushConstantRanges.end()) {
-                VkPushConstantRange adjustedRange = range;
-                adjustedRange.offset += currentOffset;
-
-                mPushConstantRanges[name] = {shader->GetStage(), adjustedRange};
-                currentOffset += adjustedRange.size;
+                mPushConstantRanges[name] = {shader->GetStage(), range};
             } else {
                 LOG_ERROR("Push constant range conflict for name: {}", name);
             }

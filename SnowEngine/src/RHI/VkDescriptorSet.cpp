@@ -1,5 +1,6 @@
 #include "VkDescriptorSet.hpp"
 
+#include "RHI/VkImage.h"
 #include "RHI/VkPipeline.h"
 #include "RHI/VkUtils.h"
 
@@ -146,7 +147,7 @@ void VkDescriptorSet::BindUniformBuffer(u32 binding,
     VkDescriptorBufferInfo bufferInfo{};
     bufferInfo.buffer = vkBuffer->GetBuffer();
     bufferInfo.offset = offset;
-    bufferInfo.range = range ? range : VK_WHOLE_SIZE;
+    bufferInfo.range = range;
 
     VkWriteDescriptorSet descriptorWrite{};
     descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -154,6 +155,45 @@ void VkDescriptorSet::BindUniformBuffer(u32 binding,
     descriptorWrite.dstBinding = binding;
     descriptorWrite.dstArrayElement = 0;
     descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    descriptorWrite.descriptorCount = 1;
+    descriptorWrite.pBufferInfo = &bufferInfo;
+
+    vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
+                           nullptr);
+}
+
+void VkDescriptorSet::BindStorageBuffer(const std::string &binding,
+                                        const StorageBufferImpl *buffer,
+                                        u32 frameIndex, VkDeviceSize offset,
+                                        VkDeviceSize range) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for storage buffer: {}", binding);
+        return;
+    }
+
+    u32 bindingIndex = it->second;
+    BindStorageBuffer(bindingIndex, buffer, frameIndex, offset, range);
+}
+
+void VkDescriptorSet::BindStorageBuffer(u32 binding,
+                                        const StorageBufferImpl *buffer,
+                                        u32 frameIndex, VkDeviceSize offset,
+                                        VkDeviceSize range) const {
+    const VkStorageBuffer *vkBuffer =
+        reinterpret_cast<const VkStorageBuffer *>(buffer);
+
+    VkDescriptorBufferInfo bufferInfo{};
+    bufferInfo.buffer = vkBuffer->GetBuffer();
+    bufferInfo.offset = offset;
+    bufferInfo.range = range;
+
+    VkWriteDescriptorSet descriptorWrite{};
+    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    descriptorWrite.dstSet = mDescriptorSets[frameIndex];
+    descriptorWrite.dstBinding = binding;
+    descriptorWrite.dstArrayElement = 0;
+    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     descriptorWrite.descriptorCount = 1;
     descriptorWrite.pBufferInfo = &bufferInfo;
 

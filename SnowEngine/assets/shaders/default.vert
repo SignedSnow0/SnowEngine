@@ -17,11 +17,11 @@ layout (set = 0, binding = 0) uniform Camera {
 layout(push_constant) uniform PushConstants {
     mat4 modelMatrix;
     mat4 TransposeInverseModel;
-} pushConstants;
+} vertexPushConstants;
 
 void main() {   
-    fragPosition = vec3(pushConstants.modelMatrix * vec4(inPosition, 1.0));
-    fragNormal = normalize(mat3(pushConstants.TransposeInverseModel) * inNormal);
+    fragPosition = vec3(vertexPushConstants.modelMatrix * vec4(inPosition, 1.0));
+    fragNormal = normalize(mat3(vertexPushConstants.TransposeInverseModel) * inNormal);
     fragTexCoords = inTexCoords;
 
     gl_Position = camera.proj * camera.view * vec4(fragPosition, 1.0);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <entt/entt.hpp>
+#include <functional>
 
 #include "Core/Entity.hpp"
 
@@ -21,7 +22,28 @@ public:
             });
     }
 
+    template <typename TComponent, auto Candidate> void GlobalOnCreate() {
+        mRegistry.on_construct<TComponent>()
+            .template connect<&Scene::GlobalAdapter<Candidate>>();
+    }
+
+    template <typename TComponent, auto Candidate> void GlobalOnUpdate() {
+        mRegistry.on_update<TComponent>()
+            .template connect<&Scene::GlobalAdapter<Candidate>>();
+    }
+
+    template <typename TComponent, auto Candidate> void GlobalOnRemove() {
+        mRegistry.on_destroy<TComponent>()
+            .template connect<&Scene::GlobalAdapter<Candidate>>();
+    }
+
 private:
+    template <auto Candidate>
+    static void GlobalAdapter(entt::registry &registry, entt::entity handle) {
+        Entity entity(handle, registry);
+        std::invoke(Candidate, entity);
+    }
+
     entt::registry mRegistry;
 };
 } // namespace SnowEngine

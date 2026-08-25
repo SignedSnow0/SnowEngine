@@ -8,6 +8,7 @@ layout (binding = 0) uniform SkySettings {
     mat4 inverseViewProjection;
     vec3 sunDirection;
     float time;
+    float sunIntensity;
 } settings;
 
 // Simple hash for procedural noise
@@ -67,7 +68,7 @@ void main() {
     // 3. Sun Disc and Glow
     float sunDisc = smoothstep(0.998, 0.999, sunDot);
     float sunGlow = pow(max(sunDot, 0.0), 32.0) * 0.5;
-    vec3 sunColor = vec3(1.0, 0.95, 0.8) * (sunDisc * 50.0 + sunGlow);
+    vec3 sunColor = vec3(1.0, 0.95, 0.8) * (sunDisc * 50.0 + sunGlow) * settings.sunIntensity;
     skyColor += sunColor * max(upFactor, 0.0);
 
     // 4. Procedural Clouds (Only render above horizon)
@@ -83,10 +84,6 @@ void main() {
         vec3 cloudColor = vec3(1.0) * (0.5 + 0.5 * max(sunDot, 0.0));
         skyColor = mix(skyColor, cloudColor, cloudDensity * smoothstep(0.0, 0.2, upFactor));
     }
-
-    // 5. Tone mapping & Gamma correction
-    skyColor = skyColor / (skyColor + vec3(1.0)); // Reinhard tone mapping
-    skyColor = pow(skyColor, vec3(1.0 / 2.2));      // Linear to sRGB
 
     outColor = vec4(skyColor, 1.0);
 }

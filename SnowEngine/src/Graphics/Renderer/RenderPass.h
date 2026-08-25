@@ -3,8 +3,8 @@
 #include <memory>
 
 #include "Core/Types.h"
-#include "Graphics/CommandBuffer.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 class Pipeline;

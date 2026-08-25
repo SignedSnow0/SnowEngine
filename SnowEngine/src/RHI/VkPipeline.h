@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "Core/Types.h"
-#include "Graphics/Pipeline.h"
-#include "Graphics/RenderPass.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/RenderPass.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkRenderPass.h"
@@ -48,12 +48,6 @@ public:
         return mBindingMap;
     }
 
-    inline const std::map<std::string,
-                          std::pair<VkShaderStageFlags, VkPushConstantRange>> &
-    GetPushConstantRanges() const {
-        return mPushConstantRanges;
-    }
-
 protected:
     VkPipeline(std::shared_ptr<VkCore> vkCore,
                std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
@@ -61,7 +55,7 @@ protected:
                std::map<std::string, std::pair<u32, u32>> bindingMap)
         : mVkCore(vkCore),
           mDescriptorSetLayoutBindings(descriptorSetLayoutBindings),
-          mBindingMap(bindingMap), mPushConstantRanges() {}
+          mBindingMap(bindingMap) {}
 
     void CreateDescriptorSetLayouts();
     void CreatePipelineLayout();
@@ -75,6 +69,7 @@ protected:
     std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
     std::map<std::string, std::pair<u32, u32>> mBindingMap;
+
     std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
         mPushConstantRanges;
 

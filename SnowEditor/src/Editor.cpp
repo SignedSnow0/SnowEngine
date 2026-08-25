@@ -135,16 +135,8 @@ void GuiLayer::OnRender() {
 }
 
 void GuiLayer::CreateGuiResources() {
-    uint32_t imageCount =
-        SnowEngine::Application::Get()->GetSurface()->GetImageCount();
     mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
         SnowEngine::Application::Get()->GetWindow(), mRenderPass));
-
-    // mSceneTextureIds.resize(imageCount);
-    // for (uint32_t i = 0; i < imageCount; i++) {
-    //     mSceneTextureIds[i] =
-    //     mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
-    //}
 }
 
 void GuiLayer::SetColorTheme() {
@@ -209,13 +201,6 @@ void GuiLayer::OnResize(
 void GuiLayer::ResizeViewport(const ImVec2 &size) {
     CreateSceneResources(static_cast<uint32_t>(size.x),
                          static_cast<uint32_t>(size.y));
-
-    // mViewportResizedEvent(mSceneFramebuffers);
-
-    // for (uint32_t i = 0; i < mSceneFramebuffers.size(); i++) {
-    //     mSceneTextureIds[i] =
-    //     mGui->SetSceneFramebuffer(mSceneFramebuffers[i]);
-    // }
 }
 
 void GuiLayer::DrawTitleBar() {

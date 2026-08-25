@@ -5,11 +5,11 @@
 #include "Core/Scene.h"
 #include "Core/Types.h"
 #include "Core/Window.h"
-#include "Graphics/CommandBuffer.h"
 #include "Graphics/Graphics.h"
-#include "Graphics/RenderPass.h"
-#include "Graphics/Surface.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 namespace Vulkan {
@@ -61,7 +61,7 @@ public:
     }
     Graphics *GetGraphicsLayer() const { return mGraphicsLayer; }
 
-    void SetActiveScene(const std::shared_ptr<Scene> &scene) { mScene = scene; }
+    void SetActiveScene(const std::shared_ptr<Scene> &scene);
 
     /**
      * @brief Start the application loop. This method will run until the default

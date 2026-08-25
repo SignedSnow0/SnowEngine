@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "Core/Types.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 class Surface;
@@ -23,8 +23,8 @@ public:
     virtual ~Framebuffer() = default;
 
     virtual uvec2 GetExtent() const = 0;
-    virtual Image *GetColorImage() = 0;
-    virtual Image *GetDepthImage() = 0;
+    virtual std::shared_ptr<Image> GetColorImage() = 0;
+    virtual std::shared_ptr<Image> GetDepthImage() = 0;
 
 protected:
     Framebuffer() = default;

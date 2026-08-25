@@ -5,8 +5,7 @@
 namespace SnowEngine {
 Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex)
     : mPipeline(pipeline) {
-    std::shared_ptr<Vulkan::VkCore> vkCore =
-        Application::Get()->GetGraphicsCore();
+    auto vkCore = Application::Get()->GetGraphicsCore();
     u32 count = Application::Get()->GetSurface()->GetImageCount();
 
     mDescriptorSet = std::unique_ptr<DescriptorSet>(

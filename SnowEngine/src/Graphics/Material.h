@@ -7,9 +7,9 @@
 #include "Core/Application.h"
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
-#include "Graphics/DescriptorSet.h"
-#include "Graphics/Pipeline.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 struct alignas(16) MaterialSettings {

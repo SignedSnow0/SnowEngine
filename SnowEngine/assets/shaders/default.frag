@@ -10,6 +10,12 @@ layout (set = 0, binding = 1) uniform CameraFrag {
     vec3 Position;
 } camera;
 
+layout (set = 0, binding = 2) uniform DirectionalLight {
+    vec3 Direction;
+    vec3 Color;
+    float Intensity;
+} light;
+
 layout (set = 1, binding = 0) uniform MaterialSettings {
     vec3 Color;
     vec3 EmissiveColor;
@@ -20,10 +26,15 @@ layout (set = 1, binding = 0) uniform MaterialSettings {
 
 layout (set = 1, binding = 1) uniform sampler2D albedo;
 
+layout (push_constant) uniform PushConstants {
+    uint numDirectionalLights;
+    uint numPointLights;
+    uint numSpotLights;
+} fragmentPushConstants;
+
 struct AmbientLight {
     vec3 Color;
     float Intensity;
-    
 };
 
 struct DiffuseLight {

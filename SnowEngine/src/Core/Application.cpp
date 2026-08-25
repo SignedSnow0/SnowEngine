@@ -5,11 +5,44 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
 
+#include "Core/Components.h"
 #include "Core/Logger.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
 Application *Application::sInstance{nullptr};
+
+void OnDirectionalLightRemoved(Entity entity) {
+    DirectionalLightComponent &lightComponent =
+        entity.GetComponent<DirectionalLightComponent>();
+    SnowEngine::Application::Get()->GetGraphicsLayer()->RemoveDirectionalLight(
+        lightComponent);
+}
+
+void OnPointLightRemoved(Entity entity) {
+    PointLightComponent &lightComponent =
+        entity.GetComponent<PointLightComponent>();
+    SnowEngine::Application::Get()->GetGraphicsLayer()->RemovePointLight(
+        lightComponent);
+}
+
+void OnSpotLightRemoved(Entity entity) {
+    SpotLightComponent &lightComponent =
+        entity.GetComponent<SpotLightComponent>();
+    SnowEngine::Application::Get()->GetGraphicsLayer()->RemoveSpotLight(
+        lightComponent);
+}
+
+void Application::SetActiveScene(const std::shared_ptr<Scene> &scene) {
+    mScene = scene;
+
+    mScene->GlobalOnRemove<DirectionalLightComponent,
+                           &OnDirectionalLightRemoved>();
+
+    mScene->GlobalOnRemove<PointLightComponent, &OnPointLightRemoved>();
+
+    mScene->GlobalOnRemove<SpotLightComponent, &OnSpotLightRemoved>();
+}
 
 void Application::Init(ApplicationSettings settings) {
     Logger::Init("SnowEngine.log");

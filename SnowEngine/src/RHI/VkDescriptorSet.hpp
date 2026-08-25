@@ -6,8 +6,8 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
-#include "Graphics/DescriptorSet.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/Texture.h"
 #include "RHI/VkBuffers.hpp"
 #include "RHI/VkCore.h"
 #include "RHI/VkPipeline.h"
@@ -59,11 +59,19 @@ public:
 protected:
     void BindUniformBuffer(const std::string &binding,
                            const UniformBufferImpl *buffer, u32 frameIndex,
-                           VkDeviceSize offset = 0,
-                           VkDeviceSize range = VK_WHOLE_SIZE) const override;
+                           VkDeviceSize offset,
+                           VkDeviceSize range) const override;
     void BindUniformBuffer(u32 binding, const UniformBufferImpl *buffer,
-                           u32 frameIndex, VkDeviceSize offset = 0,
-                           VkDeviceSize range = VK_WHOLE_SIZE) const override;
+                           u32 frameIndex, VkDeviceSize offset,
+                           VkDeviceSize range) const override;
+
+    void BindStorageBuffer(const std::string &binding,
+                           const StorageBufferImpl *buffer, u32 frameIndex,
+                           VkDeviceSize offset,
+                           VkDeviceSize range) const override;
+    void BindStorageBuffer(u32 binding, const StorageBufferImpl *buffer,
+                           u32 frameIndex, VkDeviceSize offset,
+                           VkDeviceSize range) const override;
 
 private:
     void CreateDescriptorPool(u32 count);

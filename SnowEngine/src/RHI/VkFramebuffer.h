@@ -5,8 +5,10 @@
 #include <vulkan/vulkan.h>
 
 #include "Core/Types.h"
-#include "Graphics/Framebuffer.h"
+#include "Graphics/Renderer/Framebuffer.h"
+#include "Graphics/Renderer/Texture.h"
 #include "RHI/VkCore.h"
+#include "RHI/VkImage.h"
 
 namespace SnowEngine::Vulkan {
 class VkSurface;
@@ -17,15 +19,15 @@ class VkFramebuffer : public Framebuffer {
 public:
     VkFramebuffer(std::shared_ptr<VkCore> core,
                   std::shared_ptr<VkRenderPass> renderPass,
-                  std::unique_ptr<VkImage> image,
-                  std::unique_ptr<VkImage> depthImage = nullptr);
+                  std::shared_ptr<VkImage> image,
+                  std::shared_ptr<VkImage> depthImage = nullptr);
     ~VkFramebuffer();
 
-    Image *GetColorImage() override {
-        return reinterpret_cast<Image *>(mImage.get());
+    std::shared_ptr<Image> GetColorImage() override {
+        return std::static_pointer_cast<Image>(mImage);
     }
-    Image *GetDepthImage() override {
-        return reinterpret_cast<Image *>(mDepthImage.get());
+    std::shared_ptr<Image> GetDepthImage() override {
+        return std::static_pointer_cast<Image>(mDepthImage);
     }
 
     inline ::VkFramebuffer GetFramebuffer() const { return mFramebuffer; }
@@ -36,13 +38,13 @@ public:
 private:
     void CreateFramebuffer();
 
-    void Resize(std::unique_ptr<VkImage> image,
-                std::unique_ptr<VkImage> depthImage);
+    void Resize(std::shared_ptr<VkImage> image,
+                std::shared_ptr<VkImage> depthImage);
 
     std::shared_ptr<VkCore> mCore;
 
-    std::unique_ptr<VkImage> mImage;
-    std::unique_ptr<VkImage> mDepthImage;
+    std::shared_ptr<VkImage> mImage;
+    std::shared_ptr<VkImage> mDepthImage;
     std::shared_ptr<VkRenderPass> mRenderPass;
 
     ::VkFramebuffer mFramebuffer;

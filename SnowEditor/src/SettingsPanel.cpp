@@ -13,6 +13,9 @@ void SettingsPanel::Render() {
             Controls::Vec3("Sun direction", skySettings.SunDirection,
                            glm::vec3(0.0f), 0.01f, -1.0f, 1.0f);
 
+            Controls::Scalar("Sun intensity", skySettings.SunIntensity, 1.0f,
+                             0.1f, 0.0f);
+
             Controls::Scalar("Time", skySettings.Time, 0.0f, 0.1f, 0.0f,
                              FLT_MAX);
 
@@ -25,17 +28,20 @@ void SettingsPanel::Render() {
 
             SnowEngine::BloomSettings bloomSettings =
                 graphics->GetBloomSettings();
-
             Controls::Scalar("Treshold", bloomSettings.Treshold, 1.0f, 0.01f,
                              0.0f, FLT_MAX, 0, "%.3f");
             Controls::Scalar("Bloom Radius", bloomSettings.Radius, 0.005f,
                              0.01f, 0.0f, FLT_MAX, 0, "%.3f");
-            Controls::Scalar("Bloom Intensity", bloomSettings.Intensity, 0.05f,
-                             0.01f, 0.0f, FLT_MAX, 0, "%.3f");
-            Controls::Scalar("Exposure", bloomSettings.Exposure, 1.0f, 0.01f,
-                             0.0, FLT_MAX, 0, "%.3f");
-
             graphics->SetBloomSettings(bloomSettings);
+
+            SnowEngine::CompositeSettings compositeSettings =
+                graphics->GetCompositeSettings();
+            Controls::Scalar("Bloom Intensity",
+                             compositeSettings.BloomIntensity, 1.0f, 0.1f,
+                             0.0f);
+            Controls::Scalar("Exposure", compositeSettings.Exposure, 1.0f,
+                             0.01f, 0.0, FLT_MAX, 0, "%.3f");
+            graphics->SetCompositeSettings(compositeSettings);
         }
     }
     ImGui::End();

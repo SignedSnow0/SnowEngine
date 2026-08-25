@@ -1,7 +1,6 @@
 #include "Gui.h"
 
 #include "Core/Application.h"
-
 #include "RHI/VkGui.h"
 
 namespace SnowEngine {

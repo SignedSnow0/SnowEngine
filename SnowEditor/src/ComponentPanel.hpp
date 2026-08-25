@@ -12,8 +12,8 @@ public:
     ComponentPanel(std::optional<SnowEngine::Entity> *selectedEntity)
         : mSelectedEntity(selectedEntity) {}
 
-    bool Draw() {
-        bool modified = false;
+    b8 Draw() {
+        b8 modified = false;
 
         if (ImGui::Begin("Component") && mSelectedEntity->has_value()) {
             SnowEngine::Entity entity = mSelectedEntity->value();
@@ -29,6 +29,26 @@ public:
                 SnowEngine::ModelComponent &modelComponent =
                     entity.GetComponent<SnowEngine::ModelComponent>();
                 modified |= Draw(entity, modelComponent);
+            } else if (std::any_cast<SnowEngine::DirectionalLightComponent>(
+                           &mSelectedComponent) &&
+                       entity.HasComponent<
+                           SnowEngine::DirectionalLightComponent>()) {
+                SnowEngine::DirectionalLightComponent &lightComponent =
+                    entity
+                        .GetComponent<SnowEngine::DirectionalLightComponent>();
+                modified |= Draw(entity, lightComponent);
+            } else if (std::any_cast<SnowEngine::PointLightComponent>(
+                           &mSelectedComponent) &&
+                       entity.HasComponent<SnowEngine::PointLightComponent>()) {
+                SnowEngine::PointLightComponent &lightComponent =
+                    entity.GetComponent<SnowEngine::PointLightComponent>();
+                modified |= Draw(entity, lightComponent);
+            } else if (std::any_cast<SnowEngine::SpotLightComponent>(
+                           &mSelectedComponent) &&
+                       entity.HasComponent<SnowEngine::SpotLightComponent>()) {
+                SnowEngine::SpotLightComponent &lightComponent =
+                    entity.GetComponent<SnowEngine::SpotLightComponent>();
+                modified |= Draw(entity, lightComponent);
             }
         }
         ImGui::End();
@@ -52,14 +72,14 @@ public:
 
 private:
     template <typename TComponent>
-    bool Draw(SnowEngine::Entity entity, TComponent &component) {
+    b8 Draw(SnowEngine::Entity entity, TComponent &component) {
         return false;
     }
 
     template <>
-    bool Draw<SnowEngine::TransformComponent>(
+    b8 Draw<SnowEngine::TransformComponent>(
         SnowEngine::Entity entity, SnowEngine::TransformComponent &component) {
-        bool modified = false;
+        b8 modified = false;
 
         ImGui::Text("Transform Component");
 
@@ -151,10 +171,9 @@ private:
     }
 
     template <>
-    bool
-    Draw<SnowEngine::ModelComponent>(SnowEngine::Entity entity,
-                                     SnowEngine::ModelComponent &component) {
-        bool modified = false;
+    b8 Draw<SnowEngine::ModelComponent>(SnowEngine::Entity entity,
+                                        SnowEngine::ModelComponent &component) {
+        b8 modified = false;
 
         if (ImGui::Button("Change Model")) {
             std::string filePath;
@@ -173,6 +192,9 @@ private:
             SnowEngine::Asset<SnowEngine::Model> model = component.Model;
             for (SnowEngine::Asset<SnowEngine::Material> &material :
                  model->Materials()) {
+                ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+
                 SnowEngine::MaterialSettings &settings =
                     material->GetMaterialSettings();
 
@@ -190,7 +212,7 @@ private:
                 }
             }
 
-            uint32_t childIndex = 0;
+            u32 childIndex = 0;
             for (SnowEngine::Asset<SnowEngine::Model> &child :
                  model->Children()) {
                 ImGui::PushID(childIndex);
@@ -229,6 +251,154 @@ private:
             ImGui::EndTable();
         }
 
+        return modified;
+    }
+
+    template <>
+    b8 Draw<SnowEngine::DirectionalLightComponent>(
+        SnowEngine::Entity entity,
+        SnowEngine::DirectionalLightComponent &component) {
+        b8 modified = false;
+
+        ImGui::Text("Directional Light Component");
+
+        if (ImGui::BeginTable("DirectionalLightTable", 2)) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Direction");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Direction");
+            modified |= Controls::Vec3("", component.Light.direction);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Color");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Color");
+            modified |= Controls::Vec3("", component.Light.color);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Intensity");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Intensity");
+            modified |= Controls::Scalar("", component.Light.intensity, 0.0f,
+                                         0.1f, 0.0f);
+            ImGui::PopID();
+
+            ImGui::EndTable();
+        }
+
+        component.Modified = modified;
+        return modified;
+    }
+
+    template <>
+    b8 Draw<SnowEngine::PointLightComponent>(
+        SnowEngine::Entity entity, SnowEngine::PointLightComponent &component) {
+        b8 modified = false;
+
+        ImGui::Text("Point Light Component");
+
+        if (ImGui::BeginTable("PointLightTable", 2)) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Position");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Position");
+            modified |= Controls::Vec3("", component.Light.position);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Radius");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Radius");
+            modified |=
+                Controls::Scalar("", component.Light.radius, 0.0f, 0.1f, 0.0f);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Color");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Color");
+            modified |= Controls::Vec3("", component.Light.color);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Intensity");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Intensity");
+            modified |= Controls::Scalar("", component.Light.intensity, 0.0f,
+                                         0.1f, 0.0f);
+            ImGui::PopID();
+
+            ImGui::EndTable();
+        }
+
+        component.Modified = modified;
+        return modified;
+    }
+
+    template <>
+    b8 Draw<SnowEngine::SpotLightComponent>(
+        SnowEngine::Entity entity, SnowEngine::SpotLightComponent &component) {
+        b8 modified = false;
+
+        ImGui::Text("Spot Light Component");
+
+        if (ImGui::BeginTable("SpotLightTable", 2)) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Position");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Position");
+            modified |= Controls::Vec3("", component.Light.position);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Direction");
+            ImGui::TableNextColumn();
+            ImGui::PushID("Direction");
+            modified |= Controls::Vec3("", component.Light.direction);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Inner Cutoff");
+            ImGui::TableNextColumn();
+            ImGui::PushID("InnerCutoff");
+            modified |= Controls::Scalar("", component.Light.innerCutoff, 0.0f,
+                                         0.1f, 0.0f);
+            ImGui::PopID();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("Outer Cutoff");
+            ImGui::TableNextColumn();
+            ImGui::PushID("OuterCutoff");
+            modified |= Controls::Scalar("", component.Light.outerCutoff, 0.0f,
+                                         0.1f, 0.0f);
+            ImGui::PopID();
+
+            ImGui::EndTable();
+        }
+
+        component.Modified = modified;
         return modified;
     }
 

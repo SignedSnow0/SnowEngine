@@ -7,7 +7,8 @@
 #include <vulkan/vulkan.h>
 
 #include "Core/Types.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/Texture.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
@@ -17,6 +18,8 @@ VkImageLayout ConvertImageLayout(ImageLayout layout);
 std::pair<VkPipelineStageFlags, VkAccessFlags>
 GetBarrierFlagsForLayout(VkImageLayout layout);
 VkImageAspectFlags GetImageAspectFlags(VkFormat format);
+
+VkShaderStageFlagBits GetShaderStage(ShaderStage stage);
 
 std::pair<VkPipelineStageFlags, VkAccessFlags>
 GetBarrierFlagsForLayout(VkImageLayout layout);
@@ -32,16 +35,17 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
                               VkMemoryRequirements memRequirements);
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
-                           VkImageLayout newLayout, u32 mipLevels);
-void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
-                          VkFormat format, VkImageLayout oldLayout,
-                          VkImageLayout newLayout, u32 baseMipLevel = 0,
-                          u32 mipLevels = 1);
-void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
-                          VkFormat format,
-                          const std::vector<VkImageLayout> &currentMipLayouts,
-                          VkImageLayout newLayout, u32 baseMipLevel = 0,
-                          u32 mipLevels = 1);
+                           VkImageLayout newLayout, u32 baseMipLevel = 0,
+                           u32 mipLevels = 1);
+void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
+                           VkFormat format, VkImageLayout oldLayout,
+                           VkImageLayout newLayout, u32 baseMipLevel = 0,
+                           u32 mipLevels = 1);
+void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
+                           VkFormat format,
+                           const std::vector<VkImageLayout> &currentMipLayouts,
+                           VkImageLayout newLayout, u32 baseMipLevel = 0,
+                           u32 mipLevels = 1);
 void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                      VkFormat format, u32 width, u32 height, u32 mipLevels,
                      VkImageLayout oldLayout, VkImageLayout newLayout);

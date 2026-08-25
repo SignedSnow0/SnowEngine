@@ -7,13 +7,15 @@
 
 #include "Core/ILayer.h"
 #include "Core/Types.h"
-#include "Graphics/Buffers.hpp"
-#include "Graphics/DescriptorSet.h"
-#include "Graphics/Framebuffer.h"
-#include "Graphics/Pipeline.h"
-#include "Graphics/RenderPass.h"
-#include "Graphics/Surface.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Lights.h"
+#include "Graphics/Postprocessing.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/Framebuffer.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 struct Camera {
@@ -23,16 +25,19 @@ struct Camera {
 
 struct SkySettings {
     mat4 InverseViewProjection;
-    vec3 SunDirection{0.0f, 1.0f, 0.0f};
+    vec3 SunDirection{-1.0f, 0.5f, 1.0f};
     f32 Time{0.0f};
+    f32 SunIntensity{1.0f};
 };
 
-struct BloomSettings {
-    f32 Treshold{1.0f};
-    f32 Radius{0.005f};
-    f32 Intensity{1.0f};
+struct CompositeSettings {
+    f32 BloomIntensity{1.0f};
     f32 Exposure{1.0f};
 };
+
+struct DirectionalLightComponent;
+struct PointLightComponent;
+struct SpotLightComponent;
 
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 
@@ -53,19 +58,29 @@ public:
     void SetSkySettings(const SkySettings &skySettings) {
         mSkySettings = skySettings;
     }
-    b8 GetEnablePostProcessing() const { return mEnablePostProcessing; }
-    void SetEnablePostProcessing(b8 enablePostProcessing) {
-        mEnablePostProcessing = enablePostProcessing;
+    BloomSettings GetBloomSettings() const {
+        return mBloomPass.GetBloomSettings();
     }
-
-    BloomSettings GetBloomSettings() const { return mBloomSettings; }
-    void SetBloomSettings(BloomSettings bloomSettings) {
-        mBloomSettings = bloomSettings;
+    void SetBloomSettings(const BloomSettings &bloomSettings) {
+        mBloomPass.SetBloomSettings(bloomSettings);
+    }
+    CompositeSettings GetCompositeSettings() const {
+        return mCompositeSettings;
+    }
+    void SetCompositeSettings(const CompositeSettings &compositeSettings) {
+        mCompositeSettings = compositeSettings;
     }
 
     std::shared_ptr<Image> GetFinalCompositeImage(u32 frameIndex) const {
         return mCompositeImages[frameIndex];
     }
+
+    DirectionalLightComponent AddDirectionalLight();
+    PointLightComponent AddPointLight();
+    SpotLightComponent AddSpotLight();
+    void RemoveDirectionalLight(DirectionalLightComponent &lightComponent);
+    void RemovePointLight(PointLightComponent &lightComponent);
+    void RemoveSpotLight(SpotLightComponent &lightComponent);
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -83,7 +98,13 @@ private:
 
     std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
     std::unique_ptr<UniformBuffer<Camera>> mCameraUniformBuffer;
-    std::unique_ptr<UniformBuffer<glm::vec3>> mCameraFragUniformBuffer;
+    std::unique_ptr<UniformBuffer<vec3>> mCameraFragUniformBuffer;
+    std::unique_ptr<UniformBuffer<AmbientLight>> mAmbientLightUniformBuffer;
+
+    std::unique_ptr<StorageBuffer<DirectionalLight>>
+        mDirectionalLightStorageBuffer;
+    std::unique_ptr<StorageBuffer<PointLight>> mPointLightStorageBuffer;
+    std::unique_ptr<StorageBuffer<SpotLight>> mSpotLightStorageBuffer;
 
     SkySettings mSkySettings;
 
@@ -91,20 +112,12 @@ private:
     std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
 
-    std::vector<Texture *> mSceneTextures;
+    std::vector<std::shared_ptr<Texture>> mSceneTextures;
 
-    BloomSettings mBloomSettings;
-    b8 mEnablePostProcessing{true};
-    std::shared_ptr<ComputePipeline> mBloomDownsamplePipeline;
-    std::shared_ptr<ComputePipeline> mBloomUpsamplePipeline;
-    std::vector<Texture *> mBloomTextures;
-    u32 mBloomMipLevels{10};
+    BloomPass mBloomPass;
+    std::vector<std::shared_ptr<Texture>> mBloomTextures;
 
-    std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
-        mBloomDownsampleDescriptorSets;
-    std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
-        mBloomUpsampleDescriptorSets;
-
+    CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
     std::vector<std::shared_ptr<Image>> mCompositeImages;

@@ -3,6 +3,8 @@
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
 
+#include "RHI/VkImage.h"
+
 namespace SnowEngine::Vulkan {
 VkGui::VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
              std::shared_ptr<VkRenderPass> renderPass)

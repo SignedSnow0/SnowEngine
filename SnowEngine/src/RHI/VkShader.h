@@ -4,7 +4,7 @@
 #include <string>
 
 #include "Core/Types.h"
-#include "Graphics/Shader.h"
+#include "Graphics/Renderer/Shader.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {

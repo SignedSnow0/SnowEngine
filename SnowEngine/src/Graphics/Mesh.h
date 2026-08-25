@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "Core/Types.h"
-#include "Graphics/Buffers.hpp"
+#include "Graphics/Renderer/Buffers.hpp"
 #include "RHI/VkVertex.hpp"
 
 namespace SnowEngine {

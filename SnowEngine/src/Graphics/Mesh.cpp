@@ -7,8 +7,7 @@
 
 namespace SnowEngine {
 Mesh::Mesh(const Vulkan::Vertex *vertices, u32 vertexCount) {
-    std::shared_ptr<Vulkan::VkCore> vkCore =
-        Application::Get()->GetGraphicsCore();
+    auto vkCore = Application::Get()->GetGraphicsCore();
 
     mVertexBuffer =
         std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices, vertexCount);
@@ -16,8 +15,7 @@ Mesh::Mesh(const Vulkan::Vertex *vertices, u32 vertexCount) {
 
 Mesh::Mesh(const Vulkan::Vertex *vertices, u32 vertexCount, const u32 *indices,
            u32 indexCount) {
-    std::shared_ptr<Vulkan::VkCore> vkCore =
-        Application::Get()->GetGraphicsCore();
+    auto vkCore = Application::Get()->GetGraphicsCore();
 
     mVertexBuffer =
         std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices, vertexCount);

@@ -7,12 +7,12 @@
 
 #include "Core/IEvent.hpp"
 #include "Core/Types.h"
-#include "Graphics/Framebuffer.h"
-#include "Graphics/Surface.h"
-#include "RHI/VkBuffers.hpp"
+#include "Graphics/Renderer/Framebuffer.h"
+#include "Graphics/Renderer/Surface.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkFramebuffer.h"
+#include "RHI/VkImage.h"
 #include "RHI/VkRenderPass.h"
 
 typedef struct GLFWwindow GLFWwindow;

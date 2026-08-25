@@ -5,9 +5,9 @@
 #include <imgui.h>
 
 #include "Core/Types.h"
-#include "Graphics/CommandBuffer.h"
-#include "Graphics/Framebuffer.h"
-#include "Graphics/Gui.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Framebuffer.h"
+#include "Graphics/Renderer/Gui.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkDescriptorSet.hpp"

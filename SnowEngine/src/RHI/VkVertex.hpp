@@ -5,7 +5,7 @@
 #include <glm/glm.hpp>
 #include <vulkan/vulkan.h>
 
-#include "Graphics/Vertex.hpp"
+#include "Graphics/Renderer/Vertex.hpp"
 
 namespace SnowEngine::Vulkan {
 struct EmptyVertex : public IVertex {

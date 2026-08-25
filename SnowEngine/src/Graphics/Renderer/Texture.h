@@ -4,7 +4,7 @@
 #include <string>
 
 #include "Core/Types.h"
-#include "Graphics/CommandBuffer.h"
+#include "Graphics/Renderer/CommandBuffer.h"
 
 typedef u64 ImTextureID;
 
@@ -47,9 +47,11 @@ enum class ImageLayout {
 class Image {
 public:
     static Image *Create(u32 width, u32 height, ImageFormat format,
-                         const void *data, u32 mipLevels = 1,
-                         bool separateViews = false);
+                         const void *data,
+                         ImageLayout layout = ImageLayout::ShaderReadOnly,
+                         u32 mipLevels = 1, bool separateViews = false);
     static Image *Create(u32 width, u32 height, ImageFormat format,
+                         ImageLayout layout = ImageLayout::ShaderReadOnly,
                          u32 mipLevels = 1, bool separateViews = false);
     virtual ~Image() = default;
 

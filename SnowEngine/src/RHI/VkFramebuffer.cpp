@@ -1,15 +1,15 @@
 #include "VkFramebuffer.h"
 
-#include "RHI/VkBuffers.hpp"
+#include "RHI/VkImage.h"
 #include "RHI/VkRenderPass.h"
 
 namespace SnowEngine::Vulkan {
 VkFramebuffer::VkFramebuffer(std::shared_ptr<VkCore> core,
                              std::shared_ptr<VkRenderPass> renderPass,
-                             std::unique_ptr<VkImage> image,
-                             std::unique_ptr<VkImage> depthImage)
-    : mCore(core), mImage(std::move(image)), mRenderPass(renderPass),
-      mExtent(mImage->GetExtent()), mDepthImage(std::move(depthImage)) {
+                             std::shared_ptr<VkImage> image,
+                             std::shared_ptr<VkImage> depthImage)
+    : mCore(core), mRenderPass(renderPass), mImage(image),
+      mDepthImage(depthImage), mExtent(mImage->GetExtent()) {
     CreateFramebuffer();
 }
 
@@ -36,10 +36,10 @@ void VkFramebuffer::CreateFramebuffer() {
                                  &mFramebuffer));
 }
 
-void VkFramebuffer::Resize(std::unique_ptr<VkImage> image,
-                           std::unique_ptr<VkImage> depthImage) {
-    mImage = std::move(image);
-    mDepthImage = std::move(depthImage);
+void VkFramebuffer::Resize(std::shared_ptr<VkImage> image,
+                           std::shared_ptr<VkImage> depthImage) {
+    mImage = image;
+    mDepthImage = depthImage;
     mExtent = mImage->GetExtent();
 
     vkDestroyFramebuffer(mCore->GetDevice(), mFramebuffer, nullptr);

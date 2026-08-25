@@ -1,6 +1,6 @@
 #include "VkRenderPass.h"
 
-#include "RHI/VkBuffers.hpp"
+#include "RHI/VkImage.h"
 #include "RHI/VkSurface.h"
 
 namespace SnowEngine::Vulkan {

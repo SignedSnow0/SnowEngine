@@ -110,6 +110,20 @@ VkImageAspectFlags GetImageAspectFlags(VkFormat format) {
     }
 }
 
+VkShaderStageFlagBits GetShaderStage(ShaderStage stage) {
+    switch (stage) {
+    case ShaderStage::Vertex:
+        return VK_SHADER_STAGE_VERTEX_BIT;
+    case ShaderStage::Fragment:
+        return VK_SHADER_STAGE_FRAGMENT_BIT;
+    case ShaderStage::Compute:
+        return VK_SHADER_STAGE_COMPUTE_BIT;
+    default:
+        LOG_ERROR("Unsupported shader stage");
+        return VK_SHADER_STAGE_VERTEX_BIT;
+    }
+}
+
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {
@@ -177,7 +191,8 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
 
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
-                           VkImageLayout newLayout, u32 mipLevels) {
+                           VkImageLayout newLayout, u32 baseMipLevel,
+                           u32 mipLevels) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
         std::pair<VkPipelineStageFlags, VkAccessFlags> srcFlags =
             GetBarrierFlagsForLayout(oldLayout);
@@ -191,7 +206,7 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
         barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.image = image;
-        barrier.subresourceRange.baseMipLevel = 0;
+        barrier.subresourceRange.baseMipLevel = baseMipLevel;
         barrier.subresourceRange.levelCount = mipLevels;
         barrier.subresourceRange.baseArrayLayer = 0;
         barrier.subresourceRange.layerCount = 1;
@@ -204,10 +219,10 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
     });
 }
 
-void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
-                          VkFormat format, VkImageLayout oldLayout,
-                          VkImageLayout newLayout, u32 baseMipLevel,
-                          u32 mipLevels) {
+void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
+                           VkFormat format, VkImageLayout oldLayout,
+                           VkImageLayout newLayout, u32 baseMipLevel,
+                           u32 mipLevels) {
     std::pair<VkPipelineStageFlags, VkAccessFlags> srcFlags =
         GetBarrierFlagsForLayout(oldLayout);
     std::pair<VkPipelineStageFlags, VkAccessFlags> dstFlags =
@@ -256,11 +271,11 @@ void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
                          barriers.data());
 }
 
-void TransitionImageStage(::VkCommandBuffer cmd, ::VkImage image,
-                          VkFormat format,
-                          const std::vector<VkImageLayout> &currentMipLayouts,
-                          VkImageLayout newLayout, u32 baseMipLevel,
-                          u32 mipLevels) {
+void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
+                           VkFormat format,
+                           const std::vector<VkImageLayout> &currentMipLayouts,
+                           VkImageLayout newLayout, u32 baseMipLevel,
+                           u32 mipLevels) {
     if (mipLevels == 0)
         return;
 

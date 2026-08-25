@@ -6,7 +6,7 @@
 #include <vulkan/vulkan.h>
 
 #include "Core/Types.h"
-#include "Graphics/CommandBuffer.h"
+#include "Graphics/Renderer/CommandBuffer.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {

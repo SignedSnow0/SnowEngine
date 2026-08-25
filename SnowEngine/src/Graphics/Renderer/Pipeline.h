@@ -6,8 +6,8 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
-#include "Graphics/CommandBuffer.h"
-#include "Graphics/Shader.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Shader.h"
 #include "RHI/VkVertex.hpp"
 
 namespace SnowEngine {

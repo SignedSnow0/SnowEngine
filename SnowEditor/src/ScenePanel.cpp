@@ -3,7 +3,6 @@
 #include "ComponentPanel.hpp"
 
 namespace SnowEditor {
-
 void ScenePanel::Render() {
     std::shared_ptr<SnowEngine::Scene> scene =
         SnowEngine::Application::Get()->GetActiveScene();
@@ -51,6 +50,41 @@ void ScenePanel::Render() {
                                     model, filePath);
                             }
                         }
+                        if (!entity.HasComponent<
+                                SnowEngine::DirectionalLightComponent>() &&
+                            ImGui::MenuItem("Directional Light Component")) {
+                            auto light = SnowEngine::Application::Get()
+                                             ->GetGraphicsLayer()
+                                             ->AddDirectionalLight();
+                            entity.AddComponent<
+                                SnowEngine::DirectionalLightComponent>(light);
+
+                            mComponentPanel.SetSelectedComponent<
+                                SnowEngine::DirectionalLightComponent>();
+                        }
+                        if (!entity.HasComponent<
+                                SnowEngine::PointLightComponent>() &&
+                            ImGui::MenuItem("Point Light Component")) {
+                            auto light = SnowEngine::Application::Get()
+                                             ->GetGraphicsLayer()
+                                             ->AddPointLight();
+                            entity
+                                .AddComponent<SnowEngine::PointLightComponent>(
+                                    light);
+                            mComponentPanel.SetSelectedComponent<
+                                SnowEngine::PointLightComponent>();
+                        }
+                        if (!entity.HasComponent<
+                                SnowEngine::SpotLightComponent>() &&
+                            ImGui::MenuItem("Spot Light Component")) {
+                            auto light = SnowEngine::Application::Get()
+                                             ->GetGraphicsLayer()
+                                             ->AddSpotLight();
+                            entity.AddComponent<SnowEngine::SpotLightComponent>(
+                                light);
+                            mComponentPanel.SetSelectedComponent<
+                                SnowEngine::SpotLightComponent>();
+                        }
                         ImGui::EndMenu();
                     }
                     if (ImGui::MenuItem("Delete Entity")) {
@@ -76,6 +110,34 @@ void ScenePanel::Render() {
                     if (ImGui::IsItemClicked()) {
                         mComponentPanel
                             .SetSelectedComponent<SnowEngine::ModelComponent>();
+                        mSelectedEntity.emplace(entity);
+                    }
+                }
+
+                if (entity.HasComponent<
+                        SnowEngine::DirectionalLightComponent>()) {
+                    ImGui::Text("Directional Light");
+                    if (ImGui::IsItemClicked()) {
+                        mComponentPanel.SetSelectedComponent<
+                            SnowEngine::DirectionalLightComponent>();
+                        mSelectedEntity.emplace(entity);
+                    }
+                }
+
+                if (entity.HasComponent<SnowEngine::PointLightComponent>()) {
+                    ImGui::Text("Point Light");
+                    if (ImGui::IsItemClicked()) {
+                        mComponentPanel.SetSelectedComponent<
+                            SnowEngine::PointLightComponent>();
+                        mSelectedEntity.emplace(entity);
+                    }
+                }
+
+                if (entity.HasComponent<SnowEngine::SpotLightComponent>()) {
+                    ImGui::Text("Spot Light");
+                    if (ImGui::IsItemClicked()) {
+                        mComponentPanel.SetSelectedComponent<
+                            SnowEngine::SpotLightComponent>();
                         mSelectedEntity.emplace(entity);
                     }
                 }

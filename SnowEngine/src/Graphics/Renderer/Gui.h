@@ -7,9 +7,9 @@
 
 #include "Core/Types.h"
 #include "Core/Window.h"
-#include "Graphics/CommandBuffer.h"
-#include "Graphics/Framebuffer.h"
-#include "Graphics/RenderPass.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Framebuffer.h"
+#include "Graphics/Renderer/RenderPass.h"
 
 namespace SnowEngine {
 class Gui {

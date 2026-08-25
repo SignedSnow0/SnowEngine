@@ -4,8 +4,8 @@
 
 #include "Core/IEvent.hpp"
 #include "Core/Types.h"
-#include "Graphics/Framebuffer.h"
-#include "Graphics/RenderPass.h"
+#include "Graphics/Renderer/Framebuffer.h"
+#include "Graphics/Renderer/RenderPass.h"
 
 namespace SnowEngine {
 class Window;

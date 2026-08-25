@@ -9,7 +9,7 @@
 
 #include "Core/Application.h"
 #include "Core/Logger.h"
-#include "Graphics/Texture.h"
+#include "Graphics/Renderer/Texture.h"
 #include "RHI/VkVertex.hpp"
 
 namespace SnowEngine {
@@ -72,22 +72,22 @@ b8 GetPbrMaterialTextureBinding(const aiTextureType type,
     switch (type) {
     case aiTextureType_DIFFUSE:
     case aiTextureType_BASE_COLOR:
-        outBinding = "albedo";
+        outBinding = "albedoMap";
         return true;
     case aiTextureType_NORMALS:
-        outBinding = "normal";
+        outBinding = "normalMap";
         return true;
     case aiTextureType_GLTF_METALLIC_ROUGHNESS:
     case aiTextureType_METALNESS:
     case aiTextureType_DIFFUSE_ROUGHNESS:
-        outBinding = "metallicRoughness";
+        outBinding = "metallicRoughnessMap";
         return true;
     case aiTextureType_AMBIENT_OCCLUSION:
     case aiTextureType_LIGHTMAP:
-        outBinding = "ambientOcclusion";
+        outBinding = "ambientOcclusionMap";
         return true;
     case aiTextureType_EMISSIVE:
-        outBinding = "emission";
+        outBinding = "emissionMap";
         return true;
     default:
         return false;
@@ -226,11 +226,12 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
 
         LoadPbrMaterialSettings(materialAsset, material);
 
-        std::set<DefaultTexture> requiredTextures = {{"albedo", 255},
-                                                     {"normal", 255},
-                                                     {"metallicRoughness", 255},
-                                                     {"ambientOcclusion", 255},
-                                                     {"emission", 0}};
+        std::set<DefaultTexture> requiredTextures = {
+            {"albedoMap", 255},
+            {"normalMap", 255},
+            {"metallicRoughnessMap", 255},
+            {"ambientOcclusionMap", 255},
+            {"emissionMap", 0}};
 
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);

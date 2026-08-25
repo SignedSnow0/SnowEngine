@@ -210,20 +210,18 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         mBindingMap[resource.name] = {set, binding};
     }
 
-    u32 pushConstantsOffset{0};
     for (const spirv_cross::Resource &resource :
          resources.push_constant_buffers) {
         const spirv_cross::SPIRType &resourceType =
             glslCompiler.get_type(resource.base_type_id);
         u32 resourceSize = glslCompiler.get_declared_struct_size(resourceType);
+        u32 offset = glslCompiler.type_struct_member_offset(resourceType, 0);
 
         VkPushConstantRange range{};
         range.stageFlags = mStage;
-        range.offset = pushConstantsOffset;
-        range.size = resourceSize;
+        range.offset = offset;
+        range.size = resourceSize - offset;
         mPushConstantRanges[resource.name] = range;
-
-        pushConstantsOffset += resourceSize;
     }
 }
 } // namespace SnowEngine::Vulkan
