@@ -23,10 +23,14 @@ stbi_uc *LoadImage(const std::string &filePath, i32 *width, i32 *height,
     return data;
 }
 
-ImageSampler *ImageSampler::Create() {
+ImageSampler *ImageSampler::Create(AddressMode addressMode,
+                                   FilterMode filterMode,
+                                   BorderColor borderColor,
+                                   CompareOp compareOp) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
-    return new Vulkan::VkImageSampler(vkCore);
+    return new Vulkan::VkImageSampler(vkCore, addressMode, filterMode,
+                                      borderColor, compareOp);
 }
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
@@ -36,7 +40,7 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
 
     return new Vulkan::VkImage(
         vkCore, width, height, Vulkan::ConvertImageFormat(format),
-        Vulkan::ConvertImageLayout(layout), data, mipLevels, separateViews);
+        Vulkan::ConvertImageLayout(layout), data, 1, mipLevels, separateViews);
 }
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
@@ -47,7 +51,7 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
         vkCore, width, height, Vulkan::ConvertImageFormat(format),
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-        Vulkan::ConvertImageLayout(layout), mipLevels, separateViews);
+        Vulkan::ConvertImageLayout(layout), 1, mipLevels, separateViews);
 }
 
 Texture::Texture(const std::string &filePath) {
@@ -76,9 +80,14 @@ Texture::Texture(const void *data, u32 width, u32 height, ImageFormat format,
     mSampler = std::unique_ptr<ImageSampler>(ImageSampler::Create());
 }
 
-Texture::Texture(const std::shared_ptr<Image> &image)
-    : mImage(image),
-      mSampler(std::unique_ptr<ImageSampler>(ImageSampler::Create())) {}
+Texture::Texture(const std::shared_ptr<Image> &image, ImageSampler *sampler)
+    : mImage(image) {
+    if (sampler) {
+        mSampler = std::unique_ptr<ImageSampler>(sampler);
+    } else {
+        mSampler = std::unique_ptr<ImageSampler>(ImageSampler::Create());
+    }
+}
 
 ImTextureID Texture::GetImGuiTexture() {
     if (mImGuiTextureId == 0) {

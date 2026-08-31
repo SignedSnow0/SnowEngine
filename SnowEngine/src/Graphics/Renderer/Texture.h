@@ -21,9 +21,42 @@ enum class ImageFormat {
     D24_UNORM_S8_UINT
 };
 
+enum class FilterMode {
+    Nearest,
+    Linear,
+};
+
+enum class AddressMode {
+    Repeat,
+    MirroredRepeat,
+    ClampToEdge,
+    ClampToBorder,
+};
+
+enum class BorderColor {
+    TransparentBlack,
+    OpaqueBlack,
+    OpaqueWhite,
+};
+
+enum class CompareOp {
+    Never,
+    Less,
+    Equal,
+    LessOrEqual,
+    Greater,
+    NotEqual,
+    GreaterOrEqual,
+    Always,
+};
+
 class ImageSampler {
 public:
-    static ImageSampler *Create();
+    static ImageSampler *
+    Create(AddressMode addressMode = AddressMode::Repeat,
+           FilterMode filterMode = FilterMode::Linear,
+           BorderColor borderColor = BorderColor::OpaqueBlack,
+           CompareOp compareOp = CompareOp::Always);
     virtual ~ImageSampler() = default;
 
 protected:
@@ -73,7 +106,8 @@ public:
     Texture(const std::string &filePath);
     Texture(const void *data, u32 width, u32 height, ImageFormat format,
             u32 mipLevels = 1);
-    Texture(const std::shared_ptr<Image> &image);
+    Texture(const std::shared_ptr<Image> &image,
+            ImageSampler *sampler = nullptr);
 
     ImTextureID GetImGuiTexture();
 

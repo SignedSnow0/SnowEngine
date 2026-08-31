@@ -192,7 +192,7 @@ VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout, u32 baseMipLevel,
-                           u32 mipLevels) {
+                           u32 mipLevels, u32 layerCount) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
         std::pair<VkPipelineStageFlags, VkAccessFlags> srcFlags =
             GetBarrierFlagsForLayout(oldLayout);
@@ -206,13 +206,13 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
         barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.image = image;
+        barrier.subresourceRange.aspectMask = GetImageAspectFlags(format);
         barrier.subresourceRange.baseMipLevel = baseMipLevel;
         barrier.subresourceRange.levelCount = mipLevels;
         barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = 1;
+        barrier.subresourceRange.layerCount = layerCount;
         barrier.srcAccessMask = srcFlags.second;
         barrier.dstAccessMask = dstFlags.second;
-        barrier.subresourceRange.aspectMask = GetImageAspectFlags(format);
 
         vkCmdPipelineBarrier(commandBuffer, srcFlags.first, dstFlags.first, 0,
                              0, nullptr, 0, nullptr, 1, &barrier);
@@ -222,7 +222,7 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
 void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout, u32 baseMipLevel,
-                           u32 mipLevels) {
+                           u32 mipLevels, u32 layerCount) {
     std::pair<VkPipelineStageFlags, VkAccessFlags> srcFlags =
         GetBarrierFlagsForLayout(oldLayout);
     std::pair<VkPipelineStageFlags, VkAccessFlags> dstFlags =
@@ -240,7 +240,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         barrier.subresourceRange.baseMipLevel = baseMipLevel;
         barrier.subresourceRange.levelCount = 1;
         barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
+        barrier.subresourceRange.layerCount = layerCount;
         barrier.srcAccessMask = srcFlags.second;
         barrier.dstAccessMask = dstFlags.second;
 
@@ -261,7 +261,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         barriers[i].subresourceRange.baseMipLevel = baseMipLevel + i;
         barriers[i].subresourceRange.levelCount = 1;
         barriers[i].subresourceRange.baseArrayLayer = 0;
-        barriers[i].subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
+        barriers[i].subresourceRange.layerCount = layerCount;
         barriers[i].srcAccessMask = srcFlags.second;
         barriers[i].dstAccessMask = dstFlags.second;
     }
@@ -275,7 +275,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                            VkFormat format,
                            const std::vector<VkImageLayout> &currentMipLayouts,
                            VkImageLayout newLayout, u32 baseMipLevel,
-                           u32 mipLevels) {
+                           u32 mipLevels, u32 layerCount) {
     if (mipLevels == 0)
         return;
 
@@ -287,7 +287,6 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         u32 currentMip = baseMipLevel + i;
         VkImageLayout oldLayout = currentMipLayouts[currentMip];
 
-        // Skip mips that are already in the target layout
         if (oldLayout == newLayout)
             continue;
 
@@ -308,7 +307,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         barrier.subresourceRange.baseMipLevel = currentMip;
         barrier.subresourceRange.levelCount = 1;
         barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
+        barrier.subresourceRange.layerCount = layerCount;
         barrier.srcAccessMask = srcAccess;
         barrier.dstAccessMask = dstAccess;
 
@@ -324,87 +323,91 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
 
 void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                      VkFormat format, u32 width, u32 height, u32 mipLevels,
-                     VkImageLayout oldLayout, VkImageLayout newLayout) {
+                     u32 layerCount, VkImageLayout oldLayout,
+                     VkImageLayout newLayout) {
 
     auto [srcStageFlags, srcAccessFlags] = GetBarrierFlagsForLayout(oldLayout);
     auto [dstStageFlags, dstAccessFlags] = GetBarrierFlagsForLayout(newLayout);
 
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
-        i32 mipWidth = static_cast<i32>(width);
-        i32 mipHeight = static_cast<i32>(height);
         VkImageAspectFlags aspectMask = GetImageAspectFlags(format);
 
-        VkImageMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.image = image;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.subresourceRange.aspectMask = aspectMask;
-        barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = 1;
-        barrier.subresourceRange.levelCount = 1;
+        for (u32 layer = 0; layer < layerCount; ++layer) {
+            i32 mipWidth = static_cast<i32>(width);
+            i32 mipHeight = static_cast<i32>(height);
 
-        for (u32 i = 1; i < mipLevels; i++) {
-            barrier.subresourceRange.baseMipLevel = i - 1;
-            barrier.oldLayout =
-                (i == 1) ? oldLayout : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            barrier.srcAccessMask =
-                (i == 1) ? srcAccessFlags : VK_ACCESS_TRANSFER_WRITE_BIT;
-            barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            VkImageMemoryBarrier barrier{};
+            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            barrier.image = image;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.subresourceRange.aspectMask = aspectMask;
+            barrier.subresourceRange.baseArrayLayer = layer;
+            barrier.subresourceRange.layerCount = 1;
+            barrier.subresourceRange.levelCount = 1;
 
-            VkPipelineStageFlags stageBefore =
-                (i == 1) ? srcStageFlags : VK_PIPELINE_STAGE_TRANSFER_BIT;
+            for (u32 i = 1; i < mipLevels; i++) {
+                barrier.subresourceRange.baseMipLevel = i - 1;
+                barrier.oldLayout =
+                    (i == 1) ? oldLayout : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                barrier.srcAccessMask =
+                    (i == 1) ? srcAccessFlags : VK_ACCESS_TRANSFER_WRITE_BIT;
+                barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 
-            vkCmdPipelineBarrier(commandBuffer, stageBefore,
-                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
-                                 0, nullptr, 1, &barrier);
+                VkPipelineStageFlags stageBefore =
+                    (i == 1) ? srcStageFlags : VK_PIPELINE_STAGE_TRANSFER_BIT;
 
-            VkImageBlit blit{};
-            blit.srcOffsets[0] = {0, 0, 0};
-            blit.srcOffsets[1] = {mipWidth, mipHeight, 1};
-            blit.srcSubresource.aspectMask = aspectMask;
-            blit.srcSubresource.mipLevel = i - 1;
-            blit.srcSubresource.baseArrayLayer = 0;
-            blit.srcSubresource.layerCount = 1;
+                vkCmdPipelineBarrier(commandBuffer, stageBefore,
+                                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                                     nullptr, 0, nullptr, 1, &barrier);
 
-            blit.dstOffsets[0] = {0, 0, 0};
-            blit.dstOffsets[1] = {mipWidth > 1 ? mipWidth / 2 : 1,
-                                  mipHeight > 1 ? mipHeight / 2 : 1, 1};
-            blit.dstSubresource.aspectMask = aspectMask;
-            blit.dstSubresource.mipLevel = i;
-            blit.dstSubresource.baseArrayLayer = 0;
-            blit.dstSubresource.layerCount = 1;
+                VkImageBlit blit{};
+                blit.srcOffsets[0] = {0, 0, 0};
+                blit.srcOffsets[1] = {mipWidth, mipHeight, 1};
+                blit.srcSubresource.aspectMask = aspectMask;
+                blit.srcSubresource.mipLevel = i - 1;
+                blit.srcSubresource.baseArrayLayer = layer;
+                blit.srcSubresource.layerCount = 1;
 
-            vkCmdBlitImage(commandBuffer, image,
-                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
-                           VK_FILTER_LINEAR);
+                blit.dstOffsets[0] = {0, 0, 0};
+                blit.dstOffsets[1] = {mipWidth > 1 ? mipWidth / 2 : 1,
+                                      mipHeight > 1 ? mipHeight / 2 : 1, 1};
+                blit.dstSubresource.aspectMask = aspectMask;
+                blit.dstSubresource.mipLevel = i;
+                blit.dstSubresource.baseArrayLayer = layer;
+                blit.dstSubresource.layerCount = 1;
 
-            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                vkCmdBlitImage(commandBuffer, image,
+                               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                               VK_FILTER_LINEAR);
+
+                barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                barrier.newLayout = newLayout;
+                barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                barrier.dstAccessMask = dstAccessFlags;
+
+                vkCmdPipelineBarrier(
+                    commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    dstStageFlags, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+                if (mipWidth > 1)
+                    mipWidth /= 2;
+                if (mipHeight > 1)
+                    mipHeight /= 2;
+            }
+
+            barrier.subresourceRange.baseMipLevel = mipLevels - 1;
+            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
             barrier.newLayout = newLayout;
-            barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             barrier.dstAccessMask = dstAccessFlags;
 
             vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                  dstStageFlags, 0, 0, nullptr, 0, nullptr, 1,
                                  &barrier);
-
-            if (mipWidth > 1)
-                mipWidth /= 2;
-            if (mipHeight > 1)
-                mipHeight /= 2;
         }
-
-        barrier.subresourceRange.baseMipLevel = mipLevels - 1;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.newLayout = newLayout;
-        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = dstAccessFlags;
-
-        vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             dstStageFlags, 0, 0, nullptr, 0, nullptr, 1,
-                             &barrier);
     });
 }
 } // namespace SnowEngine::Vulkan

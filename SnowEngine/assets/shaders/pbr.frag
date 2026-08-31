@@ -1,5 +1,7 @@
 #version 450
 
+#define CASCADE_COUNT 4
+
 layout(location = 0) in vec3 fragPosition;
 layout(location = 1) in vec3 fragNormal;
 layout(location = 2) in vec2 fragTexCoords;
@@ -7,59 +9,60 @@ layout(location = 3) in mat3 fragTBN;
 
 layout(location = 0) out vec4 outColor;
 
-layout (set = 0, binding = 1) uniform CameraFrag { 
-    vec3 position; 
+layout(set = 0, binding = 1) uniform CameraFrag {
+    mat4 view;
+    vec3 position;
 } camera;
 
-layout (set = 0, binding = 2) uniform AmbientLight {
+layout(set = 0, binding = 2) uniform AmbientLight {
     vec3 color;
     float intensity;
 } ambientLight;
 
 struct DirectionalLight {
     vec3 direction;
-    float padding0;
     vec3 color;
     float intensity;
+    int shadowMapIndex;
 };
 
 struct PointLight {
     vec3 position;
-    float radius;
     vec3 color;
+    float radius;
     float intensity;
     float falloff;
-    vec3 padding0;
 };
 
 struct SpotLight {
     vec3 position;
-    float innerCutoff; // Cosine of inner cone angle
     vec3 direction;
-    float outerCutoff; // Cosine of outer cone angle
     vec3 color;
+    float innerCutoff;
+    float outerCutoff;
     float intensity;
     float radius;
     float falloff;
-    vec2 padding0;
 };
 
-// SSBOs aligned with std430 rules
-layout (std430, set = 0, binding = 3) readonly buffer DirectionalLights {
+layout(std430, set = 0, binding = 3) readonly buffer DirectionalLights {
     DirectionalLight lights[];
 } directionalLights;
 
-layout (std430, set = 0, binding = 4) readonly buffer PointLights {
+layout(std430, set = 0, binding = 4) readonly buffer PointLights {
     PointLight lights[];
 } pointLights;
 
-layout (std430, set = 0, binding = 5) readonly buffer SpotLights {
+layout(std430, set = 0, binding = 5) readonly buffer SpotLights {
     SpotLight lights[];
 } spotLights;
 
-// ----------------------------------------------------------------------------
-// Material Uniforms & Textures (Set 1: Object/Material Level Data)
-// ----------------------------------------------------------------------------
+layout(set = 0, binding = 6) uniform sampler2DArrayShadow shadowMapArray;
+
+layout(set = 0, binding = 7) uniform CascadeData {
+    mat4 lightSpaceMatrices[CASCADE_COUNT];
+    vec4 splitDepths[CASCADE_COUNT];
+} cascades;
 
 layout(set = 1, binding = 0) uniform MaterialSettings {
     vec3 color;
@@ -75,17 +78,13 @@ layout(set = 1, binding = 3) uniform sampler2D metallicRoughnessMap;
 layout(set = 1, binding = 4) uniform sampler2D ambientOcclusionMap;
 layout(set = 1, binding = 5) uniform sampler2D emissionMap;
 
-layout (push_constant) uniform PushConstants {
+layout(push_constant) uniform PushConstants {
     layout(offset = 128) uint numDirectionalLights;
     uint numPointLights;
     uint numSpotLights;
 } fragmentPushConstants;
 
 const float PI = 3.14159265359;
-
-// ----------------------------------------------------------------------------
-// Cook-Torrance PBR Functions
-// ----------------------------------------------------------------------------
 
 vec3 FresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
@@ -124,7 +123,6 @@ vec3 CalculateDirectLight(vec3 L, vec3 V, vec3 N, vec3 radiance, vec3 albedo, fl
 
     if (NdotL <= 0.0) return vec3(0.0);
 
-    // Cook-Torrance BRDF evaluation
     float NDF = DistributionGGX(N, H, roughness);
     float G = GeometrySmith(N, V, L, roughness);
     vec3 F = FresnelSchlick(max(dot(H, V), 0.0), F0);
@@ -139,39 +137,94 @@ vec3 CalculateDirectLight(vec3 L, vec3 V, vec3 N, vec3 radiance, vec3 albedo, fl
     return (kD * albedo / PI + specular) * radiance * NdotL;
 }
 
-// ----------------------------------------------------------------------------
-// Main Shading Function
-// ----------------------------------------------------------------------------
+float SampleCascade(vec3 worldPos, int cascadeIndex) {
+    vec4 clipPos =
+        cascades.lightSpaceMatrices[cascadeIndex] * vec4(worldPos, 1.0);
+    if (clipPos.w <= 0.0) {
+        return 1.0;
+    }
+
+    vec3 uvd = clipPos.xyz / clipPos.w * 0.5 + 0.5;
+    uvd.y = 1.0 - uvd.y;
+
+    if (uvd.z <= 0.0 || uvd.z >= 1.0 || uvd.x <= 0.0 || uvd.x >= 1.0 ||
+            uvd.y <= 0.0 || uvd.y >= 1.0) {
+        return 1.0;
+    }
+
+    vec2 texelSize = 1.0 / textureSize(shadowMapArray, 0).xy;
+    float depthBias = 2.0 * texelSize.x;
+
+    float shadow = 0.0;
+    for (int x = -1; x <= 0; ++x) {
+        for (int y = -1; y <= 0; ++y) {
+            vec2 offset = vec2(float(x), float(y)) * texelSize;
+            vec4 samplePos =
+                vec4(uvd.xy + offset, float(cascadeIndex), uvd.z - depthBias);
+            shadow += texture(shadowMapArray, samplePos);
+        }
+    }
+
+    return 1.0 - shadow * 0.25;
+}
+
+float CalculateCSMShadow(vec3 worldPos, float viewDepth) {
+    int cascadeIndex = CASCADE_COUNT - 1;
+    for (int i = 0; i < CASCADE_COUNT - 1; ++i) {
+        if (viewDepth < cascades.splitDepths[i].x) {
+            cascadeIndex = i;
+            break;
+        }
+    }
+
+    float thisShadow = SampleCascade(worldPos, cascadeIndex);
+
+    if (cascadeIndex >= CASCADE_COUNT - 1) {
+        return thisShadow;
+    }
+
+    float farSplit = cascades.splitDepths[cascadeIndex].x;
+    float blendBand = 1.0;
+    float frac = (farSplit - viewDepth) / blendBand;
+    float blend = clamp(frac, 0.0, 1.0);
+
+    int nextCascade = cascadeIndex + 1;
+    float nextShadow = SampleCascade(worldPos, nextCascade);
+
+    return mix(nextShadow, thisShadow, blend);
+}
 
 void main() {
-    // 1. Material Sampling
     vec3 albedoColor = texture(albedoMap, fragTexCoords).rgb * material.color;
     float metallic = texture(metallicRoughnessMap, fragTexCoords).b * material.metallicFactor;
     float roughness = texture(metallicRoughnessMap, fragTexCoords).g * material.roughnessFactor;
     float ao = texture(ambientOcclusionMap, fragTexCoords).r;
     vec3 emissionLight = texture(emissionMap, fragTexCoords).rgb * material.emissiveColor * material.emissiveFactor;
 
-    // Normal mapping to world space
     vec3 N = texture(normalMap, fragTexCoords).rgb * 2.0 - 1.0;
     N = normalize(fragTBN * N);
 
     vec3 V = normalize(camera.position - fragPosition);
 
-    // Base reflectivity parameter F0 (0.04 for dielectrics, tinted for metals)
     vec3 F0 = mix(vec3(0.04), albedoColor, metallic);
 
     vec3 Lo = vec3(0.0);
 
-    // 2. Directional Lights Integration
+    float viewDepth = -(camera.view * vec4(fragPosition, 1.0)).z;
+
     for (uint i = 0u; i < fragmentPushConstants.numDirectionalLights; ++i) {
         DirectionalLight light = directionalLights.lights[i];
         vec3 L = normalize(-light.direction);
         vec3 radiance = light.color * light.intensity;
 
-        Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
+        float shadowVisibility = 1.0;
+        if (light.shadowMapIndex >= 0) {
+            shadowVisibility = CalculateCSMShadow(fragPosition, viewDepth);
+        }
+
+        Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0) * shadowVisibility;
     }
 
-    // 3. Point Lights Integration
     for (uint i = 0u; i < fragmentPushConstants.numPointLights; ++i) {
         PointLight light = pointLights.lights[i];
         vec3 lightDir = light.position - fragPosition;
@@ -180,8 +233,7 @@ void main() {
         if (distance > light.radius) continue;
 
         vec3 L = normalize(lightDir);
-        
-        // Inverse square distance attenuation with smooth radius cutoff
+
         float attenuation = 1.0 / (distance * distance + 1.0);
         float falloff = clamp(1.0 - pow(distance / light.radius, 4.0), 0.0, 1.0);
         vec3 radiance = light.color * light.intensity * attenuation * (falloff * falloff);
@@ -189,7 +241,6 @@ void main() {
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
     }
 
-    // 4. Spot Lights Integration
     for (uint i = 0u; i < fragmentPushConstants.numSpotLights; ++i) {
         SpotLight light = spotLights.lights[i];
         vec3 lightDir = light.position - fragPosition;
@@ -199,7 +250,6 @@ void main() {
 
         vec3 L = normalize(lightDir);
 
-        // Spot inner/outer angle attenuation
         float theta = dot(L, normalize(-light.direction));
         float epsilon = light.innerCutoff - light.outerCutoff;
         float spotIntensity = clamp((theta - light.outerCutoff) / epsilon, 0.0, 1.0);
@@ -213,7 +263,6 @@ void main() {
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
     }
 
-    // 5. Final Accumulation
     vec3 ambient = ambientLight.color * ambientLight.intensity * albedoColor * ao;
     vec3 finalColor = ambient + Lo + emissionLight;
 

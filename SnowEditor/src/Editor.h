@@ -7,6 +7,7 @@
 
 #include "AssetsPanel.h"
 #include "EditorCamera.hpp"
+#include "InspectorPanel.h"
 #include "Project.h"
 #include "ScenePanel.h"
 #include "SettingsPanel.h"
@@ -44,39 +45,40 @@ public:
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
-    virtual void OnUpdate(float dt) override;
-    virtual void OnRender() override;
+    virtual void OnUpdate(f32 dt) override;
+    virtual void OnRender(f32 dt) override;
+
+    const std::shared_ptr<EditorCamera> &GetEditorCamera() const {
+        return mEditorCamera;
+    }
 
 private:
-    void CreateSceneResources(uint32_t width, uint32_t height);
-    void CreateGuiResources();
-    void SetColorTheme();
     void DrawBorder(ImGuiViewport *viewport);
 
     void OnResize(const std::vector<std::shared_ptr<SnowEngine::Framebuffer>>
                       &framebuffers);
 
-    void ResizeViewport(const ImVec2 &size);
     void DrawTitleBar();
 
     std::unique_ptr<SnowEngine::Gui> mGui;
     std::shared_ptr<SnowEngine::RenderPass> mRenderPass;
     std::vector<std::shared_ptr<SnowEngine::Framebuffer>> mFramebuffers;
     SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
-    uint32_t mSubscriptionId;
+    u32 mSubscriptionId;
 
     std::vector<ImTextureID> mSceneTextureIds;
 
     SnowEngine::SceneResizedEvent *mViewportResizedEvent;
-    bool mDraggingTitleBar{false};
+    b8 mDraggingTitleBar{false};
     ImVec2 mTitleBarDragOffset{0.0f, 0.0f};
 
     ScenePanel mScenePanel;
+    InspectorPanel mInspectorPanel;
     AssetsPanel mAssetsPanel;
     SettingsPanel mSettingsPanel;
 
     std::unique_ptr<Project> mProject;
 
-    EditorCamera mEditorCamera;
+    std::shared_ptr<EditorCamera> mEditorCamera;
 };
 } // namespace SnowEditor

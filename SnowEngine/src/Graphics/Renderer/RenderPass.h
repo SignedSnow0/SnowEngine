@@ -45,11 +45,22 @@ static_assert(std::is_standard_layout_v<ClearValue>,
 static_assert(sizeof(ClearValue) == 16,
               "ClearValue size should match 16 bytes");
 
+enum class AttachmentUsage {
+    Color,
+    Depth,
+    Stencil,
+    DepthStencil,
+};
+
+struct RenderPassAttachment {
+    ImageFormat Format;
+    ImageLayout Layout;
+    AttachmentUsage Usage;
+    b8 Sampled;
+};
+
 class RenderPass {
 public:
-    // static RenderPass *Create(ImageFormat colorFormat);
-    // static RenderPass *Create(ImageFormat colorFormat, ImageFormat
-    // depthFormat);
     virtual ~RenderPass() = default;
 
     virtual void Begin(const std::shared_ptr<CommandBuffer> &commandBuffer,

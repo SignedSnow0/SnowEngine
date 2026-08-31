@@ -232,7 +232,7 @@ void VkSurface::CreateImages(
             depthImages.push_back(std::make_unique<VkImage>(
                 mCore, mExtent.width, mExtent.height, VK_FORMAT_D32_SFLOAT,
                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL));
+                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 1, 1, false));
 
         } else {
             depthImages.push_back(nullptr);
@@ -248,7 +248,7 @@ void VkSurface::CreateFramebuffers(std::shared_ptr<VkRenderPass> renderPass) {
     for (size_t i = 0; i < colorImages.size(); i++) {
         mFramebuffers.push_back(std::make_shared<VkFramebuffer>(
             mCore, renderPass, std::move(colorImages[i]),
-            std::move(depthImages[i])));
+            std::move(depthImages[i]), std::nullopt));
     }
 }
 

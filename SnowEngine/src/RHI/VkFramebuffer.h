@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <vulkan/vulkan.h>
 
@@ -20,7 +21,8 @@ public:
     VkFramebuffer(std::shared_ptr<VkCore> core,
                   std::shared_ptr<VkRenderPass> renderPass,
                   std::shared_ptr<VkImage> image,
-                  std::shared_ptr<VkImage> depthImage = nullptr);
+                  std::shared_ptr<VkImage> depthImage,
+                  std::optional<u32> layerIndex);
     ~VkFramebuffer();
 
     std::shared_ptr<Image> GetColorImage() override {
@@ -49,6 +51,7 @@ private:
 
     ::VkFramebuffer mFramebuffer;
     VkExtent2D mExtent;
+    std::optional<u32> mLayerIndex;
 
     friend class VkSurface;
 };

@@ -1,9 +1,9 @@
 #version 450
 
-layout (binding = 0) uniform sampler2D uSourceTexture;
-layout (binding = 1, rgba16f) uniform writeonly image2D uOutputImage;
+layout(binding = 0) uniform sampler2D uSourceTexture;
+layout(binding = 1, rgba16f) uniform writeonly image2D uOutputImage;
 
-layout (push_constant) uniform Settings {
+layout(push_constant) uniform Settings {
     int uMipLevel;
     float treshold;
 } settings;
@@ -12,10 +12,10 @@ vec3 Threshold(vec3 color) {
     float brightness = max(color.r, max(color.g, color.b));
     float threshold = settings.treshold;
     float knee = 0.1;
-    
+
     float soft = clamp(brightness - threshold + knee, 0.0, 2.0 * knee);
     soft = (soft * soft) / (4.0 * knee + 0.00001);
-    
+
     float contribution = max(soft, brightness - threshold) / max(brightness, 0.00001);
     return color * contribution;
 }

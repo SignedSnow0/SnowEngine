@@ -15,10 +15,10 @@ class VkImage : public Image {
 public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
-            u32 mipLevels = 1, bool separateViews = false);
+            u32 arrayLayers, u32 mipLevels, bool separateViews);
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageLayout layout, const void *data,
-            u32 mipLevels = 1, bool separateViews = false);
+            u32 arrayLayers, u32 mipLevels, bool separateViews);
     VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
             u32 height, VkFormat format);
     ~VkImage();
@@ -32,8 +32,12 @@ public:
                 Image *dstImage) override;
 
     inline ::VkImage GetImage() const { return mImage; }
-    inline VkImageView GetImageView(u32 mipLevel = 0) const {
-        return mImageViews[mipLevel];
+    inline VkImageView GetImageView() const { return mGlobalImageView; }
+    inline VkImageView GetMipImageView(u32 mipLevel) const {
+        return mMipImageViews[mipLevel];
+    }
+    inline VkImageView GetArrayImageView(u32 arrayLayer) const {
+        return mLayerImageViews[arrayLayer];
     }
     inline VkImageLayout GetLayout(u32 mipLevel = 0) const {
         return mImageLayouts[mipLevel];
@@ -51,8 +55,11 @@ private:
     VkExtent2D mExtent;
     VkFormat mFormat;
     VkDeviceMemory mImageMemory{VK_NULL_HANDLE};
-    std::vector<VkImageView> mImageViews;
+    VkImageView mGlobalImageView{VK_NULL_HANDLE};
+    std::vector<VkImageView> mLayerImageViews;
+    std::vector<VkImageView> mMipImageViews;
     std::vector<VkImageLayout> mImageLayouts;
     u32 mMipLevels{1};
+    u32 mArrayLayers{1};
 };
 } // namespace SnowEngine::Vulkan

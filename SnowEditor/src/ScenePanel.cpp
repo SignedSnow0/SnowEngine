@@ -1,7 +1,5 @@
 #include "ScenePanel.h"
 
-#include "ComponentPanel.hpp"
-
 namespace SnowEditor {
 void ScenePanel::Render() {
     std::shared_ptr<SnowEngine::Scene> scene =
@@ -13,6 +11,7 @@ void ScenePanel::Render() {
             if (ImGui::MenuItem("Add entity")) {
                 SnowEngine::Entity newEntity = scene->CreateEntity();
                 newEntity.AddComponent<SnowEngine::TagComponent>("New Entity");
+                newEntity.AddComponent<SnowEngine::TransformComponent>();
                 mSelectedEntity.emplace(newEntity);
             }
             ImGui::EndPopup();
@@ -35,8 +34,7 @@ void ScenePanel::Render() {
                             ImGui::MenuItem("Transform Component")) {
                             entity
                                 .AddComponent<SnowEngine::TransformComponent>();
-                            mComponentPanel.SetSelectedComponent<
-                                SnowEngine::TransformComponent>();
+                            mSelectedEntity.emplace(entity);
                         }
                         if (!entity
                                  .HasComponent<SnowEngine::ModelComponent>() &&
@@ -59,8 +57,7 @@ void ScenePanel::Render() {
                             entity.AddComponent<
                                 SnowEngine::DirectionalLightComponent>(light);
 
-                            mComponentPanel.SetSelectedComponent<
-                                SnowEngine::DirectionalLightComponent>();
+                            mSelectedEntity.emplace(entity);
                         }
                         if (!entity.HasComponent<
                                 SnowEngine::PointLightComponent>() &&
@@ -71,8 +68,7 @@ void ScenePanel::Render() {
                             entity
                                 .AddComponent<SnowEngine::PointLightComponent>(
                                     light);
-                            mComponentPanel.SetSelectedComponent<
-                                SnowEngine::PointLightComponent>();
+                            mSelectedEntity.emplace(entity);
                         }
                         if (!entity.HasComponent<
                                 SnowEngine::SpotLightComponent>() &&
@@ -82,8 +78,7 @@ void ScenePanel::Render() {
                                              ->AddSpotLight();
                             entity.AddComponent<SnowEngine::SpotLightComponent>(
                                 light);
-                            mComponentPanel.SetSelectedComponent<
-                                SnowEngine::SpotLightComponent>();
+                            mSelectedEntity.emplace(entity);
                         }
                         ImGui::EndMenu();
                     }
@@ -95,60 +90,11 @@ void ScenePanel::Render() {
                     }
                     ImGui::EndPopup();
                 }
-
-                if (entity.HasComponent<SnowEngine::TransformComponent>()) {
-                    ImGui::Text("Transform");
-                    if (ImGui::IsItemClicked()) {
-                        mComponentPanel.SetSelectedComponent<
-                            SnowEngine::TransformComponent>();
-                        mSelectedEntity.emplace(entity);
-                    }
-                }
-
-                if (entity.HasComponent<SnowEngine::ModelComponent>()) {
-                    ImGui::Text("Model");
-                    if (ImGui::IsItemClicked()) {
-                        mComponentPanel
-                            .SetSelectedComponent<SnowEngine::ModelComponent>();
-                        mSelectedEntity.emplace(entity);
-                    }
-                }
-
-                if (entity.HasComponent<
-                        SnowEngine::DirectionalLightComponent>()) {
-                    ImGui::Text("Directional Light");
-                    if (ImGui::IsItemClicked()) {
-                        mComponentPanel.SetSelectedComponent<
-                            SnowEngine::DirectionalLightComponent>();
-                        mSelectedEntity.emplace(entity);
-                    }
-                }
-
-                if (entity.HasComponent<SnowEngine::PointLightComponent>()) {
-                    ImGui::Text("Point Light");
-                    if (ImGui::IsItemClicked()) {
-                        mComponentPanel.SetSelectedComponent<
-                            SnowEngine::PointLightComponent>();
-                        mSelectedEntity.emplace(entity);
-                    }
-                }
-
-                if (entity.HasComponent<SnowEngine::SpotLightComponent>()) {
-                    ImGui::Text("Spot Light");
-                    if (ImGui::IsItemClicked()) {
-                        mComponentPanel.SetSelectedComponent<
-                            SnowEngine::SpotLightComponent>();
-                        mSelectedEntity.emplace(entity);
-                    }
-                }
-
                 ImGui::TreePop();
             }
             ImGui::PopID();
         });
     }
     ImGui::End();
-
-    mComponentPanel.Draw();
 }
 } // namespace SnowEditor

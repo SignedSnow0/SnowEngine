@@ -10,8 +10,16 @@ namespace SnowEngine::Vulkan {
 class VkSurface;
 class VkImage;
 
+struct SubpassAttachmentReferences {
+    std::vector<VkAttachmentReference> colorReferences;
+    VkAttachmentReference depthReference{};
+    bool hasDepthAttachment = false;
+};
+
 class VkRenderPass : public RenderPass {
 public:
+    VkRenderPass(std::shared_ptr<VkCore> vkCore,
+                 const std::vector<RenderPassAttachment> &attachments);
     VkRenderPass(std::shared_ptr<VkCore> vkCore, VkFormat colorFormat,
                  VkFormat depthFormat = VK_FORMAT_UNDEFINED);
     VkRenderPass(std::shared_ptr<VkCore> vkCore, VkImage *image,
@@ -19,7 +27,7 @@ public:
     ~VkRenderPass();
 
     inline ::VkRenderPass GetRenderPass() const { return mRenderPass; }
-    inline bool HasDepthAttachment() const { return mHasDepthAttachment; }
+    inline b8 HasDepthAttachment() const { return mHasDepthAttachment; }
 
     void Begin(const std::shared_ptr<CommandBuffer> &commandBuffer,
                const std::shared_ptr<Framebuffer> &framebuffer,
@@ -28,6 +36,17 @@ public:
     End(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
 
 private:
+    std::vector<VkAttachmentDescription> CreateAttachmentDescriptions(
+        const std::vector<RenderPassAttachment> &attachments);
+    SubpassAttachmentReferences CreateAttachmentReferences(
+        const std::vector<RenderPassAttachment> &attachments);
+    std::vector<VkSubpassDependency> CreateSubpassDependencies(
+        const std::vector<RenderPassAttachment> &attachments);
+
+    void CreateRenderPass(
+        const std::vector<VkAttachmentDescription> &attachmentDescriptions,
+        const SubpassAttachmentReferences &attachmentRefs,
+        const std::vector<VkSubpassDependency> &subpassDependencies);
     void CreateRenderPass(VkFormat format, VkImageLayout initialLayout,
                           VkImageLayout finalLayout,
                           VkAccessFlags srcAccessMask,

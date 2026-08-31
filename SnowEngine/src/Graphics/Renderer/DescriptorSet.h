@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/Pipeline.h"
@@ -42,21 +44,23 @@ public:
                           buffer->GetCapacity() * sizeof(T));
     }
 
-    virtual void BindTexture(u32 binding, Texture *texture, u32 frameIndex,
-                             ImageLayout layout = ImageLayout::Undefined,
-                             u32 mipLevel = 0) const = 0;
-    virtual void BindTexture(const std::string &binding, Texture *texture,
-                             u32 frameIndex,
-                             ImageLayout layout = ImageLayout::Undefined,
-                             u32 mipLevel = 0) const = 0;
+    virtual void
+    BindTexture(u32 binding, Texture *texture, u32 frameIndex,
+                ImageLayout layout = ImageLayout::Undefined,
+                std::optional<u32> mipLevel = std::nullopt) const = 0;
+    virtual void
+    BindTexture(const std::string &binding, Texture *texture, u32 frameIndex,
+                ImageLayout layout = ImageLayout::Undefined,
+                std::optional<u32> mipLevel = std::nullopt) const = 0;
 
-    virtual void BindImage(u32 binding, Image *image, u32 frameIndex,
-                           ImageLayout layout = ImageLayout::Undefined,
-                           u32 mipLevel = 0) const = 0;
-    virtual void BindImage(const std::string &binding, Image *image,
-                           u32 frameIndex,
-                           ImageLayout layout = ImageLayout::Undefined,
-                           u32 mipLevel = 0) const = 0;
+    virtual void
+    BindImage(u32 binding, Image *image, u32 frameIndex,
+              ImageLayout layout = ImageLayout::Undefined,
+              std::optional<u32> mipLevel = std::nullopt) const = 0;
+    virtual void
+    BindImage(const std::string &binding, Image *image, u32 frameIndex,
+              ImageLayout layout = ImageLayout::Undefined,
+              std::optional<u32> mipLevel = std::nullopt) const = 0;
 
 protected:
     virtual void BindUniformBuffer(const std::string &binding,

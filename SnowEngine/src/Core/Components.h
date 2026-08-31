@@ -20,6 +20,7 @@ struct TransformComponent {
     vec3 Scale{1.0f, 1.0f, 1.0f};
 
     mat4 Model() const;
+    vec3 Direction() const;
 };
 
 struct ModelComponent {

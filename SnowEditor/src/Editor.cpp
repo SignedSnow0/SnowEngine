@@ -24,6 +24,8 @@ void Editor::OnInit() {
     SnowEngine::Graphics *graphicsLayer =
         new SnowEngine::Graphics(sceneResizedEvent);
     AddGraphicsLayer(graphicsLayer);
+
+    graphicsLayer->SetCamera(guiLayer->GetEditorCamera());
 }
 
 void Editor::OnShutdown() {}
@@ -41,8 +43,8 @@ void GuiLayer::OnAttach() {
     mSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&GuiLayer::OnResize, this, std::placeholders::_1));
 
-    CreateSceneResources(1920, 1080);
-    CreateGuiResources();
+    mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
+        SnowEngine::Application::Get()->GetWindow(), mRenderPass));
 
     mGui->LoadFont(
         "SnowEditor/assets/fonts/Be_Vietnam_Pro/BeVietnamPro-Regular.ttf", true,
@@ -53,7 +55,18 @@ void GuiLayer::OnAttach() {
     mGui->LoadIconFont("SnowEditor/assets/fonts/codicon/codicon.ttf",
                        glyphRanges, 16.0f);
 
-    SetColorTheme();
+    ImGuiStyle &style = ImGui::GetStyle();
+    style.FrameRounding = 4.0f;
+    style.GrabRounding = 2.0f;
+    style.ScrollbarSize = 12.0f;
+    style.ScrollbarRounding = 4.0f;
+    style.TabRounding = 0.0f;
+    style.ColorButtonPosition = ImGuiDir_Left;
+    style.DockingSeparatorSize = 1.0f;
+
+    Colors::SetDarkColorTheme();
+
+    mEditorCamera = std::make_shared<EditorCamera>();
 }
 
 void GuiLayer::OnDetach() {
@@ -68,9 +81,11 @@ void GuiLayer::OnDetach() {
     }
 }
 
-void GuiLayer::OnUpdate(float dt) {}
+void GuiLayer::OnUpdate(f32 dt) {}
 
-void GuiLayer::OnRender() {
+void GuiLayer::OnRender(f32 dt) {
+    u32 imageCount =
+        SnowEngine::Application::Get()->GetSurface()->GetImageCount();
     std::shared_ptr<SnowEngine::CommandBuffer> commandBuffer =
         SnowEngine::Application::Get()->GetCommandBuffer();
 
@@ -91,34 +106,26 @@ void GuiLayer::OnRender() {
     if (ImGui::Begin("Viewport")) {
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
         ImVec2 frambufferSize =
-            ImVec2(static_cast<float>(graphics->GetFramebufferSize().x),
-                   static_cast<float>(graphics->GetFramebufferSize().y));
+            ImVec2(static_cast<f32>(graphics->GetFramebufferSize().x),
+                   static_cast<f32>(graphics->GetFramebufferSize().y));
 
         if (viewportSize.x != frambufferSize.x ||
             viewportSize.y != frambufferSize.y) {
             mViewportResizedEvent->Invoke({viewportSize.x, viewportSize.y});
-            // ResizeViewport(viewportSize);
 
-            mSceneTextureIds.resize(
-                SnowEngine::Application::Get()->GetSurface()->GetImageCount());
-            for (uint32_t i = 0;
-                 i <
-                 SnowEngine::Application::Get()->GetSurface()->GetImageCount();
-                 i++) {
+            mSceneTextureIds.resize(imageCount);
+            for (u32 i = 0; i < imageCount; i++) {
                 mSceneTextureIds[i] =
                     mGui->SetSceneImage(graphics->GetOutputImage(i));
             }
 
-            mEditorCamera.Width = viewportSize.x;
-            mEditorCamera.Height = viewportSize.y;
+            mEditorCamera->Width = viewportSize.x;
+            mEditorCamera->Height = viewportSize.y;
         }
 
         if (ImGui::IsWindowFocused()) {
-            mEditorCamera.Update();
+            mEditorCamera->Update(dt);
         }
-
-        SnowEngine::Application::Get()->GetGraphicsLayer()->SetCameraData(
-            {mEditorCamera.ViewMatrix(), mEditorCamera.ProjectionMatrix()});
 
         ImGui::Image(mSceneTextureIds[commandBuffer->GetCurrentFrameIndex()],
                      viewportSize);
@@ -127,69 +134,13 @@ void GuiLayer::OnRender() {
     ImGui::PopStyleVar(3);
 
     mScenePanel.Render();
+    mInspectorPanel.Render(mScenePanel.GetSelectedEntity());
     mAssetsPanel.Render();
     mSettingsPanel.Render();
 
     mGui->End(commandBuffer);
     mRenderPass->End(commandBuffer);
 }
-
-void GuiLayer::CreateGuiResources() {
-    mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
-        SnowEngine::Application::Get()->GetWindow(), mRenderPass));
-}
-
-void GuiLayer::SetColorTheme() {
-    ImGuiStyle &style = ImGui::GetStyle();
-    ImVec4 *colors = style.Colors;
-
-    style.FrameRounding = 4.0f;
-    style.GrabRounding = 2.0f;
-
-    style.ScrollbarSize = 12.0f;
-    style.ScrollbarRounding = 4.0f;
-
-    style.TabRounding = 0.0f;
-
-    style.ColorButtonPosition = ImGuiDir_Left;
-
-    style.DockingSeparatorSize = 1.0f;
-
-    colors[ImGuiCol_Text] = Colors::Text;
-    colors[ImGuiCol_TextDisabled] = Colors::TextDisabled;
-    colors[ImGuiCol_PopupBg] = Colors::Background1; // TODO: 240 alpha
-    colors[ImGuiCol_Border] = Colors::Foreground4;
-    colors[ImGuiCol_FrameBg] = Colors::Background3;
-    colors[ImGuiCol_FrameBgHovered] = Colors::Background4;
-    colors[ImGuiCol_FrameBgActive] = Colors::Background5;
-    colors[ImGuiCol_TitleBg] = Colors::Background1;
-    colors[ImGuiCol_TitleBgActive] = Colors::Background3;
-    colors[ImGuiCol_TitleBgCollapsed] = Colors::Background1;
-    colors[ImGuiCol_ScrollbarBg] = Colors::Transparent;
-    colors[ImGuiCol_ScrollbarGrab] = Colors::Background3;
-    colors[ImGuiCol_ScrollbarGrabHovered] = Colors::Background4;
-    colors[ImGuiCol_ScrollbarGrabActive] = Colors::Background5;
-    colors[ImGuiCol_CheckMark] = Colors::Foreground4;
-    colors[ImGuiCol_CheckboxSelectedBg] = Colors::Background3;
-    colors[ImGuiCol_SliderGrab] = Colors::Background5;
-    colors[ImGuiCol_SliderGrabActive] = Colors::Background4;
-    colors[ImGuiCol_Button] = Colors::Background3;
-    colors[ImGuiCol_ButtonHovered] = Colors::Background4;
-    colors[ImGuiCol_ButtonActive] = Colors::Background5;
-    colors[ImGuiCol_Header] = Colors::Background2;
-    colors[ImGuiCol_HeaderHovered] = Colors::Background3;
-    colors[ImGuiCol_HeaderActive] = Colors::Background4;
-    colors[ImGuiCol_ResizeGrip] = Colors::Transparent;
-    colors[ImGuiCol_ResizeGripHovered] = Colors::Transparent;
-    colors[ImGuiCol_ResizeGripActive] = Colors::Transparent;
-    colors[ImGuiCol_InputTextCursor] = Colors::Text;
-    colors[ImGuiCol_TabHovered] = Colors::Background4;
-    colors[ImGuiCol_Tab] = Colors::Background2;
-    colors[ImGuiCol_TabSelected] = Colors::Background3;
-    colors[ImGuiCol_TabSelectedOverline] = Colors::Background4;
-}
-
-void GuiLayer::CreateSceneResources(uint32_t width, uint32_t height) {}
 
 void GuiLayer::OnResize(
     const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers) {
@@ -198,13 +149,8 @@ void GuiLayer::OnResize(
     mFramebuffers = framebuffers;
 }
 
-void GuiLayer::ResizeViewport(const ImVec2 &size) {
-    CreateSceneResources(static_cast<uint32_t>(size.x),
-                         static_cast<uint32_t>(size.y));
-}
-
 void GuiLayer::DrawTitleBar() {
-    float titlebarHeight = 32.0f;
+    f32 titlebarHeight = 32.0f;
     std::shared_ptr<SnowEngine::Window> window =
         SnowEngine::Application::Get()->GetWindow();
 
@@ -363,8 +309,8 @@ void GuiLayer::DrawTitleBar() {
         if (mDraggingTitleBar && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             ImVec2 mousePos = ImGui::GetMousePos();
             window->SetPos(
-                static_cast<int32_t>(mousePos.x - mTitleBarDragOffset.x),
-                static_cast<int32_t>(mousePos.y - mTitleBarDragOffset.y));
+                static_cast<i32>(mousePos.x - mTitleBarDragOffset.x),
+                static_cast<i32>(mousePos.y - mTitleBarDragOffset.y));
         }
 
         // Control buttons

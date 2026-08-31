@@ -3,26 +3,57 @@
 #include "Core/Application.h"
 
 namespace SnowEngine {
-Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex)
-    : mPipeline(pipeline) {
+Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex, bool isPbr)
+    : mPipeline(pipeline), mIsPbr(isPbr), mMaterialSettings(mIsPbr) {
     auto vkCore = Application::Get()->GetGraphicsCore();
     u32 count = Application::Get()->GetSurface()->GetImageCount();
 
     mDescriptorSet = std::unique_ptr<DescriptorSet>(
         DescriptorSet::Create(pipeline.Get(), setIndex, count));
 
-    mMaterialSettingsBuffer = std::unique_ptr<UniformBuffer<MaterialSettings>>(
-        UniformBuffer<MaterialSettings>::Create());
+    if (mIsPbr) {
+        mPbrMaterialSettingsBuffer =
+            std::unique_ptr<UniformBuffer<PbrMaterialSettings>>(
+                UniformBuffer<PbrMaterialSettings>::Create(
+                    &mMaterialSettings.Pbr));
 
-    for (u32 i = 0; i < count; i++) {
-        mDescriptorSet->BindUniformBuffer("MaterialSettings",
-                                          mMaterialSettingsBuffer.get(), i);
+        for (u32 i = 0; i < count; i++) {
+            mDescriptorSet->BindUniformBuffer(
+                "MaterialSettings", mPbrMaterialSettingsBuffer.get(), i);
+        }
+    } else {
+        mDefaultMaterialSettingsBuffer =
+            std::unique_ptr<UniformBuffer<DefaultMaterialSettings>>(
+                UniformBuffer<DefaultMaterialSettings>::Create(
+                    &mMaterialSettings.Default));
+
+        for (u32 i = 0; i < count; i++) {
+            mDescriptorSet->BindUniformBuffer(
+                "MaterialSettings", mDefaultMaterialSettingsBuffer.get(), i);
+        }
     }
 }
 
-void Material::SetMaterialSettings(const MaterialSettings &settings) {
-    mMaterialSettings = settings;
-    mMaterialSettingsBuffer->Update(&mMaterialSettings);
+void Material::SetMaterialSettings(const PbrMaterialSettings &settings) {
+    if (!mIsPbr) {
+        LOG_WARNING(
+            "Attempted to set PBR material settings on a non-PBR material.");
+        return;
+    }
+
+    mMaterialSettings.Pbr = settings;
+    mPbrMaterialSettingsBuffer->Update(&mMaterialSettings.Pbr);
+}
+
+void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
+    if (mIsPbr) {
+        LOG_WARNING(
+            "Attempted to set default material settings on a PBR material.");
+        return;
+    }
+
+    mMaterialSettings.Default = settings;
+    mDefaultMaterialSettingsBuffer->Update(&mMaterialSettings.Default);
 }
 
 void Material::Bind(std::shared_ptr<CommandBuffer> commandBuffer) const {

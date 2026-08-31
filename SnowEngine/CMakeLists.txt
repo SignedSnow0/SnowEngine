@@ -1,6 +1,5 @@
 project(SnowEngine)
 
-# Force Assimp to build as a shared library matching your DLL setup
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
@@ -39,6 +38,11 @@ target_link_libraries(${PROJECT_NAME}
     glfw
     assimp::assimp
     ${VULKAN_LIBRARIES}
+)
+
+target_compile_definitions(${PROJECT_NAME}
+    PUBLIC
+    GLM_FORCE_DEPTH_ZERO_TO_ONE
 )
 
 target_include_directories(${PROJECT_NAME}

@@ -109,7 +109,19 @@ void FlattenModel(const Asset<Model> &model, const mat4 &parentTransform,
 }
 
 Graphics::Graphics(SceneResizedEvent *framebufferResizedEvent)
-    : mFramebufferResizedEvent(framebufferResizedEvent), mBloomPass(10) {}
+    : mFramebufferResizedEvent(framebufferResizedEvent), mBloomPass(10),
+      mShadowMapping(2048, 4) {}
+
+void Graphics::SetSkySettings(const SkySettings &skySettings) {
+    mSkySettings = skySettings;
+
+    mSkyDirectionalLight->Light.Direction =
+        glm::normalize(-mSkySettings.SunPosition);
+    mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
+
+    mDirectionalLightStorageBuffer->Update(&mSkyDirectionalLight->Light,
+                                           mSkyDirectionalLight->Index);
+}
 
 DirectionalLightComponent Graphics::AddDirectionalLight() {
     auto component =
@@ -147,6 +159,11 @@ void Graphics::RemoveSpotLight(SpotLightComponent &lightComponent) {
     mSpotLightStorageBuffer->Remove(lightComponent.Index);
 }
 
+void Graphics::SetAmbientLightSettings(const AmbientLight &ambientLight) {
+    mAmbientLight = ambientLight;
+    mAmbientLightUniformBuffer->Update(&mAmbientLight);
+}
+
 void Graphics::OnAttach() {
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
     uvec2 framebufferSize = Application::Get()->GetSurface()->GetExtent();
@@ -165,13 +182,20 @@ void Graphics::OnAttach() {
     mResizedSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&Graphics::OnResize, this, std::placeholders::_1));
 
-    mCameraUniformBuffer =
-        std::unique_ptr<UniformBuffer<Camera>>(UniformBuffer<Camera>::Create());
-    mCameraFragUniformBuffer =
-        std::unique_ptr<UniformBuffer<vec3>>(UniformBuffer<vec3>::Create());
+    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
+         i++) {
+        mCameraUniformBuffers.push_back(
+            std::unique_ptr<UniformBuffer<CameraVert>>(
+                UniformBuffer<CameraVert>::Create()));
+
+        mCameraFragUniformBuffers.push_back(
+            std::unique_ptr<UniformBuffer<CameraFrag>>(
+                UniformBuffer<CameraFrag>::Create()));
+    }
 
     mAmbientLightUniformBuffer = std::unique_ptr<UniformBuffer<AmbientLight>>(
         UniformBuffer<AmbientLight>::Create());
+    mAmbientLightUniformBuffer->Update(&mAmbientLight);
 
     mDirectionalLightStorageBuffer =
         std::unique_ptr<StorageBuffer<DirectionalLight>>(
@@ -221,65 +245,113 @@ void Graphics::OnAttach() {
             mCompositePipeline.get(), 0,
             Application::Get()->GetSurface()->GetImageCount()));
 
+    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
+         i++) {
+        mCascadeDataUniformBuffers.push_back(
+            std::unique_ptr<UniformBuffer<CascadeData>>(
+                UniformBuffer<CascadeData>::Create()));
+    }
+
+    mSkyDirectionalLight = new DirectionalLightComponent(
+        mDirectionalLightStorageBuffer->GetCount());
+
+    mSkyDirectionalLight->Light.Direction =
+        glm::normalize(-mSkySettings.SunPosition);
+    mSkyDirectionalLight->Light.Color = vec3(1.0f, 0.98f, 0.95f);
+    mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
+    mSkyDirectionalLight->Light.ShadowMapIndex = 0;
+    mSkyDirectionalLight->Modified = true;
+
+    mDirectionalLightStorageBuffer->PushBack(&(mSkyDirectionalLight->Light));
+
     OnResize(framebufferSize);
 }
 
 void Graphics::OnDetach() {}
 
 void Graphics::OnUpdate(f32 dt) {
-    u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
+    u32 frameIndex = Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
 
-    mCameraUniformBuffer->Update(&mCameraData);
+    CameraVert cameraData{.View = mCamera->GetViewMatrix(),
+                          .Projection = mCamera->GetProjectionMatrix()};
 
-    glm::vec3 cameraPosition = glm::vec3(glm::inverse(mCameraData.View)[3]);
-    mCameraFragUniformBuffer->Update(&cameraPosition);
+    mCameraUniformBuffers[frameIndex]->Update(&cameraData);
+
+    CameraFrag cameraFrag;
+    cameraFrag.View = cameraData.View;
+    cameraFrag.Position = glm::vec3(glm::inverse(cameraData.View)[3]);
+    mCameraFragUniformBuffers[frameIndex]->Update(&cameraFrag);
 
     mSkySettings.InverseViewProjection =
-        glm::inverse(mCameraData.Projection * mCameraData.View);
+        glm::inverse(cameraData.Projection * cameraData.View);
 
     mSkyUniformBuffer->Update(&mSkySettings);
 
     auto scene = Application::Get()->GetActiveScene();
-    scene->ForEach<DirectionalLightComponent>(
-        [&](Entity entity, DirectionalLightComponent &light) {
-            if (light.Modified) {
+    scene->ForEach<TransformComponent, DirectionalLightComponent>(
+        [&](Entity entity, const TransformComponent &transform,
+            DirectionalLightComponent &light) {
+            vec3 direction = transform.Direction();
+            if (light.Light.Direction != direction || light.Modified) {
+                light.Light.Direction = direction;
+
+                light.Light.Direction = direction;
                 mDirectionalLightStorageBuffer->Update(&light.Light,
                                                        light.Index);
+
                 light.Modified = false;
             }
         });
 
-    scene->ForEach<PointLightComponent>(
-        [&](Entity entity, PointLightComponent &light) {
-            if (light.Modified) {
+    scene->ForEach<TransformComponent, PointLightComponent>(
+        [&](Entity entity, const TransformComponent &transform,
+            PointLightComponent &light) {
+            if (light.Light.Position != transform.Position || light.Modified) {
+                light.Light.Position = transform.Position;
+
                 mPointLightStorageBuffer->Update(&light.Light, light.Index);
                 light.Modified = false;
             }
         });
 
-    scene->ForEach<SpotLightComponent>(
-        [&](Entity entity, SpotLightComponent &light) {
-            if (light.Modified) {
+    scene->ForEach<TransformComponent, SpotLightComponent>(
+        [&](Entity entity, const TransformComponent &transform,
+            SpotLightComponent &light) {
+            vec3 direction = transform.Direction();
+
+            if (light.Light.Position != transform.Position ||
+                light.Light.Direction != direction || light.Modified) {
+                light.Light.Position = transform.Position;
+                light.Light.Direction = direction;
+
                 mSpotLightStorageBuffer->Update(&light.Light, light.Index);
                 light.Modified = false;
             }
         });
 }
 
-void Graphics::OnRender() {
+void Graphics::OnRender(f32 dt) {
+    if (!mCamera) {
+        return;
+    }
+
     std::shared_ptr<CommandBuffer> commandBuffer =
         Application::Get()->GetCommandBuffer();
     uvec2 extent =
         mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetExtent();
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
+    auto scene = Application::Get()->GetActiveScene();
+
+    mShadowMapping.Render(commandBuffer, scene, mCamera,
+                          mSkyDirectionalLight->Light);
+    CascadeData cascadeData = mShadowMapping.GetCascadeData();
+    mCascadeDataUniformBuffers[frameIndex]->Update(&cascadeData);
 
     mRenderPass->Begin(commandBuffer,
                        mFramebuffers[commandBuffer->GetCurrentFrameIndex()],
                        {ClearColorValue{0.0f, 0.0f, 0.0f, 1.0f},
                         ClearDepthStencilValue{1.0f, 0}});
-
-    auto scene = Application::Get()->GetActiveScene();
 
     std::vector<DrawData> drawData;
     scene->ForEach<TransformComponent, ModelComponent>(
@@ -298,10 +370,10 @@ void Graphics::OnRender() {
 
             for (u32 i = 0; i < imageCount; i++) {
                 mGlobalDescriptorSet->BindUniformBuffer(
-                    "Camera", mCameraUniformBuffer.get(), i);
+                    "Camera", mCameraUniformBuffers[i].get(), i);
 
                 mGlobalDescriptorSet->BindUniformBuffer(
-                    "CameraFrag", mCameraFragUniformBuffer.get(), i);
+                    "CameraFrag", mCameraFragUniformBuffers[i].get(), i);
 
                 mGlobalDescriptorSet->BindUniformBuffer(
                     "AmbientLight", mAmbientLightUniformBuffer.get(), i);
@@ -315,6 +387,12 @@ void Graphics::OnRender() {
 
                 mGlobalDescriptorSet->BindStorageBuffer(
                     "SpotLights", mSpotLightStorageBuffer.get(), i);
+
+                mGlobalDescriptorSet->BindUniformBuffer(
+                    "CascadeData", mCascadeDataUniformBuffers[i].get(), i);
+
+                mGlobalDescriptorSet->BindTexture(
+                    "shadowMap", mShadowMapping.GetShadowMaps(i).get(), i);
             }
         }
 

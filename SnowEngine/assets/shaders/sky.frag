@@ -1,10 +1,10 @@
 #version 450
 
-layout (location = 0) in vec2 fragCoord;
-layout (location = 0) out vec4 outColor;
+layout(location = 0) in vec2 fragCoord;
+layout(location = 0) out vec4 outColor;
 
 // Uniform buffer for camera matrices and time
-layout (binding = 0) uniform SkySettings {
+layout(binding = 0) uniform SkySettings {
     mat4 inverseViewProjection;
     vec3 sunDirection;
     float time;
@@ -23,11 +23,11 @@ float noise(vec3 x) {
     vec3 i = floor(x);
     vec3 f = fract(x);
     f = f * f * (3.0 - 2.0 * f);
-    
-    float n = mix(mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
-                      mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-                 mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-                      mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+
+    float n = mix(mix(mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x),
+                mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
+                mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
     return n;
 }
 
@@ -51,7 +51,7 @@ void main() {
 
     // 2. Base Sky Gradient (Zenith to Horizon)
     float sunDot = dot(rayDir, normalize(settings.sunDirection));
-    
+
     vec3 zenithColor = vec3(0.15, 0.35, 0.65);
     vec3 horizonColor = vec3(0.68, 0.82, 0.95);
     vec3 groundColor = vec3(0.1, 0.1, 0.1);
@@ -59,7 +59,7 @@ void main() {
     // Blend based on ray height
     float upFactor = rayDir.y;
     vec3 skyColor = mix(horizonColor, zenithColor, max(upFactor, 0.0));
-    
+
     // If looking below the horizon, use ground tint
     if (upFactor < 0.0) {
         skyColor = mix(horizonColor, groundColor, min(-upFactor * 2.0, 1.0));

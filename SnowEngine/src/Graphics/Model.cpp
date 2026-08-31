@@ -2,14 +2,21 @@
 
 namespace SnowEngine {
 
-void Model::Draw(std::shared_ptr<CommandBuffer> commandBuffer) const {
+void Model::Draw(std::shared_ptr<CommandBuffer> commandBuffer, b8 bindMeshes,
+                 b8 bindMaterials) const {
     for (u32 i = 0; i < mMeshes.size(); i++) {
-        mMaterials[i]->Bind(commandBuffer);
+        if (bindMaterials) {
+            mMaterials[i]->Bind(commandBuffer);
+        }
+
+        if (bindMeshes) {
+            mMeshes[i]->Bind(commandBuffer);
+        }
         mMeshes[i]->Draw(commandBuffer);
     }
 
     for (const auto &child : mChildren) {
-        child->Draw(commandBuffer);
+        child->Draw(commandBuffer, bindMeshes, bindMaterials);
     }
 }
 } // namespace SnowEngine

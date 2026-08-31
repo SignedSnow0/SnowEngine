@@ -4,17 +4,16 @@
 
 #include <SnowEngine.h>
 
-#include "ComponentPanel.hpp"
-
 namespace SnowEditor {
 class ScenePanel {
 public:
-    ScenePanel() : mComponentPanel(&mSelectedEntity) {}
-
     void Render();
+
+    const std::optional<SnowEngine::Entity> &GetSelectedEntity() const {
+        return mSelectedEntity;
+    }
 
 private:
     std::optional<SnowEngine::Entity> mSelectedEntity;
-    ComponentPanel mComponentPanel;
 };
 } // namespace SnowEditor

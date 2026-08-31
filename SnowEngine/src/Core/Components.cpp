@@ -15,4 +15,13 @@ mat4 TransformComponent::Model() const {
 
     return model;
 }
+
+vec3 TransformComponent::Direction() const {
+    static constexpr vec3 forward = vec3(0.0f, 0.0f, -1.0f); // TODO: Global
+
+    vec3 rotationRadians = glm::radians(Rotation);
+    quat rotationQuat = quat(rotationRadians);
+
+    return glm::normalize(rotationQuat * forward);
+}
 } // namespace SnowEngine

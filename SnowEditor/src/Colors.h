@@ -3,6 +3,8 @@
 #include <imgui.h>
 
 namespace SnowEditor::Colors {
+void SetDarkColorTheme();
+
 constexpr ImVec4 Background1 =
     ImVec4(31.0f / 255.0f, 31.0f / 255.0f, 33.0f / 255.0f, 1.0f);
 constexpr ImVec4 Background2 =

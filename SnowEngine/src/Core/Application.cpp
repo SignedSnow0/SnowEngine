@@ -119,7 +119,7 @@ void Application::Run() {
         }
 
         for (ILayer *layer : mLayers) {
-            layer->OnRender();
+            layer->OnRender(dt.count());
         }
 
         mCommandBuffer->End();

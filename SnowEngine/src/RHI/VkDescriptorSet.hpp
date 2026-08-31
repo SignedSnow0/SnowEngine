@@ -16,13 +16,16 @@ namespace SnowEngine::Vulkan {
 
 class VkImageSampler : public ImageSampler {
 public:
-    VkImageSampler(std::shared_ptr<VkCore> vkCore);
+    VkImageSampler(std::shared_ptr<VkCore> vkCore, AddressMode addressMode,
+                   FilterMode filterMode, BorderColor borderColor,
+                   CompareOp compareOp);
     ~VkImageSampler();
 
     inline VkSampler GetSampler() const { return mSampler; }
 
 private:
-    void CreateSampler();
+    void CreateSampler(VkSamplerAddressMode addressMode, VkFilter filterMode,
+                       VkBorderColor borderColor, VkCompareOp compareOp);
 
     std::shared_ptr<VkCore> mVkCore;
     VkSampler mSampler;
@@ -43,18 +46,18 @@ public:
 
     void BindTexture(u32 binding, Texture *texture, u32 frameIndex,
                      ImageLayout layout = ImageLayout::Undefined,
-                     u32 mipLevel = 0) const override;
+                     std::optional<u32> mipLevel = std::nullopt) const override;
     void BindTexture(const std::string &binding, Texture *texture,
                      u32 frameIndex,
                      ImageLayout layout = ImageLayout::Undefined,
-                     u32 mipLevel = 0) const override;
+                     std::optional<u32> mipLevel = std::nullopt) const override;
 
     void BindImage(u32 binding, Image *image, u32 frameIndex,
                    ImageLayout layout = ImageLayout::Undefined,
-                   u32 mipLevel = 0) const override;
+                   std::optional<u32> mipLevel = std::nullopt) const override;
     void BindImage(const std::string &binding, Image *image, u32 frameIndex,
                    ImageLayout layout = ImageLayout::Undefined,
-                   u32 mipLevel = 0) const override;
+                   std::optional<u32> mipLevel = std::nullopt) const override;
 
 protected:
     void BindUniformBuffer(const std::string &binding,

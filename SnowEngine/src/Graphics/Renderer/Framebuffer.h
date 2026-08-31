@@ -4,14 +4,17 @@
 #include <vector>
 
 #include "Core/Types.h"
+#include "Graphics/Renderer/RenderPass.h"
 #include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 class Surface;
-class RenderPass;
 
 class Framebuffer {
 public:
+    static std::pair<std::vector<Framebuffer *>, std::shared_ptr<RenderPass>>
+    Create(const std::vector<RenderPassAttachment> &attachments, u32 width,
+           u32 height, u32 count = 1, u32 layerCount = 1);
     static std::pair<std::vector<Framebuffer *>, std::shared_ptr<RenderPass>>
     Create(u32 width, u32 height, ImageFormat colorFormat, u32 count = 1);
     static std::pair<std::vector<Framebuffer *>, std::shared_ptr<RenderPass>>

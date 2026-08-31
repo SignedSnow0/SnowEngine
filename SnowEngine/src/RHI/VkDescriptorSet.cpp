@@ -5,28 +5,102 @@
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
-VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore)
+VkSamplerAddressMode ConvertAddressMode(AddressMode addressMode) {
+    switch (addressMode) {
+    case AddressMode::Repeat:
+        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    case AddressMode::MirroredRepeat:
+        return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    case AddressMode::ClampToEdge:
+        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    case AddressMode::ClampToBorder:
+        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    default:
+        LOG_ERROR("Unsupported address mode!");
+        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    }
+}
+
+VkFilter ConvertFilterMode(FilterMode filterMode) {
+    switch (filterMode) {
+    case FilterMode::Nearest:
+        return VK_FILTER_NEAREST;
+    case FilterMode::Linear:
+        return VK_FILTER_LINEAR;
+    default:
+        LOG_ERROR("Unsupported filter mode!");
+        return VK_FILTER_LINEAR;
+    }
+}
+
+VkBorderColor ConvertBorderColor(BorderColor borderColor) {
+    switch (borderColor) {
+    case BorderColor::TransparentBlack:
+        return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    case BorderColor::OpaqueBlack:
+        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    case BorderColor::OpaqueWhite:
+        return VK_BORDER_COLOR_INT_OPAQUE_WHITE;
+    default:
+        LOG_ERROR("Unsupported border color!");
+        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    }
+}
+
+VkCompareOp ConvertCompareOp(CompareOp compareOp) {
+    switch (compareOp) {
+    case CompareOp::Never:
+        return VK_COMPARE_OP_NEVER;
+    case CompareOp::Less:
+        return VK_COMPARE_OP_LESS;
+    case CompareOp::Equal:
+        return VK_COMPARE_OP_EQUAL;
+    case CompareOp::LessOrEqual:
+        return VK_COMPARE_OP_LESS_OR_EQUAL;
+    case CompareOp::Greater:
+        return VK_COMPARE_OP_GREATER;
+    case CompareOp::NotEqual:
+        return VK_COMPARE_OP_NOT_EQUAL;
+    case CompareOp::GreaterOrEqual:
+        return VK_COMPARE_OP_GREATER_OR_EQUAL;
+    case CompareOp::Always:
+        return VK_COMPARE_OP_ALWAYS;
+    default:
+        LOG_ERROR("Unsupported compare operation!");
+        return VK_COMPARE_OP_ALWAYS;
+    }
+}
+
+VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore,
+                               AddressMode addressMode, FilterMode filterMode,
+                               BorderColor borderColor, CompareOp compareOp)
     : mVkCore(vkCore) {
-    CreateSampler();
+    CreateSampler(ConvertAddressMode(addressMode),
+                  ConvertFilterMode(filterMode),
+                  ConvertBorderColor(borderColor), ConvertCompareOp(compareOp));
 }
 
 VkImageSampler::~VkImageSampler() {
     vkDestroySampler(mVkCore->GetDevice(), mSampler, nullptr);
 }
 
-void VkImageSampler::CreateSampler() {
+void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
+                                   VkFilter filterMode,
+                                   VkBorderColor borderColor,
+                                   VkCompareOp compareOp) {
     VkSamplerCreateInfo samplerInfo{};
     samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    samplerInfo.magFilter = VK_FILTER_LINEAR;
-    samplerInfo.minFilter = VK_FILTER_LINEAR;
-    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.magFilter = filterMode;
+    samplerInfo.minFilter = filterMode;
+    samplerInfo.addressModeU = addressMode;
+    samplerInfo.addressModeV = addressMode;
+    samplerInfo.addressModeW = addressMode;
     samplerInfo.anisotropyEnable = VK_FALSE;
-    samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    samplerInfo.borderColor = borderColor;
     samplerInfo.unnormalizedCoordinates = VK_FALSE;
-    samplerInfo.compareEnable = VK_FALSE;
-    samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
+    samplerInfo.compareEnable =
+        compareOp == VK_COMPARE_OP_NEVER ? VK_FALSE : VK_TRUE;
+    samplerInfo.compareOp = compareOp;
     samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 
     VK_CHECK(vkCreateSampler(mVkCore->GetDevice(), &samplerInfo, nullptr,
@@ -47,7 +121,8 @@ VkDescriptorSet::~VkDescriptorSet() {
 }
 
 void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
-                                  ImageLayout layout, u32 mipLevel) const {
+                                  ImageLayout layout,
+                                  std::optional<u32> mipLevel) const {
     const VkImage *vkImage =
         reinterpret_cast<const VkImage *>(texture->GetImage());
     const VkImageSampler *sampler =
@@ -57,7 +132,9 @@ void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
     imageInfo.imageLayout = layout == ImageLayout::Undefined
                                 ? vkImage->GetLayout()
                                 : ConvertImageLayout(layout);
-    imageInfo.imageView = vkImage->GetImageView(mipLevel);
+    imageInfo.imageView = mipLevel.has_value()
+                              ? vkImage->GetMipImageView(mipLevel.value())
+                              : vkImage->GetImageView();
     imageInfo.sampler = sampler->GetSampler();
 
     VkWriteDescriptorSet descriptorWrite{};
@@ -75,7 +152,7 @@ void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
 
 void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
                                   u32 frameIndex, ImageLayout layout,
-                                  u32 mipLevel) const {
+                                  std::optional<u32> mipLevel) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for texture: {}", binding);
@@ -87,14 +164,17 @@ void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
 }
 
 void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
-                                ImageLayout layout, u32 mipLevel) const {
+                                ImageLayout layout,
+                                std::optional<u32> mipLevel) const {
     const VkImage *vkImage = reinterpret_cast<const VkImage *>(image);
 
     VkDescriptorImageInfo imageInfo{};
     imageInfo.imageLayout = layout == ImageLayout::Undefined
                                 ? vkImage->GetLayout()
                                 : ConvertImageLayout(layout);
-    imageInfo.imageView = vkImage->GetImageView(mipLevel);
+    imageInfo.imageView = mipLevel.has_value()
+                              ? vkImage->GetMipImageView(mipLevel.value())
+                              : vkImage->GetImageView();
     imageInfo.sampler = VK_NULL_HANDLE;
 
     VkWriteDescriptorSet descriptorWrite{};
@@ -112,7 +192,7 @@ void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
 
 void VkDescriptorSet::BindImage(const std::string &binding, Image *image,
                                 u32 frameIndex, ImageLayout layout,
-                                u32 mipLevel) const {
+                                std::optional<u32> mipLevel) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for image: {}", binding);

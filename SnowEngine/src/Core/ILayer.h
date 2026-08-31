@@ -10,6 +10,6 @@ public:
     virtual void OnAttach() {};
     virtual void OnDetach() {};
     virtual void OnUpdate(f32 dt) {};
-    virtual void OnRender() {};
+    virtual void OnRender(f32 dt) {};
 };
 } // namespace SnowEngine

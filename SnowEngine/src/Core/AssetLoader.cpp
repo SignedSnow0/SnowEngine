@@ -216,6 +216,10 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                                             const std::string &directory) {
     aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
     aiString materialName = material->GetName();
+    if (materialName.length == 0) {
+        materialName =
+            aiString("Material_" + std::to_string(mesh->mMaterialIndex));
+    }
 
     u32 shadingMode;
     material->Get(AI_MATKEY_SHADING_MODEL, shadingMode);
@@ -256,6 +260,10 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
         }
 
         for (const auto &requiredTexture : requiredTextures) {
+            LOG_INFO("Required texture '{}' not found for PBR material "
+                     "'{}'. Using default texture.",
+                     requiredTexture.binding, materialName.C_Str());
+
             Asset<Texture> defaultTexture = Asset<Texture>();
             std::string defaultTexturePath =
                 "default" + requiredTexture.binding;
@@ -305,6 +313,10 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
         }
 
         for (const auto &requiredTexture : requiredTextures) {
+            LOG_INFO("Required texture '{}' not found for Blinn-Phong material "
+                     "'{}'. Using default texture.",
+                     requiredTexture.binding, materialName.C_Str());
+
             Asset<Texture> defaultTexture = Asset<Texture>();
             std::string defaultTexturePath =
                 "default" + requiredTexture.binding;
@@ -401,7 +413,7 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
         }
 
         materialAsset = sMaterialPool.Add(
-            materialName, std::make_shared<Material>(pipeline, 1));
+            materialName, std::make_shared<Material>(pipeline, 1, true));
     }
 
     return materialAsset;
@@ -452,14 +464,15 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
         }
 
         materialAsset = sMaterialPool.Add(
-            materialName, std::make_shared<Material>(pipeline, 1));
+            materialName, std::make_shared<Material>(pipeline, 1, false));
     }
     return materialAsset;
 }
 
 void AssetLoader::LoadPbrMaterialSettings(Asset<Material> &materialAsset,
                                           const aiMaterial *material) {
-    MaterialSettings materialSettings = materialAsset->GetMaterialSettings();
+    PbrMaterialSettings materialSettings =
+        materialAsset->GetMaterialSettings().Pbr;
 
     aiColor3D color3;
     aiColor4D color4;

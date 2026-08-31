@@ -1,6 +1,7 @@
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
+#include "Core/ICamera.h"
 #include "Core/Logger.h"
 #include "Core/Types.h"
 #include "Core/Utils.h"

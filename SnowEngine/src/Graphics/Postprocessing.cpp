@@ -48,7 +48,7 @@ void BloomPass::SetSceneTextures(
             if (mip == 0) {
                 descriptorSet->BindTexture(
                     "uSourceTexture", mSceneTextures[frameIndex].get(),
-                    frameIndex, ImageLayout::ShaderReadOnly, 0);
+                    frameIndex, ImageLayout::ShaderReadOnly);
             } else {
                 descriptorSet->BindTexture(
                     "uSourceTexture", mBloomTextures[frameIndex].get(),

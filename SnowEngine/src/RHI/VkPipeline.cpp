@@ -98,9 +98,9 @@ void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
     VkViewport viewport{};
     viewport.x = static_cast<f32>(offset.x);
-    viewport.y = static_cast<f32>(offset.y);
+    viewport.y = static_cast<f32>(extent.y - offset.y);
     viewport.width = static_cast<f32>(extent.x);
-    viewport.height = static_cast<f32>(extent.y);
+    viewport.height = -static_cast<f32>(extent.y);
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
     vkCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);

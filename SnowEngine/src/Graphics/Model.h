@@ -11,7 +11,8 @@
 namespace SnowEngine {
 class Model {
 public:
-    void Draw(std::shared_ptr<CommandBuffer> commandBuffer) const;
+    void Draw(std::shared_ptr<CommandBuffer> commandBuffer,
+              b8 bindMeshes = true, b8 bindMaterials = true) const;
 
     std::vector<Asset<Mesh>> &Meshes() { return mMeshes; }
     const std::vector<Asset<Mesh>> &Meshes() const { return mMeshes; }
