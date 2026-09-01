@@ -27,7 +27,7 @@ void SettingsPanel::Render() {
 
             SnowEngine::BloomSettings bloomSettings =
                 graphics->GetBloomSettings();
-            Controls::Scalar("Treshold", bloomSettings.Treshold, 1.0f, 0.01f,
+            Controls::Scalar("Treshold", bloomSettings.Threshold, 1.0f, 0.01f,
                              0.0f, FLT_MAX, 0, "%.3f");
             Controls::Scalar("Bloom Radius", bloomSettings.Radius, 0.005f,
                              0.01f, 0.0f, FLT_MAX, 0, "%.3f");
@@ -53,6 +53,19 @@ void SettingsPanel::Render() {
             Controls::Scalar("Intensity", ambientLight.Intensity, 1.0f, 0.1f,
                              0.0f);
             graphics->SetAmbientLightSettings(ambientLight);
+        }
+
+        if (ImGui::CollapsingHeader("Shadows")) {
+            SnowEngine::Graphics *graphics =
+                SnowEngine::Application::Get()->GetGraphicsLayer();
+
+            SnowEngine::ShadowMapping *shadowMapping =
+                graphics->GetShadowMapping();
+
+            f32 splitLambda = shadowMapping->GetSplitLambda();
+            Controls::Scalar("Split Lambda", splitLambda, 0.95f, 0.01f, 0.0f,
+                             1.0f);
+            shadowMapping->SetSplitLambda(splitLambda);
         }
     }
     ImGui::End();

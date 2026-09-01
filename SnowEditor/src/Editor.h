@@ -33,6 +33,13 @@ public:
 
         return settings;
     }
+
+    const std::shared_ptr<EditorCamera> &GetEditorCamera() const {
+        return mEditorCamera;
+    }
+
+private:
+    std::shared_ptr<EditorCamera> mEditorCamera;
 };
 
 class GuiLayer : public SnowEngine::ILayer {

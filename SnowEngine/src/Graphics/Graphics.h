@@ -78,6 +78,7 @@ public:
     void RemoveSpotLight(SpotLightComponent &lightComponent);
     AmbientLight GetAmbientLightSettings() const { return mAmbientLight; }
     void SetAmbientLightSettings(const AmbientLight &ambientLight);
+    ShadowMapping *GetShadowMapping() { return &mShadowMapping; }
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;

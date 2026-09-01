@@ -2,6 +2,8 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include "Editor.h"
+
 namespace YAML {
 template <> struct convert<glm::vec3> {
     static Node encode(const glm::vec3 &rhs) {
@@ -50,6 +52,69 @@ Project Project::Load(const std::filesystem::path &path) {
         project.mScenes.push_back(scene);
         if (sceneNode["active"].as<b8>()) {
             project.mActiveScene = scene;
+        }
+
+        if (sceneNode["settings"]) {
+            auto *graphics = SnowEngine::Application::Get()->GetGraphicsLayer();
+
+            SnowEngine::SkySettings skySettings;
+            if (sceneNode["settings"]["sky"]) {
+                skySettings.SunPosition =
+                    sceneNode["settings"]["sky"]["sunPosition"].as<vec3>();
+                skySettings.SunIntensity =
+                    sceneNode["settings"]["sky"]["sunIntensity"].as<f32>();
+                skySettings.Time =
+                    sceneNode["settings"]["sky"]["time"].as<f32>();
+            }
+            graphics->SetSkySettings(skySettings);
+
+            SnowEngine::BloomSettings bloomSettings;
+            if (sceneNode["settings"]["bloom"]) {
+                bloomSettings.Threshold =
+                    sceneNode["settings"]["bloom"]["threshold"].as<f32>();
+                bloomSettings.Radius =
+                    sceneNode["settings"]["bloom"]["radius"].as<f32>();
+            }
+            graphics->SetBloomSettings(bloomSettings);
+
+            SnowEngine::CompositeSettings compositeSettings;
+            if (sceneNode["settings"]["composite"]) {
+                compositeSettings.BloomIntensity =
+                    sceneNode["settings"]["composite"]["bloomIntensity"]
+                        .as<f32>();
+
+                compositeSettings.Exposure =
+                    sceneNode["settings"]["composite"]["exposure"].as<f32>();
+            }
+            graphics->SetCompositeSettings(compositeSettings);
+
+            if (sceneNode["settings"]["ambientLight"]) {
+                SnowEngine::AmbientLight ambientLight;
+                ambientLight.Color =
+                    sceneNode["settings"]["ambientLight"]["color"].as<vec3>();
+                ambientLight.Intensity =
+                    sceneNode["settings"]["ambientLight"]["intensity"]
+                        .as<f32>();
+                graphics->SetAmbientLightSettings(ambientLight);
+            }
+        }
+
+        if (sceneNode["editorCamera"]) {
+            auto editorCamera = reinterpret_cast<SnowEditor::Editor *>(
+                                    SnowEngine::Application::Get())
+                                    ->GetEditorCamera();
+
+            editorCamera->Target =
+                sceneNode["editorCamera"]["target"].as<vec3>();
+            editorCamera->Distance =
+                sceneNode["editorCamera"]["distance"].as<f32>();
+            editorCamera->Yaw = sceneNode["editorCamera"]["yaw"].as<f32>();
+            editorCamera->Pitch = sceneNode["editorCamera"]["pitch"].as<f32>();
+
+            editorCamera->Fov = sceneNode["editorCamera"]["fov"].as<f32>();
+            editorCamera->Width = sceneNode["editorCamera"]["width"].as<f32>();
+            editorCamera->Height =
+                sceneNode["editorCamera"]["height"].as<f32>();
         }
 
         for (const auto &entityNode : sceneNode["entities"]) {
@@ -159,8 +224,48 @@ void Project::Serialize() const {
     for (const auto &scene : mScenes) {
         YAML::Node sceneNode;
         sceneNode["active"] = (scene == mActiveScene);
-        sceneNode["entities"] = YAML::Node(YAML::NodeType::Sequence);
 
+        {
+            const auto *graphics =
+                SnowEngine::Application::Get()->GetGraphicsLayer();
+
+            const auto skySettings = graphics->GetSkySettings();
+            sceneNode["settings"]["sky"]["sunPosition"] =
+                skySettings.SunPosition;
+            sceneNode["settings"]["sky"]["sunIntensity"] =
+                skySettings.SunIntensity;
+            sceneNode["settings"]["sky"]["time"] = skySettings.Time;
+
+            const auto compositeSettings = graphics->GetCompositeSettings();
+            sceneNode["settings"]["composite"]["exposure"] =
+                compositeSettings.Exposure;
+            sceneNode["settings"]["composite"]["bloomIntensity"] =
+                compositeSettings.BloomIntensity;
+
+            const auto ambientLight = graphics->GetAmbientLightSettings();
+            sceneNode["settings"]["ambientLight"]["color"] = ambientLight.Color;
+            sceneNode["settings"]["ambientLight"]["intensity"] =
+                ambientLight.Intensity;
+
+            const auto bloomSettings = graphics->GetBloomSettings();
+            sceneNode["settings"]["bloom"]["radius"] = bloomSettings.Radius;
+            sceneNode["settings"]["bloom"]["threshold"] =
+                bloomSettings.Threshold;
+        }
+        {
+            const auto editorCamera = reinterpret_cast<SnowEditor::Editor *>(
+                                          SnowEngine::Application::Get())
+                                          ->GetEditorCamera();
+
+            sceneNode["editorCamera"]["target"] = editorCamera->Target;
+            sceneNode["editorCamera"]["distance"] = editorCamera->Distance;
+            sceneNode["editorCamera"]["yaw"] = editorCamera->Yaw;
+            sceneNode["editorCamera"]["pitch"] = editorCamera->Pitch;
+            sceneNode["editorCamera"]["fov"] = editorCamera->Fov;
+            sceneNode["editorCamera"]["width"] = editorCamera->Width;
+            sceneNode["editorCamera"]["height"] = editorCamera->Height;
+        }
+        sceneNode["entities"] = YAML::Node(YAML::NodeType::Sequence);
         scene->ForEach<SnowEngine::TagComponent>([&](SnowEngine::Entity entity,
                                                      SnowEngine::TagComponent
                                                          &tag) {

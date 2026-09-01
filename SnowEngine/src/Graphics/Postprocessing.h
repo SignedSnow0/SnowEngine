@@ -9,7 +9,7 @@
 
 namespace SnowEngine {
 struct BloomSettings {
-    f32 Treshold{1.0f};
+    f32 Threshold{1.0f};
     f32 Radius{0.005f};
 };
 

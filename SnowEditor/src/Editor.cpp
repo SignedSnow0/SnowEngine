@@ -26,6 +26,8 @@ void Editor::OnInit() {
     AddGraphicsLayer(graphicsLayer);
 
     graphicsLayer->SetCamera(guiLayer->GetEditorCamera());
+
+    mEditorCamera = guiLayer->GetEditorCamera();
 }
 
 void Editor::OnShutdown() {}

@@ -1,4 +1,4 @@
-#version 450
+#version 460
 
 #define CASCADE_COUNT 4
 
@@ -10,66 +10,66 @@ layout(location = 3) in mat3 fragTBN;
 layout(location = 0) out vec4 outColor;
 
 layout(set = 0, binding = 1) uniform CameraFrag {
-    mat4 view;
-    vec3 position;
+    mat4 View;
+    vec3 Position;
 } camera;
 
 layout(set = 0, binding = 2) uniform AmbientLight {
-    vec3 color;
-    float intensity;
+    vec3 Color;
+    float Intensity;
 } ambientLight;
 
 struct DirectionalLight {
-    vec3 direction;
-    vec3 color;
-    float intensity;
-    int shadowMapIndex;
+    vec3 Direction;
+    vec3 Color;
+    float Intensity;
+    int ShadowMapIndex;
 };
 
 struct PointLight {
-    vec3 position;
-    vec3 color;
-    float radius;
-    float intensity;
-    float falloff;
+    vec3 Position;
+    vec3 Color;
+    float Radius;
+    float Intensity;
+    float Falloff;
 };
 
 struct SpotLight {
-    vec3 position;
-    vec3 direction;
-    vec3 color;
-    float innerCutoff;
-    float outerCutoff;
-    float intensity;
-    float radius;
-    float falloff;
+    vec3 Position;
+    vec3 Direction;
+    vec3 Color;
+    float InnerCutoff;
+    float OuterCutoff;
+    float Intensity;
+    float Radius;
+    float Falloff;
 };
 
 layout(std430, set = 0, binding = 3) readonly buffer DirectionalLights {
-    DirectionalLight lights[];
+    DirectionalLight Lights[];
 } directionalLights;
 
 layout(std430, set = 0, binding = 4) readonly buffer PointLights {
-    PointLight lights[];
+    PointLight Lights[];
 } pointLights;
 
 layout(std430, set = 0, binding = 5) readonly buffer SpotLights {
-    SpotLight lights[];
+    SpotLight Lights[];
 } spotLights;
 
-layout(set = 0, binding = 6) uniform sampler2DArrayShadow shadowMapArray;
+layout(set = 0, binding = 6) uniform sampler2DArray shadowMap;
 
 layout(set = 0, binding = 7) uniform CascadeData {
-    mat4 lightSpaceMatrices[CASCADE_COUNT];
-    vec4 splitDepths[CASCADE_COUNT];
+    mat4 LightSpaceMatrices[CASCADE_COUNT];
+    vec4 SplitDepths[CASCADE_COUNT];
 } cascades;
 
 layout(set = 1, binding = 0) uniform MaterialSettings {
-    vec3 color;
-    vec3 emissiveColor;
-    float metallicFactor;
-    float roughnessFactor;
-    float emissiveFactor;
+    vec3 Color;
+    vec3 EmissiveColor;
+    float MetallicFactor;
+    float RoughnessFactor;
+    float EmissiveFactor;
 } material;
 
 layout(set = 1, binding = 1) uniform sampler2D albedoMap;
@@ -79,9 +79,9 @@ layout(set = 1, binding = 4) uniform sampler2D ambientOcclusionMap;
 layout(set = 1, binding = 5) uniform sampler2D emissionMap;
 
 layout(push_constant) uniform PushConstants {
-    layout(offset = 128) uint numDirectionalLights;
-    uint numPointLights;
-    uint numSpotLights;
+    layout(offset = 128) uint NumDirectionalLights;
+    uint NumPointLights;
+    uint NumSpotLights;
 } fragmentPushConstants;
 
 const float PI = 3.14159265359;
@@ -137,133 +137,128 @@ vec3 CalculateDirectLight(vec3 L, vec3 V, vec3 N, vec3 radiance, vec3 albedo, fl
     return (kD * albedo / PI + specular) * radiance * NdotL;
 }
 
-float SampleCascade(vec3 worldPos, int cascadeIndex) {
-    vec4 clipPos =
-        cascades.lightSpaceMatrices[cascadeIndex] * vec4(worldPos, 1.0);
-    if (clipPos.w <= 0.0) {
-        return 1.0;
-    }
+const mat4 biasMat = mat4(
+        0.5, 0.0, 0.0, 0.0,
+        0.0, -0.5, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.5, 0.5, 0.0, 1.0
+    );
 
-    vec3 uvd = clipPos.xyz / clipPos.w * 0.5 + 0.5;
-    uvd.y = 1.0 - uvd.y;
+float textureProj(vec4 shadowCoord, vec2 offset, uint cascadeIndex)
+{
+    float shadow = 1.0;
+    float bias = 0.005;
 
-    if (uvd.z <= 0.0 || uvd.z >= 1.0 || uvd.x <= 0.0 || uvd.x >= 1.0 ||
-            uvd.y <= 0.0 || uvd.y >= 1.0) {
-        return 1.0;
-    }
-
-    vec2 texelSize = 1.0 / textureSize(shadowMapArray, 0).xy;
-    float depthBias = 2.0 * texelSize.x;
-
-    float shadow = 0.0;
-    for (int x = -1; x <= 0; ++x) {
-        for (int y = -1; y <= 0; ++y) {
-            vec2 offset = vec2(float(x), float(y)) * texelSize;
-            vec4 samplePos =
-                vec4(uvd.xy + offset, float(cascadeIndex), uvd.z - depthBias);
-            shadow += texture(shadowMapArray, samplePos);
+    if (shadowCoord.z > -1.0 && shadowCoord.z < 1.0) {
+        float dist = texture(shadowMap, vec3(shadowCoord.st + offset, cascadeIndex)).r;
+        if (shadowCoord.w > 0 && dist < shadowCoord.z - bias) {
+            shadow = 0.3;
         }
     }
-
-    return 1.0 - shadow * 0.25;
+    return shadow;
 }
 
-float CalculateCSMShadow(vec3 worldPos, float viewDepth) {
-    int cascadeIndex = CASCADE_COUNT - 1;
-    for (int i = 0; i < CASCADE_COUNT - 1; ++i) {
-        if (viewDepth < cascades.splitDepths[i].x) {
-            cascadeIndex = i;
-            break;
+float filterPCF(vec4 sc, uint cascadeIndex)
+{
+    ivec2 texDim = textureSize(shadowMap, 0).xy;
+    float scale = 0.75;
+    float dx = scale * 1.0 / float(texDim.x);
+    float dy = scale * 1.0 / float(texDim.y);
+
+    float shadowFactor = 0.0;
+    int count = 0;
+    int range = 1;
+
+    for (int x = -range; x <= range; x++) {
+        for (int y = -range; y <= range; y++) {
+            shadowFactor += textureProj(sc, vec2(dx * x, dy * y), cascadeIndex);
+            count++;
         }
     }
-
-    float thisShadow = SampleCascade(worldPos, cascadeIndex);
-
-    if (cascadeIndex >= CASCADE_COUNT - 1) {
-        return thisShadow;
-    }
-
-    float farSplit = cascades.splitDepths[cascadeIndex].x;
-    float blendBand = 1.0;
-    float frac = (farSplit - viewDepth) / blendBand;
-    float blend = clamp(frac, 0.0, 1.0);
-
-    int nextCascade = cascadeIndex + 1;
-    float nextShadow = SampleCascade(worldPos, nextCascade);
-
-    return mix(nextShadow, thisShadow, blend);
+    return shadowFactor / count;
 }
 
 void main() {
-    vec3 albedoColor = texture(albedoMap, fragTexCoords).rgb * material.color;
-    float metallic = texture(metallicRoughnessMap, fragTexCoords).b * material.metallicFactor;
-    float roughness = texture(metallicRoughnessMap, fragTexCoords).g * material.roughnessFactor;
+    vec3 albedoColor = texture(albedoMap, fragTexCoords).rgb * material.Color;
+    float metallic = texture(metallicRoughnessMap, fragTexCoords).b * material.MetallicFactor;
+    float roughness = texture(metallicRoughnessMap, fragTexCoords).g * material.RoughnessFactor;
     float ao = texture(ambientOcclusionMap, fragTexCoords).r;
-    vec3 emissionLight = texture(emissionMap, fragTexCoords).rgb * material.emissiveColor * material.emissiveFactor;
+    vec3 emissionLight = texture(emissionMap, fragTexCoords).rgb * material.EmissiveColor * material.EmissiveFactor;
 
     vec3 N = texture(normalMap, fragTexCoords).rgb * 2.0 - 1.0;
     N = normalize(fragTBN * N);
 
-    vec3 V = normalize(camera.position - fragPosition);
+    vec3 V = normalize(camera.Position - fragPosition);
 
     vec3 F0 = mix(vec3(0.04), albedoColor, metallic);
 
     vec3 Lo = vec3(0.0);
 
-    float viewDepth = -(camera.view * vec4(fragPosition, 1.0)).z;
+    float viewDepth = -(camera.View * vec4(fragPosition, 1.0)).z;
 
-    for (uint i = 0u; i < fragmentPushConstants.numDirectionalLights; ++i) {
-        DirectionalLight light = directionalLights.lights[i];
-        vec3 L = normalize(-light.direction);
-        vec3 radiance = light.color * light.intensity;
+    for (uint i = 0u; i < fragmentPushConstants.NumDirectionalLights; ++i) {
+        DirectionalLight light = directionalLights.Lights[i];
+        vec3 L = normalize(-light.Direction);
+        vec3 radiance = light.Color * light.Intensity;
 
-        float shadowVisibility = 1.0;
-        if (light.shadowMapIndex >= 0) {
-            shadowVisibility = CalculateCSMShadow(fragPosition, viewDepth);
+        float shadowFactor = 1.0;
+        if (light.ShadowMapIndex >= 0) {
+            uint cascadeIndex = 0;
+            float viewZ = (camera.View * vec4(fragPosition, 1.0)).z;
+            for (uint i = 0; i < CASCADE_COUNT - 1; ++i) {
+                if (viewZ < cascades.SplitDepths[i].x) {
+                    cascadeIndex = i + 1;
+                }
+            }
+
+            vec4 shadowCoord = (biasMat * cascades.LightSpaceMatrices[cascadeIndex]) * vec4(fragPosition, 1.0);
+            shadowCoord /= shadowCoord.w;
+
+            shadowFactor = filterPCF(shadowCoord, cascadeIndex);
         }
 
-        Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0) * shadowVisibility;
+        Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0) * shadowFactor;
     }
 
-    for (uint i = 0u; i < fragmentPushConstants.numPointLights; ++i) {
-        PointLight light = pointLights.lights[i];
-        vec3 lightDir = light.position - fragPosition;
+    for (uint i = 0u; i < fragmentPushConstants.NumPointLights; ++i) {
+        PointLight light = pointLights.Lights[i];
+        vec3 lightDir = light.Position - fragPosition;
         float distance = length(lightDir);
 
-        if (distance > light.radius) continue;
+        if (distance > light.Radius) continue;
 
         vec3 L = normalize(lightDir);
 
         float attenuation = 1.0 / (distance * distance + 1.0);
-        float falloff = clamp(1.0 - pow(distance / light.radius, 4.0), 0.0, 1.0);
-        vec3 radiance = light.color * light.intensity * attenuation * (falloff * falloff);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff);
 
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
     }
 
-    for (uint i = 0u; i < fragmentPushConstants.numSpotLights; ++i) {
-        SpotLight light = spotLights.lights[i];
-        vec3 lightDir = light.position - fragPosition;
+    for (uint i = 0u; i < fragmentPushConstants.NumSpotLights; ++i) {
+        SpotLight light = spotLights.Lights[i];
+        vec3 lightDir = light.Position - fragPosition;
         float distance = length(lightDir);
 
-        if (distance > light.radius) continue;
+        if (distance > light.Radius) continue;
 
         vec3 L = normalize(lightDir);
 
-        float theta = dot(L, normalize(-light.direction));
-        float epsilon = light.innerCutoff - light.outerCutoff;
-        float spotIntensity = clamp((theta - light.outerCutoff) / epsilon, 0.0, 1.0);
+        float theta = dot(L, normalize(-light.Direction));
+        float epsilon = light.InnerCutoff - light.OuterCutoff;
+        float spotIntensity = clamp((theta - light.OuterCutoff) / epsilon, 0.0, 1.0);
 
         if (spotIntensity <= 0.0) continue;
 
         float attenuation = 1.0 / (distance * distance + 1.0);
-        float falloff = clamp(1.0 - pow(distance / light.radius, 4.0), 0.0, 1.0);
-        vec3 radiance = light.color * light.intensity * attenuation * (falloff * falloff) * spotIntensity;
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff) * spotIntensity;
 
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
     }
 
-    vec3 ambient = ambientLight.color * ambientLight.intensity * albedoColor * ao;
+    vec3 ambient = ambientLight.Color * ambientLight.Intensity * albedoColor * ao;
     vec3 finalColor = ambient + Lo + emissionLight;
 
     outColor = vec4(finalColor, 1.0);

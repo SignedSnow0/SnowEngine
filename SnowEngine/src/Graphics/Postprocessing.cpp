@@ -107,7 +107,7 @@ void BloomPass::Render(const std::shared_ptr<CommandBuffer> &commandBuffer) {
             f32 treshold;
         } settings;
         settings.uMipLevel = static_cast<i32>(mipLevel);
-        settings.treshold = mBloomSettings.Treshold;
+        settings.treshold = mBloomSettings.Threshold;
 
         mBloomDownsamplePipeline->PushConstant(
             commandBuffer, "settings", &settings, sizeof(DownSampleSettings));

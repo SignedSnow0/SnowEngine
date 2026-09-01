@@ -34,8 +34,18 @@ public:
         return mShadowMaps[frameIndex];
     }
     CascadeData GetCascadeData() const { return mCascadeData; }
+    f32 GetSplitLambda() const { return mSplitLambda; }
+    void SetSplitLambda(f32 lambda) { mSplitLambda = lambda; }
 
 private:
+    std::vector<f32>
+    GetCascadeSplitDepths(const std::shared_ptr<ICamera> &camera);
+    std::vector<vec3>
+    GetFrustumCornersWorldSpace(const std::shared_ptr<ICamera> &camera,
+                                f32 nearPlane, f32 farPlane);
+    CascadeData GetCascadeData(const std::shared_ptr<ICamera> &camera,
+                               const DirectionalLight &light);
+
     std::vector<std::shared_ptr<Framebuffer>> mShadowFramebuffer;
     std::shared_ptr<RenderPass> mShadowRenderPass;
     std::vector<std::shared_ptr<Texture>> mShadowMaps;
@@ -44,7 +54,7 @@ private:
 
     u32 mCascadeCount;
     u32 mResolution;
-    f32 mShadowDistance{200.0f};
+    f32 mSplitLambda{0.95f};
 
     CascadeData mCascadeData;
 };

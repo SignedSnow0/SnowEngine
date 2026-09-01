@@ -1,4 +1,4 @@
-#version 450
+#version 460
 
 layout(binding = 0) uniform sampler2D uSourceTexture;
 layout(binding = 1, rgba16f) uniform writeonly image2D uOutputImage;
