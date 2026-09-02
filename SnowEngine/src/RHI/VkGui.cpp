@@ -1,5 +1,6 @@
 #include "VkGui.h"
 
+#include <ImGuizmo.h>
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
 
@@ -26,6 +27,8 @@ void VkGui::Begin(const std::shared_ptr<CommandBuffer> &commandBuffer) const {
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
+
+    ImGuizmo::BeginFrame();
 }
 
 void VkGui::End(const std::shared_ptr<CommandBuffer> &commandBuffer) const {

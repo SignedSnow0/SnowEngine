@@ -23,3 +23,6 @@
 [submodule "SnowEditor/external/yaml-cpp"]
 	path = SnowEditor/external/yaml-cpp
 	url = https://github.com/jbeder/yaml-cpp.git
+[submodule "SnowEngine/external/imguizmo"]
+	path = SnowEngine/external/imguizmo
+	url = https://github.com/cedricguillemet/imguizmo

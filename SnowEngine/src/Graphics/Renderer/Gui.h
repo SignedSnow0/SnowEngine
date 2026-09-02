@@ -11,6 +11,8 @@
 #include "Graphics/Renderer/Framebuffer.h"
 #include "Graphics/Renderer/RenderPass.h"
 
+#include <ImGuizmo.h>
+
 namespace SnowEngine {
 class Gui {
 public:

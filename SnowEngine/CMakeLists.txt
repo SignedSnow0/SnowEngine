@@ -22,6 +22,7 @@ add_library(${PROJECT_NAME} STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui_widgets.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_vulkan.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_glfw.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/imguizmo/src/ImGuizmo.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/nfd_common.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/nfd_win.cpp"
 )
@@ -53,6 +54,7 @@ target_include_directories(${PROJECT_NAME}
     "${CMAKE_CURRENT_SOURCE_DIR}/external/glm"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/stb"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/entt/single_include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/external/imguizmo/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/include"
     "$ENV{VULKAN_SDK}/Include"
 )

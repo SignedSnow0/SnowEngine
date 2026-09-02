@@ -1,5 +1,6 @@
 #include "Editor.h"
 
+#include <cmath>
 #include <functional>
 
 #include <EntryPoint.h>
@@ -12,6 +13,39 @@ SnowEngine::Application *SnowEngine::CreateApplication() {
 }
 
 namespace SnowEditor {
+namespace {
+// Decompose a model matrix into position, XYZ Euler rotation (degrees) and
+// scale. Matches TransformComponent::Model() which builds
+// T * Rx * Ry * Rz * S (glm post-multiplies). glm is column-major: m[col][row].
+void DecomposeTransform(const glm::mat4 &m, glm::vec3 &pos, glm::vec3 &eulerDeg,
+                        glm::vec3 &scale) {
+    pos = glm::vec3(m[3][0], m[3][1], m[3][2]);
+    scale.x = glm::length(glm::vec3(m[0][0], m[0][1], m[0][2]));
+    scale.y = glm::length(glm::vec3(m[1][0], m[1][1], m[1][2]));
+    scale.z = glm::length(glm::vec3(m[2][0], m[2][1], m[2][2]));
+
+    float r00 = m[0][0] / scale.x, r10 = m[1][0] / scale.y,
+          r20 = m[2][0] / scale.z;
+    float r01 = m[0][1] / scale.x, r11 = m[1][1] / scale.y,
+          r21 = m[2][1] / scale.z;
+    float r02 = m[0][2] / scale.x, r12 = m[1][2] / scale.y,
+          r22 = m[2][2] / scale.z;
+
+    float sy = std::sqrt(r00 * r00 + r10 * r10);
+    float x, y, z;
+    if (sy > 1e-6f) {
+        y = std::atan2(r20, sy);
+        x = std::atan2(-r21, r22);
+        z = std::atan2(-r10, r00);
+    } else {
+        y = std::atan2(r20, sy);
+        x = std::atan2(r12, r11);
+        z = 0.0f;
+    }
+    eulerDeg = glm::degrees(glm::vec3(x, y, z));
+}
+} // namespace
+
 void Editor::OnInit() {
     SnowEngine::SceneResizedEvent *sceneResizedEvent =
         new SnowEngine::SceneResizedEvent();
@@ -106,13 +140,29 @@ void GuiLayer::OnRender(f32 dt) {
     SnowEngine::Graphics *graphics =
         SnowEngine::Application::Get()->GetGraphicsLayer();
     if (ImGui::Begin("Viewport")) {
+        if (ImGui::IsWindowFocused()) {
+            std::shared_ptr<SnowEngine::Window> window =
+                SnowEngine::Application::Get()->GetWindow();
+
+            if (window->IsKeyPressed(GLFW_KEY_W)) {
+                mOperation = ImGuizmo::OPERATION::TRANSLATE;
+            } else if (window->IsKeyPressed(GLFW_KEY_E)) {
+                mOperation = ImGuizmo::OPERATION::ROTATE;
+            } else if (window->IsKeyPressed(GLFW_KEY_R)) {
+                mOperation = ImGuizmo::OPERATION::SCALE;
+            } else if (window->IsKeyPressed(GLFW_KEY_Q)) {
+                mOperation = std::nullopt;
+            }
+        }
+
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
-        ImVec2 frambufferSize =
+        ImVec2 viewportMinRegion = ImGui::GetCursorScreenPos();
+        ImVec2 framebufferSize =
             ImVec2(static_cast<f32>(graphics->GetFramebufferSize().x),
                    static_cast<f32>(graphics->GetFramebufferSize().y));
 
-        if (viewportSize.x != frambufferSize.x ||
-            viewportSize.y != frambufferSize.y) {
+        if (viewportSize.x != framebufferSize.x ||
+            viewportSize.y != framebufferSize.y) {
             mViewportResizedEvent->Invoke({viewportSize.x, viewportSize.y});
 
             mSceneTextureIds.resize(imageCount);
@@ -125,12 +175,47 @@ void GuiLayer::OnRender(f32 dt) {
             mEditorCamera->Height = viewportSize.y;
         }
 
-        if (ImGui::IsWindowFocused()) {
-            mEditorCamera->Update(dt);
-        }
-
         ImGui::Image(mSceneTextureIds[commandBuffer->GetCurrentFrameIndex()],
                      viewportSize);
+
+        ImGuizmo::SetOrthographic(false);
+        ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
+        ImGuizmo::SetRect(viewportMinRegion.x, viewportMinRegion.y,
+                          viewportSize.x, viewportSize.y);
+        ImGuizmo::Enable(true);
+
+        if (mScenePanel.GetSelectedEntity().has_value() &&
+            mOperation.has_value()) {
+            SnowEngine::Entity selectedEntity =
+                mScenePanel.GetSelectedEntity().value();
+
+            auto &transformComponent =
+                selectedEntity.GetComponent<SnowEngine::TransformComponent>();
+
+            mat4 modelMatrix = transformComponent.Model();
+            mat4 viewMatrix = mEditorCamera->GetViewMatrix();
+            mat4 projectionMatrix = mEditorCamera->GetProjectionMatrix();
+
+            auto mode = ImGuizmo::MODE::WORLD;
+
+            ImGuizmo::Manipulate(
+                glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix),
+                mOperation.value(), mode, glm::value_ptr(modelMatrix));
+
+            if (ImGuizmo::IsUsing()) {
+                vec3 translation, rotation, scale;
+                DecomposeTransform(modelMatrix, translation, rotation, scale);
+
+                transformComponent.Position = translation;
+                transformComponent.Rotation = rotation;
+                transformComponent.Scale = scale;
+            }
+        }
+
+        if (ImGui::IsWindowFocused() && !ImGuizmo::IsUsing() &&
+            !ImGuizmo::IsOver()) {
+            mEditorCamera->Update(dt);
+        }
     }
     ImGui::End();
     ImGui::PopStyleVar(3);

@@ -116,7 +116,7 @@ void Graphics::SetSkySettings(const SkySettings &skySettings) {
     mSkySettings = skySettings;
 
     mSkyDirectionalLight->Light.Direction =
-        glm::normalize(-mSkySettings.SunPosition);
+        glm::normalize(mSkySettings.SunPosition);
     mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
 
     mDirectionalLightStorageBuffer->Update(&mSkyDirectionalLight->Light,
@@ -256,7 +256,7 @@ void Graphics::OnAttach() {
         mDirectionalLightStorageBuffer->GetCount());
 
     mSkyDirectionalLight->Light.Direction =
-        glm::normalize(-mSkySettings.SunPosition);
+        glm::normalize(mSkySettings.SunPosition);
     mSkyDirectionalLight->Light.Color = vec3(1.0f, 0.98f, 0.95f);
     mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
     mSkyDirectionalLight->Light.ShadowMapIndex = 0;
@@ -270,7 +270,8 @@ void Graphics::OnAttach() {
 void Graphics::OnDetach() {}
 
 void Graphics::OnUpdate(f32 dt) {
-    u32 frameIndex = Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
+    u32 frameIndex =
+        Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
 
     CameraVert cameraData{.View = mCamera->GetViewMatrix(),
                           .Projection = mCamera->GetProjectionMatrix()};

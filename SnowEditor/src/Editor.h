@@ -87,5 +87,7 @@ private:
     std::unique_ptr<Project> mProject;
 
     std::shared_ptr<EditorCamera> mEditorCamera;
+
+    std::optional<ImGuizmo::OPERATION> mOperation;
 };
 } // namespace SnowEditor
