@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Core/AssetPool.hpp"
+#include "Core/ICamera.h"
 #include "Core/Types.h"
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
@@ -12,7 +13,9 @@ namespace SnowEngine {
 class Model {
 public:
     void Draw(std::shared_ptr<CommandBuffer> commandBuffer,
-              b8 bindMeshes = true, b8 bindMaterials = true) const;
+              const Asset<Pipeline> &pipeline,
+              const std::shared_ptr<ICamera> &camera, b8 bindMeshes = true,
+              b8 bindMaterials = true) const;
 
     std::vector<Asset<Mesh>> &Meshes() { return mMeshes; }
     const std::vector<Asset<Mesh>> &Meshes() const { return mMeshes; }

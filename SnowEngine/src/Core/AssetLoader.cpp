@@ -10,7 +10,6 @@
 #include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/Renderer/Texture.h"
-#include "RHI/VkVertex.hpp"
 
 namespace SnowEngine {
 struct DefaultTexture {
@@ -159,7 +158,8 @@ Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
         aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
 
         Asset<Material> materialAsset = ImportMaterial(mesh, scene, directory);
-        Asset<Mesh> meshAsset = ImportMesh(mesh, scene, directory);
+        Asset<Mesh> meshAsset =
+            ImportMesh(mesh, scene, directory, materialAsset->GetPipeline());
 
         model->mMeshes.push_back(meshAsset);
 
@@ -171,15 +171,16 @@ Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
 }
 
 Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
-                                    const std::string &directory) {
+                                    const std::string &directory,
+                                    Asset<Pipeline> pipeline) {
     std::string assetEntry = directory + "/" + mesh->mName.C_Str();
     if (sMeshPool.Contains(assetEntry)) {
         return sMeshPool.Get(assetEntry);
     }
 
-    std::vector<Vulkan::Vertex> vertices(mesh->mNumVertices);
+    std::vector<Vertex> vertices(mesh->mNumVertices);
     for (u32 i = 0; i < mesh->mNumVertices; i++) {
-        Vulkan::Vertex vertex;
+        Vertex vertex;
         vertex.Position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
                            mesh->mVertices[i].z};
         vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
@@ -208,7 +209,7 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
 
     auto meshAsset = std::make_shared<Mesh>(
         vertices.data(), static_cast<u32>(vertices.size()), indices.data(),
-        static_cast<u32>(indices.size()));
+        static_cast<u32>(indices.size()), pipeline.Get());
     return sMeshPool.Add(assetEntry, meshAsset);
 }
 
@@ -374,17 +375,39 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
     if (sMaterialPool.Contains(materialName)) {
         materialAsset = sMaterialPool.Get(materialName);
     } else {
-        Asset<Shader> vertexShader = Asset<Shader>();
+        Asset<Shader> taskShader = Asset<Shader>();
+        Asset<Shader> meshShader = Asset<Shader>();
         Asset<Shader> fragmentShader = Asset<Shader>();
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.vert")) {
-            vertexShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/pbr.vert");
+        if (sShaderPool.Contains(
+                "SnowEngine/assets/shaders/meshletCuller.task")) {
+            taskShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/meshletCuller.task");
         } else {
-            vertexShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/pbr.vert",
+            taskShader = sShaderPool.Add(
+                "SnowEngine/assets/shaders/meshletCuller.task",
+                std::shared_ptr<Shader>(Shader::Create(
+                    "SnowEngine/assets/shaders/meshletCuller.task",
+                    ShaderStage::Task)));
+        }
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.mesh")) {
+            meshShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/default.mesh");
+        } else {
+            meshShader =
+                sShaderPool.Add("SnowEngine/assets/shaders/default.mesh",
                                 std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/pbr.vert",
-                                    ShaderStage::Vertex)));
+                                    "SnowEngine/assets/shaders/default.mesh",
+                                    ShaderStage::Mesh)));
+        }
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.mesh")) {
+            meshShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/default.mesh");
+        } else {
+            meshShader =
+                sShaderPool.Add("SnowEngine/assets/shaders/default.mesh",
+                                std::shared_ptr<Shader>(Shader::Create(
+                                    "SnowEngine/assets/shaders/default.mesh",
+                                    ShaderStage::Mesh)));
         }
         if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.frag")) {
             fragmentShader =
@@ -405,11 +428,12 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
         } else {
             pipeline = sGraphicsPipelinePool.Add(
                 "SnowEngine/assets/pipelines/pbr.pipeline",
-                std::shared_ptr<Pipeline>(Pipeline::Create(
-                    {vertexShader, fragmentShader}, Application::Get()
-                                                        ->GetGraphicsLayer()
-                                                        ->GetRenderPass()
-                                                        .get())));
+                std::shared_ptr<Pipeline>(
+                    Pipeline::Create({taskShader, meshShader, fragmentShader},
+                                     Application::Get()
+                                         ->GetGraphicsLayer()
+                                         ->GetRenderPass()
+                                         .get())));
         }
 
         materialAsset = sMaterialPool.Add(
@@ -425,17 +449,29 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
     if (sMaterialPool.Contains(materialName)) {
         materialAsset = sMaterialPool.Get(materialName);
     } else {
-        Asset<Shader> vertexShader = Asset<Shader>();
+        Asset<Shader> taskShader = Asset<Shader>();
+        Asset<Shader> meshShader = Asset<Shader>();
         Asset<Shader> fragmentShader = Asset<Shader>();
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.vert")) {
-            vertexShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/default.vert");
+        if (sShaderPool.Contains(
+                "SnowEngine/assets/shaders/meshletCuller.task")) {
+            taskShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/meshletCuller.task");
         } else {
-            vertexShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/default.vert",
+            taskShader = sShaderPool.Add(
+                "SnowEngine/assets/shaders/meshletCuller.task",
+                std::shared_ptr<Shader>(Shader::Create(
+                    "SnowEngine/assets/shaders/meshletCuller.task",
+                    ShaderStage::Task)));
+        }
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.mesh")) {
+            meshShader =
+                sShaderPool.Get("SnowEngine/assets/shaders/default.mesh");
+        } else {
+            meshShader =
+                sShaderPool.Add("SnowEngine/assets/shaders/default.mesh",
                                 std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/default.vert",
-                                    ShaderStage::Vertex)));
+                                    "SnowEngine/assets/shaders/default.mesh",
+                                    ShaderStage::Mesh)));
         }
         if (sShaderPool.Contains("SnowEngine/assets/shaders/default.frag")) {
             fragmentShader =
@@ -456,11 +492,12 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
         } else {
             pipeline = sGraphicsPipelinePool.Add(
                 "SnowEngine/assets/pipelines/default.pipeline",
-                std::shared_ptr<Pipeline>(Pipeline::Create(
-                    {vertexShader, fragmentShader}, Application::Get()
-                                                        ->GetGraphicsLayer()
-                                                        ->GetRenderPass()
-                                                        .get())));
+                std::shared_ptr<Pipeline>(
+                    Pipeline::Create({taskShader, meshShader, fragmentShader},
+                                     Application::Get()
+                                         ->GetGraphicsLayer()
+                                         ->GetRenderPass()
+                                         .get())));
         }
 
         materialAsset = sMaterialPool.Add(

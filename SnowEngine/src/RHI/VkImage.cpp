@@ -1,45 +1,56 @@
 #include "VkImage.h"
 
-#include "RHI/VkBuffers.hpp"
+#include "RHI/VkBuffers.h"
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
-                 u32 arrayLayers, u32 mipLevels, bool separateViews)
+                 u32 arrayLayers, u32 mipLevels, b8 separateViews)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mArrayLayers(arrayLayers), mMipLevels(mipLevels) {
+    // Used in copy operations
+    usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if (mipLevels > 1) {
-        usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     }
     mImageLayouts = std::vector<VkImageLayout>(mMipLevels, layout);
 
     CreateImage(usage);
 
-    VkImageAspectFlags aspectFlags;
-    if (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) {
-        aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT;
+    if (mipLevels > 1) {
+        TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+                              mMipLevels, mArrayLayers);
+        mImageLayouts.assign(mMipLevels, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
+        GenerateMipmaps(mCore, mImage, mFormat, width, height, mMipLevels,
+                        mArrayLayers, mImageLayouts[0], layout);
     } else {
-        aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
+        TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
+                              mImageLayouts[0], 0, mMipLevels, mArrayLayers);
     }
-    CreateImageView(aspectFlags, separateViews);
+    mImageLayouts.assign(mMipLevels, layout);
+
+    CreateImageView(usage, separateViews);
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageLayout layout, const void *data,
-                 u32 arrayLayers, u32 mipLevels, bool separateViews)
+                 u32 arrayLayers, u32 mipLevels, b8 separateViews)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mArrayLayers(arrayLayers), mMipLevels(mipLevels) {
-    VkImageUsageFlags usage =
-        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (mipLevels > 1) {
-        usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    }
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
+                              VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                              VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    CreateImage(usage);
+
+    TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, mMipLevels,
+                          mArrayLayers);
     mImageLayouts = std::vector<VkImageLayout>(
         mMipLevels, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-
-    CreateImage(usage);
 
     VkDeviceSize imageSize = width * height * 4 * mArrayLayers;
 
@@ -58,23 +69,20 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     if (mMipLevels > 1) {
         GenerateMipmaps(mCore, mImage, mFormat, width, height, mMipLevels,
                         mArrayLayers, mImageLayouts[0], layout);
-        mImageLayouts.assign(mMipLevels, layout);
     } else {
         TransitionImageLayout(mCore, mImage, mFormat, mImageLayouts[0], layout,
                               0, 1, mArrayLayers);
-        mImageLayouts[0] = layout;
     }
+    mImageLayouts.assign(mMipLevels, layout);
 
-    mImageLayouts.assign(mMipLevels, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-    CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT, separateViews);
+    CreateImageView(usage, separateViews);
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
                  u32 height, VkFormat format)
     : mCore(core), mImage(image), mExtent({width, height}), mFormat(format),
-      mArrayLayers(1), mMipLevels(1) {
-    mImageLayouts = {VK_IMAGE_LAYOUT_UNDEFINED};
+      mArrayLayers(1), mMipLevels(1),
+      mImageLayouts(1, VK_IMAGE_LAYOUT_UNDEFINED) {
     CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT, false);
 }
 
@@ -112,7 +120,7 @@ void VkImage::ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
     VkImageLayout newVkLayout = ConvertImageLayout(newLayout);
 
     TransitionImageLayout(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
-                          mImageLayouts[0], newVkLayout, baseMipLevel,
+                          mImageLayouts, newVkLayout, baseMipLevel,
                           mipLevels ? mipLevels : mMipLevels, mArrayLayers);
 
     u32 endMipLevel = mipLevels ? baseMipLevel + mipLevels : mMipLevels;
@@ -153,13 +161,15 @@ void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
                           vkDstImage->mMipLevels, vkDstImage->mArrayLayers);
 
-    VkImageCopy copyRegion{};
-    copyRegion.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, mArrayLayers};
-    copyRegion.srcOffset = {0, 0, 0};
-    copyRegion.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0,
-                                 vkDstImage->mArrayLayers};
-    copyRegion.dstOffset = {0, 0, 0};
-    copyRegion.extent = {mExtent.width, mExtent.height, 1};
+    VkImageCopy copyRegion{
+        .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, mArrayLayers},
+        .srcOffset = {0, 0, 0},
+        .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0,
+                           vkDstImage->mArrayLayers},
+        .dstOffset = {0, 0, 0},
+        .extent = {mExtent.width, mExtent.height, 1},
+    };
+
     vkCmdCopyImage(vkCommandBuffer->GetCommandBuffer(), mImage,
                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vkDstImage->mImage,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
@@ -175,20 +185,19 @@ void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
 }
 
 void VkImage::CreateImage(VkImageUsageFlags usage) {
-    VkImageCreateInfo imageInfo{};
-    imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    imageInfo.imageType = VK_IMAGE_TYPE_2D;
-    imageInfo.extent.width = mExtent.width;
-    imageInfo.extent.height = mExtent.height;
-    imageInfo.extent.depth = 1;
-    imageInfo.mipLevels = mMipLevels;
-    imageInfo.arrayLayers = mArrayLayers; // Uses constructor arrayLayers count!
-    imageInfo.format = mFormat;
-    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    imageInfo.usage = usage;
-    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkImageCreateInfo imageInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = mFormat,
+        .extent = {mExtent.width, mExtent.height, 1},
+        .mipLevels = mMipLevels,
+        .arrayLayers = mArrayLayers,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = usage,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
 
     VK_CHECK(vkCreateImage(mCore->GetDevice(), &imageInfo, nullptr, &mImage));
 
@@ -201,26 +210,34 @@ void VkImage::CreateImage(VkImageUsageFlags usage) {
                        properties, memRequirements);
 
     VK_CHECK(vkBindImageMemory(mCore->GetDevice(), mImage, mImageMemory, 0));
-
-    TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
-                          mImageLayouts[0], 0, mMipLevels, mArrayLayers);
 }
 
-void VkImage::CreateImageView(VkImageAspectFlags aspectFlags,
-                              bool separateViews) {
+void VkImage::CreateImageView(VkImageUsageFlags usage, b8 separateViews) {
     VkDevice device = mCore->GetDevice();
 
-    VkImageViewCreateInfo globalViewInfo{};
-    globalViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    globalViewInfo.image = mImage;
-    globalViewInfo.viewType = (mArrayLayers > 1) ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
-                                                 : VK_IMAGE_VIEW_TYPE_2D;
-    globalViewInfo.format = mFormat;
-    globalViewInfo.subresourceRange.aspectMask = aspectFlags;
-    globalViewInfo.subresourceRange.baseMipLevel = 0;
-    globalViewInfo.subresourceRange.levelCount = mMipLevels;
-    globalViewInfo.subresourceRange.baseArrayLayer = 0;
-    globalViewInfo.subresourceRange.layerCount = mArrayLayers;
+    VkImageAspectFlags aspectFlags;
+    if (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) {
+        aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT;
+    } else {
+        aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
+    }
+
+    VkImageSubresourceRange subresourceRange{
+        .aspectMask = aspectFlags,
+        .baseMipLevel = 0,
+        .levelCount = mMipLevels,
+        .baseArrayLayer = 0,
+        .layerCount = mArrayLayers,
+    };
+
+    VkImageViewCreateInfo globalViewInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = mImage,
+        .viewType = (mArrayLayers > 1) ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                       : VK_IMAGE_VIEW_TYPE_2D,
+        .format = mFormat,
+        .subresourceRange = subresourceRange,
+    };
 
     VK_CHECK(
         vkCreateImageView(device, &globalViewInfo, nullptr, &mGlobalImageView));
@@ -242,16 +259,21 @@ void VkImage::CreateImageView(VkImageAspectFlags aspectFlags,
     if (mArrayLayers > 1) {
         mLayerImageViews.resize(mArrayLayers);
         for (u32 layer = 0; layer < mArrayLayers; layer++) {
-            VkImageViewCreateInfo layerViewInfo{};
-            layerViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            layerViewInfo.image = mImage;
-            layerViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            layerViewInfo.format = mFormat;
-            layerViewInfo.subresourceRange.aspectMask = aspectFlags;
-            layerViewInfo.subresourceRange.baseMipLevel = 0;
-            layerViewInfo.subresourceRange.levelCount = 1;
-            layerViewInfo.subresourceRange.baseArrayLayer = layer;
-            layerViewInfo.subresourceRange.layerCount = 1;
+            VkImageSubresourceRange layerSubresourceRange{
+                .aspectMask = aspectFlags,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = layer,
+                .layerCount = 1,
+            };
+
+            VkImageViewCreateInfo layerViewInfo{
+                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                .image = mImage,
+                .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                .format = mFormat,
+                .subresourceRange = layerSubresourceRange,
+            };
 
             VK_CHECK(vkCreateImageView(device, &layerViewInfo, nullptr,
                                        &mLayerImageViews[layer]));

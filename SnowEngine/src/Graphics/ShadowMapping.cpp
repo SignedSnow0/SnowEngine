@@ -75,7 +75,8 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                                               &pushConstants,
                                               sizeof(PushConstants));
 
-                model.Model->Draw(commandBuffer, true, false);
+                // model.Model->Draw(commandBuffer, mShadowPipeline, true,
+                // false);
             });
 
         mShadowRenderPass->End(commandBuffer);

@@ -4,14 +4,20 @@
 #include <cstdint>
 #include <memory>
 
-#include <vulkan/vulkan.h>
+#include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Shader.h"
 #include "Graphics/Renderer/Texture.h"
+#include "Graphics/Renderer/Vertex.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
+std::vector<VkVertexInputBindingDescription>
+GetBindingDescriptions(const VertexDescription &vertexDescription);
+std::vector<VkVertexInputAttributeDescription>
+GetAttributeDescriptions(const VertexDescription &vertexDescription);
+
 VkPipelineStageFlags ConvertRenderStage(RenderStage stage);
 VkFormat ConvertImageFormat(ImageFormat format);
 VkImageLayout ConvertImageLayout(ImageLayout layout);

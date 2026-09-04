@@ -1,4 +1,4 @@
-#include "VkBuffers.hpp"
+#include "VkBuffers.h"
 
 #include "Core/Application.h"
 #include "RHI/VkUtils.h"
@@ -17,11 +17,12 @@ VkBuffer::~VkBuffer() {
 
 void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
                             VkMemoryPropertyFlags properties) {
-    VkBufferCreateInfo bufferInfo{};
-    bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bufferInfo.size = mSize;
-    bufferInfo.usage = usage;
-    bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBufferCreateInfo bufferInfo{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = mSize,
+        .usage = usage,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
 
     VK_CHECK(
         vkCreateBuffer(mCore->GetDevice(), &bufferInfo, nullptr, &mBuffer));
@@ -61,10 +62,12 @@ VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
 
 void VkVertexBuffer::Bind(
     const std::shared_ptr<CommandBuffer> &commandBuffer) const {
-    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+    auto vkCommandBuffer =
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+
     ::VkBuffer vertexBuffers[] = {mBuffer};
     VkDeviceSize offsets[] = {0};
+
     vkCmdBindVertexBuffers(vkCommandBuffer->GetCommandBuffer(), 0, 1,
                            vertexBuffers, offsets);
 }
@@ -72,8 +75,9 @@ void VkVertexBuffer::Bind(
 void VkVertexBuffer::Draw(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           uint32_t instanceCount, uint32_t firstVertex,
                           uint32_t firstInstance) const {
-    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+    auto vkCommandBuffer =
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+
     vkCmdDraw(vkCommandBuffer->GetCommandBuffer(), mCount, instanceCount,
               firstVertex, firstInstance);
 }
@@ -102,8 +106,9 @@ VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const u32 *data,
 
 void VkIndexBuffer::Bind(
     const std::shared_ptr<CommandBuffer> &commandBuffer) const {
-    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+    auto vkCommandBuffer =
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+
     vkCmdBindIndexBuffer(vkCommandBuffer->GetCommandBuffer(), mBuffer, 0,
                          VK_INDEX_TYPE_UINT32);
 }
@@ -111,8 +116,9 @@ void VkIndexBuffer::Bind(
 void VkIndexBuffer::DrawIndexed(
     const std::shared_ptr<CommandBuffer> &commandBuffer, u32 instanceCount,
     u32 firstIndex, u32 vertexOffset, u32 firstInstance) const {
-    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
+    auto vkCommandBuffer =
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+
     vkCmdDrawIndexed(vkCommandBuffer->GetCommandBuffer(), mCount, instanceCount,
                      firstIndex, vertexOffset, firstInstance);
 }

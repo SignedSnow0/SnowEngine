@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <memory>
 
-#include <vulkan/vulkan.h>
+#include <volk.h>
 
 #include "Core/IEvent.hpp"
 #include "Core/Types.h"

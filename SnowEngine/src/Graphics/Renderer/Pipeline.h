@@ -8,7 +8,7 @@
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Shader.h"
-#include "RHI/VkVertex.hpp"
+#include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
 class RenderPass;
@@ -25,9 +25,9 @@ struct Settings {
     DepthTest DepthTest{DepthTest::LessEqual};
     DepthWrite DepthWrite{DepthWrite::Write};
 
-    IVertex *VertexType{new SnowEngine::Vulkan::Vertex()};
-
-    ~Settings() { delete VertexType; }
+    VertexDescription VertexDescription{
+        {VertexAttributeType::Float3, VertexAttributeType::Float3,
+         VertexAttributeType::Float3, VertexAttributeType::Float2}};
 };
 
 class Pipeline {
@@ -40,9 +40,14 @@ public:
     virtual void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
                       const uvec2 &extent, const uvec2 &offset) const = 0;
 
-    virtual void BindDescriptorSet(
-        const std::shared_ptr<CommandBuffer> &commandBuffer,
-        const std::shared_ptr<DescriptorSet> &descriptorSet) const = 0;
+    virtual void
+    DrawMeshTasks(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                  uvec3 groupCount) const = 0;
+
+    virtual void
+    BindDescriptorSet(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      const std::shared_ptr<DescriptorSet> &descriptorSet,
+                      u32 frameIndex) const = 0;
     virtual void
     PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
                  const std::string &name, const void *data, u32 size) const = 0;

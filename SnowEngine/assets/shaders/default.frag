@@ -5,6 +5,9 @@
 layout(location = 0) in vec3 fragPosition;
 layout(location = 1) in vec3 fragNormal;
 layout(location = 2) in vec2 fragTexCoords;
+layout(location = 3) in vec3 fragTangent;
+layout(location = 4) in vec3 fragBitangent;
+layout(location = 5) in vec3 fragTbnNormal;
 
 layout(location = 0) out vec4 outColor;
 
@@ -71,7 +74,7 @@ layout(set = 1, binding = 0) uniform MaterialSettings {
 layout(set = 1, binding = 1) uniform sampler2D albedo;
 
 layout(push_constant) uniform PushConstants {
-    layout(offset = 128) uint NumDirectionalLights;
+    layout(offset = 132) uint NumDirectionalLights;
     uint NumPointLights;
     uint NumSpotLights;
 } fragmentPushConstants;

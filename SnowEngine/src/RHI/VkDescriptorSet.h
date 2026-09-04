@@ -8,7 +8,7 @@
 #include "Core/Types.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Texture.h"
-#include "RHI/VkBuffers.hpp"
+#include "RHI/VkBuffers.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkPipeline.h"
 

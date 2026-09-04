@@ -1,7 +1,7 @@
 #include "DescriptorSet.h"
 
 #include "Core/Application.h"
-#include "RHI/VkDescriptorSet.hpp"
+#include "RHI/VkDescriptorSet.h"
 #include "RHI/VkPipeline.h"
 
 namespace SnowEngine {

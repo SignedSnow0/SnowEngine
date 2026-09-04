@@ -1,7 +1,8 @@
 #include "VkPipeline.h"
 
-#include "RHI/VkBuffers.hpp"
-#include "RHI/VkDescriptorSet.hpp"
+#include "RHI/VkBuffers.h"
+#include "RHI/VkDescriptorSet.h"
+#include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
 VkCullModeFlags ConvertCullMode(CullMode cullMode) {
@@ -96,32 +97,47 @@ void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
     vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                       mPipeline);
 
-    VkViewport viewport{};
-    viewport.x = static_cast<f32>(offset.x);
-    viewport.y = static_cast<f32>(extent.y - offset.y);
-    viewport.width = static_cast<f32>(extent.x);
-    viewport.height = -static_cast<f32>(extent.y);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    VkViewport viewport{
+        .x = static_cast<f32>(offset.x),
+        .y = static_cast<f32>(extent.y - offset.y),
+        .width = static_cast<f32>(extent.x),
+        .height = -static_cast<f32>(extent.y),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
+
     vkCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);
 
-    VkRect2D scissor{};
-    scissor.offset = {static_cast<i32>(offset.x), static_cast<i32>(offset.y)};
-    scissor.extent =
-        VkExtent2D{static_cast<u32>(extent.x), static_cast<u32>(extent.y)};
+    VkRect2D scissor{
+        .offset = {static_cast<i32>(offset.x), static_cast<i32>(offset.y)},
+        .extent =
+            VkExtent2D{static_cast<u32>(extent.x), static_cast<u32>(extent.y)},
+    };
+
     vkCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);
+}
+
+void VkPipeline::DrawMeshTasks(
+    const std::shared_ptr<CommandBuffer> &commandBuffer,
+    uvec3 groupCount) const {
+    ::VkCommandBuffer vkCommandBuffer =
+        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
+            ->GetCommandBuffer();
+
+    vkCmdDrawMeshTasksEXT(vkCommandBuffer, groupCount.x, groupCount.y,
+                          groupCount.z);
 }
 
 void VkPipeline::BindDescriptorSet(
     const std::shared_ptr<CommandBuffer> &commandBuffer,
-    const std::shared_ptr<DescriptorSet> &descriptorSet) const {
+    const std::shared_ptr<DescriptorSet> &descriptorSet, u32 frameIndex) const {
     const auto &vkCommandBuffer =
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     const auto &vkDescriptorSet =
         std::dynamic_pointer_cast<VkDescriptorSet>(descriptorSet);
 
-    ::VkDescriptorSet descriptorSetHandle = vkDescriptorSet->GetDescriptorSet(
-        vkCommandBuffer->GetCurrentCommandBufferIndex());
+    ::VkDescriptorSet descriptorSetHandle =
+        vkDescriptorSet->GetDescriptorSet(frameIndex);
 
     vkCmdBindDescriptorSets(vkCommandBuffer->GetCommandBuffer(),
                             VK_PIPELINE_BIND_POINT_GRAPHICS, mPipelineLayout,
@@ -161,14 +177,13 @@ void VkPipeline::CreatePipelineLayout() {
         pushConstantRanges.push_back(range.second);
     }
 
-    VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
-    pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    pipelineLayoutInfo.setLayoutCount =
-        static_cast<u32>(mDescriptorSetLayouts.size());
-    pipelineLayoutInfo.pSetLayouts = mDescriptorSetLayouts.data();
-    pipelineLayoutInfo.pushConstantRangeCount =
-        static_cast<u32>(pushConstantRanges.size());
-    pipelineLayoutInfo.pPushConstantRanges = pushConstantRanges.data();
+    VkPipelineLayoutCreateInfo pipelineLayoutInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = static_cast<u32>(mDescriptorSetLayouts.size()),
+        .pSetLayouts = mDescriptorSetLayouts.data(),
+        .pushConstantRangeCount = static_cast<u32>(pushConstantRanges.size()),
+        .pPushConstantRanges = pushConstantRanges.data(),
+    };
 
     VK_CHECK(vkCreatePipelineLayout(mVkCore->GetDevice(), &pipelineLayoutInfo,
                                     nullptr, &mPipelineLayout));
@@ -178,137 +193,147 @@ void VkPipeline::CreateGraphicsPipeline(
     const std::vector<const VkShader *> &shaders, VkExtent2D extent,
     const VkRenderPass *renderPass, const Settings &settings) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
+    b8 hasMeshShader = VK_FALSE;
     for (const auto &shader : shaders) {
-        shaderStages.push_back(reinterpret_cast<const VkShader *>(shader)
-                                   ->GetPipelineShaderStageCreateInfo());
+        const auto *vkShader = reinterpret_cast<const VkShader *>(shader);
+        shaderStages.push_back(vkShader->GetPipelineShaderStageCreateInfo());
+        if (vkShader->GetStage() == VK_SHADER_STAGE_MESH_BIT_NV) {
+            hasMeshShader = VK_TRUE;
+        }
     }
 
     std::vector<VkDynamicState> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT,
                                                  VK_DYNAMIC_STATE_SCISSOR};
 
-    VkPipelineDynamicStateCreateInfo dynamicState{};
-    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamicState.dynamicStateCount = static_cast<u32>(dynamicStates.size());
-    dynamicState.pDynamicStates = dynamicStates.data();
+    VkPipelineDynamicStateCreateInfo dynamicState{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = static_cast<u32>(dynamicStates.size()),
+        .pDynamicStates = dynamicStates.data(),
+    };
+
+    VkPipelineVertexInputStateCreateInfo vertexInputInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+    };
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        .primitiveRestartEnable = VK_FALSE,
+    };
 
     std::vector<VkVertexInputBindingDescription> bindingDescriptions =
-        settings.VertexType->GetBindingDescriptions();
+        GetBindingDescriptions(settings.VertexDescription);
 
     std::vector<VkVertexInputAttributeDescription> attributeDescriptions =
-        settings.VertexType->GetAttributeDescriptions();
+        GetAttributeDescriptions(settings.VertexDescription);
 
-    VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
-    vertexInputInfo.sType =
-        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInputInfo.vertexBindingDescriptionCount = bindingDescriptions.size();
-    vertexInputInfo.pVertexBindingDescriptions = bindingDescriptions.data();
-    vertexInputInfo.vertexAttributeDescriptionCount =
-        attributeDescriptions.size();
-    vertexInputInfo.pVertexAttributeDescriptions = attributeDescriptions.data();
+    if (!hasMeshShader) {
+        vertexInputInfo.vertexBindingDescriptionCount =
+            bindingDescriptions.size();
+        vertexInputInfo.pVertexBindingDescriptions = bindingDescriptions.data();
+        vertexInputInfo.vertexAttributeDescriptionCount =
+            attributeDescriptions.size();
+        vertexInputInfo.pVertexAttributeDescriptions =
+            attributeDescriptions.data();
+    }
 
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-    inputAssembly.sType =
-        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    inputAssembly.primitiveRestartEnable = VK_FALSE;
+    VkViewport viewport{
+        .x = 0.0f,
+        .y = 0.0f,
+        .width = static_cast<f32>(extent.width),
+        .height = static_cast<f32>(-extent.height),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
 
-    VkViewport viewport{};
-    viewport.x = 0.0f;
-    viewport.y = 0.0f;
-    viewport.width = static_cast<float>(extent.width);
-    viewport.height = static_cast<float>(extent.height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
+    VkRect2D scissor{
+        .offset = {0, 0},
+        .extent = extent,
+    };
 
-    VkRect2D scissor{};
-    scissor.offset = {0, 0};
-    scissor.extent = extent;
+    VkPipelineViewportStateCreateInfo viewportState{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+        .viewportCount = 1,
+        .pViewports = &viewport,
+        .scissorCount = 1,
+        .pScissors = &scissor,
+    };
 
-    VkPipelineViewportStateCreateInfo viewportState{};
-    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewportState.viewportCount = 1;
-    viewportState.pViewports = &viewport;
-    viewportState.scissorCount = 1;
-    viewportState.pScissors = &scissor;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+        .depthClampEnable = VK_FALSE,
+        .rasterizerDiscardEnable = VK_FALSE,
+        .polygonMode = VK_POLYGON_MODE_FILL,
+        .cullMode = ConvertCullMode(settings.CullMode),
+        .frontFace = ConvertFrontFace(settings.FrontFace),
+        .depthBiasEnable = VK_FALSE,
+        .depthBiasConstantFactor = 0.0f,
+        .depthBiasClamp = 0.0f,
+        .depthBiasSlopeFactor = 0.0f,
+        .lineWidth = 1.0f,
+    };
 
-    VkPipelineRasterizationStateCreateInfo rasterizer{};
-    rasterizer.sType =
-        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizer.depthClampEnable = VK_FALSE;
-    rasterizer.rasterizerDiscardEnable = VK_FALSE;
-    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
-    rasterizer.lineWidth = 1.0f;
-    rasterizer.cullMode = ConvertCullMode(settings.CullMode);
-    rasterizer.frontFace = ConvertFrontFace(settings.FrontFace);
-    rasterizer.depthBiasEnable = VK_FALSE;
-    rasterizer.depthBiasConstantFactor = 0.0f;
-    rasterizer.depthBiasClamp = 0.0f;
-    rasterizer.depthBiasSlopeFactor = 0.0f;
+    VkPipelineMultisampleStateCreateInfo multisampling{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+        .sampleShadingEnable = VK_FALSE,
+        .minSampleShading = 1.0f,
+        .pSampleMask = nullptr,
+        .alphaToCoverageEnable = VK_FALSE,
+        .alphaToOneEnable = VK_FALSE,
+    };
 
-    VkPipelineMultisampleStateCreateInfo multisampling{};
-    multisampling.sType =
-        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisampling.sampleShadingEnable = VK_FALSE;
-    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    multisampling.minSampleShading = 1.0f;
-    multisampling.pSampleMask = nullptr;
-    multisampling.alphaToCoverageEnable = VK_FALSE;
-    multisampling.alphaToOneEnable = VK_FALSE;
+    VkPipelineColorBlendAttachmentState colorBlendAttachment{
+        .blendEnable = VK_TRUE,
+        .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+        .colorBlendOp = VK_BLEND_OP_ADD,
+        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+        .alphaBlendOp = VK_BLEND_OP_ADD,
+        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+    };
 
-    VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-    colorBlendAttachment.colorWriteMask =
-        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-        VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    colorBlendAttachment.blendEnable = VK_TRUE;
-    colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-    colorBlendAttachment.dstColorBlendFactor =
-        VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-    colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-    colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    VkPipelineColorBlendStateCreateInfo colorBlending{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+        .logicOpEnable = VK_FALSE,
+        .logicOp = VK_LOGIC_OP_COPY,
+        .attachmentCount = 1,
+        .pAttachments = &colorBlendAttachment,
+        .blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
+    };
 
-    VkPipelineColorBlendStateCreateInfo colorBlending{};
-    colorBlending.sType =
-        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlending.logicOpEnable = VK_FALSE;
-    colorBlending.logicOp = VK_LOGIC_OP_COPY;
-    colorBlending.attachmentCount = 1;
-    colorBlending.pAttachments = &colorBlendAttachment;
-    colorBlending.blendConstants[0] = 0.0f;
-    colorBlending.blendConstants[1] = 0.0f;
-    colorBlending.blendConstants[2] = 0.0f;
-    colorBlending.blendConstants[3] = 0.0f;
+    VkGraphicsPipelineCreateInfo pipelineInfo{
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .stageCount = static_cast<u32>(shaderStages.size()),
+        .pStages = shaderStages.data(),
+        .pVertexInputState = hasMeshShader ? VK_NULL_HANDLE : &vertexInputInfo,
+        .pInputAssemblyState = hasMeshShader ? VK_NULL_HANDLE : &inputAssembly,
+        .pViewportState = &viewportState,
+        .pRasterizationState = &rasterizer,
+        .pMultisampleState = &multisampling,
+        .pColorBlendState = &colorBlending,
+        .pDynamicState = &dynamicState,
+        .layout = mPipelineLayout,
+        .renderPass = renderPass->GetRenderPass(),
+        .subpass = 0,
+        .basePipelineHandle = VK_NULL_HANDLE,
+        .basePipelineIndex = -1,
+    };
 
-    VkGraphicsPipelineCreateInfo pipelineInfo{};
-    pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    pipelineInfo.stageCount = shaderStages.size();
-    pipelineInfo.pStages = shaderStages.data();
-    pipelineInfo.pVertexInputState = &vertexInputInfo;
-    pipelineInfo.pInputAssemblyState = &inputAssembly;
-    pipelineInfo.pViewportState = &viewportState;
-    pipelineInfo.pRasterizationState = &rasterizer;
-    pipelineInfo.pMultisampleState = &multisampling;
-    pipelineInfo.pColorBlendState = &colorBlending;
-    pipelineInfo.pDynamicState = &dynamicState;
-    pipelineInfo.layout = mPipelineLayout;
-    pipelineInfo.renderPass = renderPass->GetRenderPass();
-    pipelineInfo.subpass = 0;
-    pipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
-    pipelineInfo.basePipelineIndex = -1;
+    VkPipelineDepthStencilStateCreateInfo depthStencil{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthTestEnable = VK_TRUE,
+        .depthWriteEnable = ConvertDepthWrite(settings.DepthWrite),
+        .depthCompareOp = ConvertDepthTest(settings.DepthTest),
+        .depthBoundsTestEnable = VK_FALSE,
+        .stencilTestEnable = VK_FALSE,
+        .minDepthBounds = 0.0f,
+        .maxDepthBounds = 1.0f,
+    };
 
     if (renderPass->HasDepthAttachment()) {
-        VkPipelineDepthStencilStateCreateInfo depthStencil{};
-        depthStencil.sType =
-            VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depthStencil.depthTestEnable = VK_TRUE;
-        depthStencil.depthWriteEnable = ConvertDepthWrite(settings.DepthWrite);
-        depthStencil.depthCompareOp = ConvertDepthTest(settings.DepthTest);
-        depthStencil.depthBoundsTestEnable = VK_FALSE;
-        depthStencil.minDepthBounds = 0.0f;
-        depthStencil.maxDepthBounds = 1.0f;
-        depthStencil.stencilTestEnable = VK_FALSE;
-
         pipelineInfo.pDepthStencilState = &depthStencil;
     }
 
@@ -345,10 +370,11 @@ void VkPipeline::CreateDescriptorSetLayouts() {
             layoutBindings.push_back(layoutBinding);
         }
 
-        VkDescriptorSetLayoutCreateInfo layoutInfo{};
-        layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        layoutInfo.bindingCount = static_cast<u32>(layoutBindings.size());
-        layoutInfo.pBindings = layoutBindings.data();
+        VkDescriptorSetLayoutCreateInfo layoutInfo{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .bindingCount = static_cast<u32>(layoutBindings.size()),
+            .pBindings = layoutBindings.data(),
+        };
 
         VkDescriptorSetLayout descriptorSetLayout;
         VK_CHECK(vkCreateDescriptorSetLayout(mVkCore->GetDevice(), &layoutInfo,
@@ -378,7 +404,17 @@ void VkPipeline::MergePushConstantRanges(
             if (mPushConstantRanges.find(name) == mPushConstantRanges.end()) {
                 mPushConstantRanges[name] = {shader->GetStage(), range};
             } else {
-                LOG_ERROR("Push constant range conflict for name: {}", name);
+
+                u32 oldOffset = mPushConstantRanges[name].second.offset;
+                u32 oldSize = mPushConstantRanges[name].second.size;
+                u32 newOffset = std::min(oldOffset, range.offset);
+                u32 newEnd =
+                    std::max(oldOffset + oldSize, range.offset + range.size);
+
+                mPushConstantRanges[name].first |= shader->GetStage();
+                mPushConstantRanges[name].second.stageFlags |= range.stageFlags;
+                mPushConstantRanges[name].second.offset = newOffset;
+                mPushConstantRanges[name].second.size = newEnd - newOffset;
             }
         }
     }
@@ -439,10 +475,11 @@ void VkComputePipeline::CreateComputePipeline(const VkShader *shader) {
     VkPipelineShaderStageCreateInfo shaderStageInfo =
         shader->GetPipelineShaderStageCreateInfo();
 
-    VkComputePipelineCreateInfo pipelineInfo{};
-    pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-    pipelineInfo.stage = shaderStageInfo;
-    pipelineInfo.layout = mPipelineLayout;
+    VkComputePipelineCreateInfo pipelineInfo{
+        .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .stage = shaderStageInfo,
+        .layout = mPipelineLayout,
+    };
 
     VK_CHECK(vkCreateComputePipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
                                       &pipelineInfo, nullptr, &mPipeline));

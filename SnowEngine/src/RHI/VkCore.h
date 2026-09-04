@@ -3,17 +3,14 @@
 #include <functional>
 #include <vector>
 
+#include <volk.h>
 #include <vulkan/vk_enum_string_helper.h>
-#include <vulkan/vulkan.h>
 
 #include "Core/Logger.h"
 #include "Core/Types.h"
 #include "Core/Window.h"
 
 namespace SnowEngine::Vulkan {
-#ifdef NDEBUG
-#define VK_CHECK(f) (f);
-#else
 #define VK_CHECK(f)                                                            \
     {                                                                          \
         VkResult res = (f);                                                    \
@@ -21,7 +18,6 @@ namespace SnowEngine::Vulkan {
             LOG_ERROR("Vulkan error: {}", string_VkResult(res));               \
         }                                                                      \
     }
-#endif
 
 struct Queue {
     u32 Index{UINT32_MAX};
@@ -58,6 +54,7 @@ private:
     b8
     AreExtensionsSupported(VkPhysicalDevice device,
                            const std::vector<const char *> &requiredExtensions);
+    b8 AreFeaturesSupported(VkPhysicalDevice device);
     b8 AreLayersSupported(const std::vector<const char *> &requiredLayers);
     u32 FindQueueFamilies(VkPhysicalDevice device, VkQueueFlags queueFlags);
     u32 FindPresentQueueFamily(VkPhysicalDevice device, VkSurfaceKHR surface);

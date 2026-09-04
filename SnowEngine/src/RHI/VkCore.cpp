@@ -6,43 +6,15 @@
 #include <GLFW/glfw3.h>
 
 namespace SnowEngine::Vulkan {
-VkResult createDebugUtilsMessengerEXT(
-    VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT *pCreateInfo,
-    const VkAllocationCallbacks *pAllocator,
-    VkDebugUtilsMessengerEXT *pDebugMessenger) {
-    auto func = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(
-        instance, "vkCreateDebugUtilsMessengerEXT");
-    if (func != nullptr) {
-        LOG_INFO("Vulkan debug messenger created");
-        return func(instance, pCreateInfo, pAllocator, pDebugMessenger);
-    } else {
-        return VK_ERROR_EXTENSION_NOT_PRESENT;
-    }
-}
-
-void destroyDebugUtilsMessengerEXT(VkInstance instance,
-                                   VkDebugUtilsMessengerEXT debugMessenger,
-                                   const VkAllocationCallbacks *pAllocator) {
-    auto func = (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(
-        instance, "vkDestroyDebugUtilsMessengerEXT");
-    if (func != nullptr) {
-        func(instance, debugMessenger, pAllocator);
-        LOG_INFO("Vulkan debug messenger destroyed");
-    }
-}
-
 static VKAPI_ATTR VkBool32 VKAPI_CALL
 debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
               VkDebugUtilsMessageTypeFlagsEXT messageType,
               const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
               void *pUserData) {
-
-    std::cerr << "validation layer: " << pCallbackData->pMessage << std::endl;
-
     switch (messageSeverity) {
     case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT:
-        Logger::LogInfo("[Validation Layer]: " +
-                        std::string(pCallbackData->pMessage));
+        // Logger::LogInfo("[Validation Layer]: " +
+        //                 std::string(pCallbackData->pMessage));
         break;
     case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT:
         Logger::LogInfo("[Validation Layer]: " +
@@ -66,6 +38,8 @@ debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
 }
 
 VkCore::VkCore(std::weak_ptr<Window> window) {
+    VK_CHECK(volkInitialize());
+
     CreateInstance();
 
     VkSurfaceKHR surface;
@@ -76,7 +50,7 @@ VkCore::VkCore(std::weak_ptr<Window> window) {
     }
 
     const std::vector<const char *> requiredExtensions = {
-        VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_EXT_MESH_SHADER_EXTENSION_NAME};
 
     PickPhysicalDevice(surface, requiredExtensions);
 
@@ -90,9 +64,7 @@ VkCore::VkCore(std::weak_ptr<Window> window) {
 VkCore::~VkCore() {
     vkDestroyCommandPool(mDevice, mInstantCommandPool, nullptr);
 
-#ifndef NDEBUG
-    destroyDebugUtilsMessengerEXT(mInstance, mDebugMessenger, nullptr);
-#endif
+    vkDestroyDebugUtilsMessengerEXT(mInstance, mDebugMessenger, nullptr);
 
     vkDestroyDevice(mDevice, nullptr);
     vkDestroyInstance(mInstance, nullptr);
@@ -101,9 +73,10 @@ VkCore::~VkCore() {
 void VkCore::WaitIdle() const { vkDeviceWaitIdle(mDevice); }
 
 void VkCore::SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn) {
-    VkCommandBufferBeginInfo beginInfo{};
-    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VkCommandBufferBeginInfo beginInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
 
     VK_CHECK(vkBeginCommandBuffer(mInstantCommandBuffer, &beginInfo));
 
@@ -123,15 +96,12 @@ void VkCore::SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn) {
 }
 
 void VkCore::CreateInstance() {
-#ifdef NDEBUG
-    std::vector<const char *> requiredLayers = {};
-    std::vector<const char *> requiredExtensions = {};
-#else
     std::vector<const char *> requiredLayers = {"VK_LAYER_KHRONOS_validation"};
 
     std::vector<const char *> requiredExtensions = {
         VK_EXT_DEBUG_UTILS_EXTENSION_NAME};
-#endif
+
+    LOG_INFO("Using vulkan validation layers");
 
     requiredExtensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
 
@@ -151,45 +121,42 @@ void VkCore::CreateInstance() {
         return;
     }
 
-    VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{};
-    debugCreateInfo.sType =
-        VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
-    debugCreateInfo.messageSeverity =
-        VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT |
-        VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-        VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    debugCreateInfo.messageType =
-        VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
-        VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-        VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-    debugCreateInfo.pfnUserCallback = debugCallback;
+    VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+        .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+        .messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+                       VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                       VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+        .pfnUserCallback = debugCallback,
+    };
 
-    VkApplicationInfo appInfo{};
-    appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "SnowEngine editor";
-    appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.pEngineName = "SnowEngine";
-    appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.apiVersion = VK_API_VERSION_1_4;
+    VkApplicationInfo appInfo{
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "SnowEngine editor",
+        .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
+        .pEngineName = "SnowEngine",
+        .engineVersion = VK_MAKE_VERSION(1, 0, 0),
+        .apiVersion = VK_API_VERSION_1_4,
+    };
 
-    VkInstanceCreateInfo createInfo{};
-    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    createInfo.pApplicationInfo = &appInfo;
-    createInfo.enabledLayerCount = static_cast<u32>(requiredLayers.size());
-    createInfo.ppEnabledLayerNames = requiredLayers.data();
-    createInfo.enabledExtensionCount =
-        static_cast<u32>(requiredExtensions.size());
-    createInfo.ppEnabledExtensionNames = requiredExtensions.data();
-#ifndef NDEBUG
-    createInfo.pNext = nullptr;
-#else
-    createInfo.pNext = &debugCreateInfo;
-#endif
+    VkInstanceCreateInfo createInfo{
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pNext = &debugCreateInfo,
+        .pApplicationInfo = &appInfo,
+        .enabledLayerCount = static_cast<u32>(requiredLayers.size()),
+        .ppEnabledLayerNames = requiredLayers.data(),
+        .enabledExtensionCount = static_cast<u32>(requiredExtensions.size()),
+        .ppEnabledExtensionNames = requiredExtensions.data(),
+    };
 
     VK_CHECK(vkCreateInstance(&createInfo, nullptr, &mInstance));
 
-    VK_CHECK(createDebugUtilsMessengerEXT(mInstance, &debugCreateInfo, nullptr,
-                                          &mDebugMessenger));
+    volkLoadInstance(mInstance);
+
+    VK_CHECK(vkCreateDebugUtilsMessengerEXT(mInstance, &debugCreateInfo,
+                                            nullptr, &mDebugMessenger));
 }
 
 void VkCore::PickPhysicalDevice(VkSurfaceKHR surface,
@@ -226,6 +193,10 @@ void VkCore::PickPhysicalDevice(VkSurfaceKHR surface,
             continue;
         }
 
+        if (!AreFeaturesSupported(device)) {
+            continue;
+        }
+
         mPhysicalDevice = device;
         break;
     }
@@ -242,24 +213,49 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
 
     std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
     for (u32 queueFamily : uniqueQueueFamilies) {
-        VkDeviceQueueCreateInfo queueCreateInfo{};
-        queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-        queueCreateInfo.queueFamilyIndex = queueFamily;
-        queueCreateInfo.queueCount = 1;
-        float queuePriority = 1.0f;
-        queueCreateInfo.pQueuePriorities = &queuePriority;
+        f32 queuePriority = 1.0f;
+
+        VkDeviceQueueCreateInfo queueCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+            .queueFamilyIndex = queueFamily,
+            .queueCount = 1,
+            .pQueuePriorities = &queuePriority,
+        };
+
         queueCreateInfos.push_back(queueCreateInfo);
     }
 
-    VkDeviceCreateInfo createInfo{};
-    createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    createInfo.queueCreateInfoCount = static_cast<u32>(queueCreateInfos.size());
-    createInfo.pQueueCreateInfos = queueCreateInfos.data();
-    createInfo.enabledExtensionCount =
-        static_cast<u32>(requiredExtensions.size());
-    createInfo.ppEnabledExtensionNames = requiredExtensions.data();
+    VkPhysicalDeviceVulkan13Features features13{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .maintenance4 = VK_TRUE,
+    };
+
+    VkPhysicalDeviceVulkan12Features features12{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        .pNext = &features13,
+        .storageBuffer8BitAccess = VK_TRUE,
+        .scalarBlockLayout = VK_TRUE,
+    };
+
+    VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT,
+        .pNext = &features12,
+        .taskShader = VK_TRUE,
+        .meshShader = VK_TRUE,
+    };
+
+    VkDeviceCreateInfo createInfo{
+        .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        .pNext = &meshShaderFeatures,
+        .queueCreateInfoCount = static_cast<u32>(queueCreateInfos.size()),
+        .pQueueCreateInfos = queueCreateInfos.data(),
+        .enabledExtensionCount = static_cast<u32>(requiredExtensions.size()),
+        .ppEnabledExtensionNames = requiredExtensions.data(),
+    };
 
     VK_CHECK(vkCreateDevice(mPhysicalDevice, &createInfo, nullptr, &mDevice));
+
+    volkLoadDevice(mDevice);
 
     for (u32 queueFamily : uniqueQueueFamilies) {
         vkGetDeviceQueue(mDevice, queueFamily, 0, &mGraphicsQueue.Queue);
@@ -269,20 +265,22 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
 }
 
 void VkCore::CreateInstantCommandBuffer() {
-    VkCommandPoolCreateInfo poolInfo{};
-    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    poolInfo.queueFamilyIndex = mGraphicsQueue.Index;
-    poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
-                     VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    VkCommandPoolCreateInfo poolInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
+                 VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = mGraphicsQueue.Index,
+    };
 
     VK_CHECK(
         vkCreateCommandPool(mDevice, &poolInfo, nullptr, &mInstantCommandPool));
 
-    VkCommandBufferAllocateInfo allocInfo{};
-    allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocInfo.commandPool = mInstantCommandPool;
-    allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandBufferCount = 1;
+    VkCommandBufferAllocateInfo allocInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = mInstantCommandPool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
 
     VK_CHECK(
         vkAllocateCommandBuffers(mDevice, &allocInfo, &mInstantCommandBuffer));
@@ -298,7 +296,7 @@ b8 VkCore::AreInstanceExtensionsSupported(
                                            availableExtensions.data());
 
     for (const char *requiredExtension : requiredExtensions) {
-        bool found = false;
+        b8 found = false;
         for (const auto &extension : availableExtensions) {
             if (strcmp(requiredExtension, extension.extensionName) == 0) {
                 found = true;
@@ -324,7 +322,7 @@ b8 VkCore::AreExtensionsSupported(
                                          availableExtensions.data());
 
     for (const char *requiredExtension : requiredExtensions) {
-        bool found = false;
+        b8 found = false;
         for (const auto &extension : availableExtensions) {
             if (strcmp(requiredExtension, extension.extensionName) == 0) {
                 found = true;
@@ -336,6 +334,25 @@ b8 VkCore::AreExtensionsSupported(
         }
     }
     return true;
+}
+
+b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
+    VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT,
+    };
+
+    VkPhysicalDeviceFeatures2 requiredFeatures{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &meshShaderFeatures,
+    };
+
+    vkGetPhysicalDeviceFeatures2(device, &requiredFeatures);
+
+    b8 valid = true;
+    valid &= meshShaderFeatures.taskShader == VK_TRUE;
+    valid &= meshShaderFeatures.meshShader == VK_TRUE;
+
+    return valid;
 }
 
 b8 VkCore::AreLayersSupported(const std::vector<const char *> &requiredLayers) {

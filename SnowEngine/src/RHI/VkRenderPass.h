@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Graphics/Renderer/RenderPass.h"
-#include "RHI/VkBuffers.hpp"
+#include "RHI/VkBuffers.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkFramebuffer.h"

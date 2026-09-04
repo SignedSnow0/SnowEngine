@@ -3,13 +3,22 @@
 #include <ImGuizmo.h>
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
+#include <vulkan/vk_enum_string_helper.h>
 
 #include "RHI/VkImage.h"
 
 namespace SnowEngine::Vulkan {
+void CheckVkResult(VkResult err) {
+    if (err == VK_SUCCESS)
+        return;
+
+    LOG_ERROR("ImGui vulkan error: {}", string_VkResult(err));
+}
+
 VkGui::VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
+             std::shared_ptr<VkSurface> surface,
              std::shared_ptr<VkRenderPass> renderPass)
-    : mCore(core), mWindow(window), mRenderPass(renderPass) {
+    : mCore(core), mWindow(window), mRenderPass(renderPass), mSurface(surface) {
     CreateDescriptorPool();
     CreateSceneSampler();
     InitImGui();
@@ -104,33 +113,34 @@ void VkGui::CreateDescriptorPool() {
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1000},
         {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1000}};
 
-    VkDescriptorPoolCreateInfo poolInfo = {};
-    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    poolInfo.maxSets = 1000;
-    poolInfo.poolSizeCount = std::size(pool_sizes);
-    poolInfo.pPoolSizes = pool_sizes;
+    VkDescriptorPoolCreateInfo poolInfo = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+        .maxSets = 1000,
+        .poolSizeCount = std::size(pool_sizes),
+        .pPoolSizes = pool_sizes,
+    };
 
-    VkDescriptorPool imguiPool;
     VK_CHECK(vkCreateDescriptorPool(mCore->GetDevice(), &poolInfo, nullptr,
                                     &mDescriptorPool));
 }
 
 void VkGui::CreateSceneSampler() {
-    VkSamplerCreateInfo samplerInfo{};
-    samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    samplerInfo.magFilter = VK_FILTER_LINEAR;
-    samplerInfo.minFilter = VK_FILTER_LINEAR;
-    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.anisotropyEnable = VK_FALSE;
-    samplerInfo.maxAnisotropy = 16.0f;
-    samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
-    samplerInfo.unnormalizedCoordinates = VK_FALSE;
-    samplerInfo.compareEnable = VK_FALSE;
-    samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
-    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    VkSamplerCreateInfo samplerInfo{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_LINEAR,
+        .minFilter = VK_FILTER_LINEAR,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .anisotropyEnable = VK_FALSE,
+        .maxAnisotropy = 16.0f,
+        .compareEnable = VK_FALSE,
+        .compareOp = VK_COMPARE_OP_ALWAYS,
+        .borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK,
+        .unnormalizedCoordinates = VK_FALSE,
+    };
 
     VK_CHECK(vkCreateSampler(mCore->GetDevice(), &samplerInfo, nullptr,
                              &mSceneSampler));
@@ -146,21 +156,26 @@ void VkGui::InitImGui() {
 
     ImGui_ImplGlfw_InitForVulkan(mWindow->NativeWindow(), true);
 
-    ImGui_ImplVulkan_InitInfo initInfo = {};
-    initInfo.Instance = mCore->GetInstance();
-    initInfo.PhysicalDevice = mCore->GetPhysicalDevice();
-    initInfo.Device = mCore->GetDevice();
-    initInfo.QueueFamily = mCore->GetGraphicsQueue().Index;
-    initInfo.Queue = mCore->GetGraphicsQueue().Queue;
-    initInfo.PipelineCache = VK_NULL_HANDLE;
-    initInfo.DescriptorPool = mDescriptorPool;
-    initInfo.Allocator = nullptr;
-    initInfo.MinImageCount = 2;
-    initInfo.ImageCount = 2;
-    initInfo.CheckVkResultFn = nullptr;
-    initInfo.PipelineInfoMain.RenderPass = mRenderPass->GetRenderPass();
-    initInfo.PipelineInfoMain.Subpass = 0;
-    initInfo.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    ImGui_ImplVulkan_PipelineInfo pipelineInfo{
+        .RenderPass = mRenderPass->GetRenderPass(),
+        .Subpass = 0,
+        .MSAASamples = VK_SAMPLE_COUNT_1_BIT,
+    };
+
+    ImGui_ImplVulkan_InitInfo initInfo{
+        .Instance = mCore->GetInstance(),
+        .PhysicalDevice = mCore->GetPhysicalDevice(),
+        .Device = mCore->GetDevice(),
+        .QueueFamily = mCore->GetGraphicsQueue().Index,
+        .Queue = mCore->GetGraphicsQueue().Queue,
+        .DescriptorPool = mDescriptorPool,
+        .MinImageCount = mSurface->GetImageCount(),
+        .ImageCount = mSurface->GetImageCount(),
+        .PipelineCache = VK_NULL_HANDLE,
+        .PipelineInfoMain = pipelineInfo,
+        .Allocator = nullptr,
+        .CheckVkResultFn = CheckVkResult,
+    };
 
     ImGui_ImplVulkan_Init(&initInfo);
 }

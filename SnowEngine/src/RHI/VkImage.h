@@ -3,7 +3,7 @@
 #include <memory>
 #include <vector>
 
-#include <vulkan/vulkan.h>
+#include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Texture.h"
@@ -15,10 +15,10 @@ class VkImage : public Image {
 public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
-            u32 arrayLayers, u32 mipLevels, bool separateViews);
+            u32 arrayLayers, u32 mipLevels, b8 separateViews);
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageLayout layout, const void *data,
-            u32 arrayLayers, u32 mipLevels, bool separateViews);
+            u32 arrayLayers, u32 mipLevels, b8 separateViews);
     VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
             u32 height, VkFormat format);
     ~VkImage();
@@ -47,19 +47,23 @@ public:
 
 private:
     void CreateImage(VkImageUsageFlags usage);
-    void CreateImageView(VkImageAspectFlags aspectFlags, bool separateViews);
+    void CreateImageView(VkImageUsageFlags usage, b8 separateViews);
 
     std::shared_ptr<VkCore> mCore;
 
     ::VkImage mImage;
     VkExtent2D mExtent;
     VkFormat mFormat;
-    VkDeviceMemory mImageMemory{VK_NULL_HANDLE};
+
+    u32 mMipLevels{1};
+    std::vector<VkImageLayout> mImageLayouts;
+
+    u32 mArrayLayers{1};
+
     VkImageView mGlobalImageView{VK_NULL_HANDLE};
     std::vector<VkImageView> mLayerImageViews;
     std::vector<VkImageView> mMipImageViews;
-    std::vector<VkImageLayout> mImageLayouts;
-    u32 mMipLevels{1};
-    u32 mArrayLayers{1};
+
+    VkDeviceMemory mImageMemory{VK_NULL_HANDLE};
 };
 } // namespace SnowEngine::Vulkan

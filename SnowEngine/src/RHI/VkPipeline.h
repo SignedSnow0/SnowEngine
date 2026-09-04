@@ -8,11 +8,11 @@
 #include "Core/Types.h"
 #include "Graphics/Renderer/Pipeline.h"
 #include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Vertex.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkRenderPass.h"
 #include "RHI/VkShader.h"
-#include "RHI/VkVertex.hpp"
 
 namespace SnowEngine::Vulkan {
 class VkDescriptorSet;
@@ -27,9 +27,13 @@ public:
 
     void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
               const uvec2 &extent, const uvec2 &offset) const override;
-    void BindDescriptorSet(
-        const std::shared_ptr<CommandBuffer> &commandBuffer,
-        const std::shared_ptr<DescriptorSet> &descriptorSet) const override;
+
+    void DrawMeshTasks(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                       uvec3 groupCount) const override;
+
+    void BindDescriptorSet(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                           const std::shared_ptr<DescriptorSet> &descriptorSet,
+                           u32 frameIndex) const override;
     void PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
                       const std::string &name, const void *data,
                       u32 size) const override;

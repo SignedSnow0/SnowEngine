@@ -43,14 +43,15 @@ void VkFramebuffer::CreateFramebuffer() {
         }
     }
 
-    VkFramebufferCreateInfo framebufferInfo{};
-    framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-    framebufferInfo.renderPass = mRenderPass->GetRenderPass();
-    framebufferInfo.attachmentCount = static_cast<u32>(attachments.size());
-    framebufferInfo.pAttachments = attachments.data();
-    framebufferInfo.width = mExtent.width;
-    framebufferInfo.height = mExtent.height;
-    framebufferInfo.layers = 1;
+    VkFramebufferCreateInfo framebufferInfo{
+        .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+        .renderPass = mRenderPass->GetRenderPass(),
+        .attachmentCount = static_cast<u32>(attachments.size()),
+        .pAttachments = attachments.data(),
+        .width = mExtent.width,
+        .height = mExtent.height,
+        .layers = 1,
+    };
 
     VK_CHECK(vkCreateFramebuffer(mCore->GetDevice(), &framebufferInfo, nullptr,
                                  &mFramebuffer));
@@ -73,5 +74,4 @@ void VkFramebuffer::Resize(std::shared_ptr<VkImage> image,
 
     CreateFramebuffer();
 }
-
 } // namespace SnowEngine::Vulkan

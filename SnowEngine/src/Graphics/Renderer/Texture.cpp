@@ -5,7 +5,7 @@
 
 #include "Core/Application.h"
 #include "Core/Logger.h"
-#include "RHI/VkDescriptorSet.hpp"
+#include "RHI/VkDescriptorSet.h"
 #include "RHI/VkGui.h"
 #include "RHI/VkImage.h"
 #include "RHI/VkUtils.h"
