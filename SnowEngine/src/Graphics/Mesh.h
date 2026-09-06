@@ -26,22 +26,25 @@ struct MeshletBound {
 
 class Mesh {
 public:
-    // Mesh(const Vertex *vertices, u32 vertexCount);
     Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
          u32 indexCount, const Pipeline *pipeline);
 
     u32 GetMeshletCount() const { return mMeshletBuffer->GetCount(); }
 
     void Bind(std::shared_ptr<CommandBuffer> commandBuffer,
-              const Asset<Pipeline> &pipeline,
+              const Pipeline *pipeline,
               const std::shared_ptr<ICamera> &camera) const;
+    void Bind(std::shared_ptr<CommandBuffer> commandBuffer,
+              const Pipeline *pipeline, const mat4 &view,
+              const mat4 &projection) const;
+    void Bind(std::shared_ptr<CommandBuffer> commandBuffer,
+              const Pipeline *pipeline, const mat4 &viewProj) const;
     void Draw(std::shared_ptr<CommandBuffer> commandBuffer,
-              const Asset<Pipeline> &pipeline) const;
+              const Pipeline *pipeline) const;
 
 private:
     struct TaskCameraData {
-        mat4 view;
-        mat4 projection;
+        mat4 viewProj;
         std::array<vec4, 6> frustumPlanes;
     };
 
@@ -55,8 +58,5 @@ private:
 
     std::vector<std::shared_ptr<UniformBuffer<TaskCameraData>>>
         mTaskCameraUniforms;
-
-    // std::shared_ptr<VertexBuffer> mVertexBuffer;
-    // std::shared_ptr<IndexBuffer> mIndexBuffer{nullptr};
 };
 } // namespace SnowEngine

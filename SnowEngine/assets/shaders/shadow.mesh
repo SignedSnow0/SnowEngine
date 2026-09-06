@@ -1,0 +1,76 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+#extension GL_EXT_shader_8bit_storage : require
+
+struct Vertex {
+    vec3 position;
+    vec3 normal;
+    vec3 tangent;
+    vec2 uv;
+};
+
+struct Meshlet {
+    uint vertexOffset;
+    uint triangleOffset;
+    uint vertexCount;
+    uint triangleCount;
+};
+
+layout(set = 2, binding = 0) readonly buffer VertexBuffer {
+    Vertex vertices[];
+};
+layout(set = 2, binding = 1) readonly buffer MeshletBuffer {
+    Meshlet meshlets[];
+};
+layout(set = 2, binding = 2) readonly buffer MeshletVertices {
+    uint meshletVertices[];
+};
+layout(set = 2, binding = 3) readonly buffer MeshletTriangles {
+    uint8_t meshletTriangles[];
+};
+
+layout(push_constant) uniform PushConstants {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    uint totalMeshlets;
+    mat4 LightSpaceMatrix;
+} pc;
+
+layout(location = 0) out vec2 outTexCoords[];
+
+struct TaskPayload {
+    uint meshletIndices[32];
+};
+
+taskPayloadSharedEXT TaskPayload payload;
+
+layout(local_size_x = 32) in;
+layout(triangles, max_vertices = 64, max_primitives = 124) out;
+
+void main() {
+    uint workgroupID = gl_WorkGroupID.x;
+    uint laneID = gl_LocalInvocationID.x;
+
+    uint meshletIndex = payload.meshletIndices[workgroupID];
+
+    Meshlet m = meshlets[meshletIndex];
+    SetMeshOutputsEXT(m.vertexCount, m.triangleCount);
+
+    for (uint i = laneID; i < m.vertexCount; i += 32) {
+        uint globalVertexIdx = meshletVertices[m.vertexOffset + i];
+        Vertex v = vertices[globalVertexIdx];
+
+        gl_MeshVerticesEXT[i].gl_Position = pc.LightSpaceMatrix * pc.Model * vec4(v.position, 1.0);
+
+        outTexCoords[i] = v.uv;
+    }
+
+    for (uint i = laneID; i < m.triangleCount; i += 32) {
+        uint triOffset = m.triangleOffset + i * 3;
+        gl_PrimitiveTriangleIndicesEXT[i] = uvec3(
+                meshletTriangles[triOffset + 0],
+                meshletTriangles[triOffset + 1],
+                meshletTriangles[triOffset + 2]
+            );
+    }
+}

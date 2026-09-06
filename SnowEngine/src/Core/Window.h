@@ -11,7 +11,7 @@ namespace SnowEngine {
 class Window {
 public:
     Window(const std::string &title, u32 width, u32 height,
-           b8 resizable = false, b8 decorated = false);
+           b8 resizable = false, b8 fullscreen = false, b8 decorated = false);
     ~Window();
 
     uvec2 GetSize() const;

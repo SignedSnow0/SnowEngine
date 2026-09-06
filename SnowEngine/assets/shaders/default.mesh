@@ -30,8 +30,7 @@ layout(set = 2, binding = 3) readonly buffer MeshletTriangles {
 };
 
 layout(set = 0, binding = 0) uniform Camera {
-    mat4 View;
-    mat4 Proj;
+    mat4 ViewProj;
 } camera;
 
 layout(push_constant) uniform PushConstants {
@@ -73,7 +72,7 @@ void main() {
         Vertex v = vertices[globalVertexIdx];
 
         vec4 worldPos = worldMatrix * vec4(v.position, 1.0);
-        gl_MeshVerticesEXT[i].gl_Position = camera.Proj * camera.View * worldPos;
+        gl_MeshVerticesEXT[i].gl_Position = camera.ViewProj * worldPos;
 
         outPosition[i] = worldPos.xyz;
         outTexCoords[i] = v.uv;

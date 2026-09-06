@@ -72,7 +72,7 @@ void DrawMinBindings(
         if (data.mesh != currentMesh) {
             currentMesh = data.mesh;
 
-            currentMesh->Bind(commandBuffer, currentPipeline, camera);
+            currentMesh->Bind(commandBuffer, currentPipeline.Get(), camera);
         }
 
         currentPipeline->PushConstant(commandBuffer, "pc",
@@ -83,7 +83,7 @@ void DrawMinBindings(
                                       &fragmentPushConstants,
                                       sizeof(DrawData::FragmentPushConstants));
 
-        currentMesh->Draw(commandBuffer, currentPipeline);
+        currentMesh->Draw(commandBuffer, currentPipeline.Get());
     }
 }
 
@@ -277,18 +277,17 @@ void Graphics::OnUpdate(f32 dt) {
     u32 frameIndex =
         Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
 
-    CameraVert cameraData{.View = mCamera->GetViewMatrix(),
-                          .Projection = mCamera->GetProjectionMatrix()};
+    CameraVert cameraData{.ViewProj = mCamera->GetProjectionMatrix() *
+                                      mCamera->GetViewMatrix()};
 
     mCameraUniformBuffers[frameIndex]->Update(&cameraData);
 
     CameraFrag cameraFrag;
-    cameraFrag.View = cameraData.View;
-    cameraFrag.Position = glm::vec3(glm::inverse(cameraData.View)[3]);
+    cameraFrag.View = mCamera->GetViewMatrix();
+    cameraFrag.Position = mCamera->GetPosition();
     mCameraFragUniformBuffers[frameIndex]->Update(&cameraFrag);
 
-    mSkySettings.InverseViewProjection =
-        glm::inverse(cameraData.Projection * cameraData.View);
+    mSkySettings.InverseViewProjection = glm::inverse(cameraData.ViewProj);
 
     mSkyUniformBuffer->Update(&mSkySettings);
 

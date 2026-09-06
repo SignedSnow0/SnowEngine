@@ -227,6 +227,7 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
 
     VkPhysicalDeviceVulkan13Features features13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .shaderDemoteToHelperInvocation = VK_TRUE,
         .maintenance4 = VK_TRUE,
     };
 
@@ -337,8 +338,13 @@ b8 VkCore::AreExtensionsSupported(
 }
 
 b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
+    VkPhysicalDeviceVulkan13Features features13{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+    };
+
     VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT,
+        .pNext = &features13,
     };
 
     VkPhysicalDeviceFeatures2 requiredFeatures{
@@ -351,6 +357,7 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
     b8 valid = true;
     valid &= meshShaderFeatures.taskShader == VK_TRUE;
     valid &= meshShaderFeatures.meshShader == VK_TRUE;
+    valid &= features13.shaderDemoteToHelperInvocation == VK_TRUE;
 
     return valid;
 }

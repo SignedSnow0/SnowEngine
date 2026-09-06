@@ -103,7 +103,6 @@ float DistributionGGX(vec3 N, vec3 H, float roughness) {
 }
 
 float GeometrySchlickGGX(float NdotV, float roughness) {
-    // Direct lighting formulation of k
     float r = (roughness + 1.0);
     float k = (r * r) / 8.0;
 
@@ -181,6 +180,10 @@ float filterPCF(vec4 sc, uint cascadeIndex)
 }
 
 void main() {
+    if (texture(albedoMap, fragTexCoords).a < 0.1) {
+        discard;
+    }
+
     vec3 albedoColor = texture(albedoMap, fragTexCoords).rgb * material.Color;
     float metallic = texture(metallicRoughnessMap, fragTexCoords).b * material.MetallicFactor;
     float roughness = texture(metallicRoughnessMap, fragTexCoords).g * material.RoughnessFactor;

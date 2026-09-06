@@ -5,7 +5,7 @@
 
 namespace SnowEngine {
 Window::Window(const std::string &title, u32 width, u32 height, b8 resizable,
-               b8 decorated) {
+               b8 fullscreen, b8 decorated) {
 
     glfwWindowHint(GLFW_DECORATED, decorated ? GLFW_TRUE : GLFW_FALSE);
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -18,6 +18,10 @@ Window::Window(const std::string &title, u32 width, u32 height, b8 resizable,
     glfwSetCursorPosCallback(mWindow, OnMouseMove);
     glfwSetMouseButtonCallback(mWindow, OnMouseButton);
     glfwSetScrollCallback(mWindow, OnMouseScroll);
+
+    if (fullscreen) {
+        glfwMaximizeWindow(mWindow);
+    }
 
     mLastMousePos =
         vec2(static_cast<f32>(width) / 2.0f, static_cast<f32>(height) / 2.0f);

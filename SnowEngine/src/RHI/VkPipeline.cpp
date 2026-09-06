@@ -362,7 +362,12 @@ void VkPipeline::MergeDescriptorSetLayoutBindings(
 }
 
 void VkPipeline::CreateDescriptorSetLayouts() {
-    mDescriptorSetLayouts.reserve(mDescriptorSetLayoutBindings.size());
+    if (mDescriptorSetLayoutBindings.empty()) {
+        return;
+    }
+
+    const u32 maxSetIndex = mDescriptorSetLayoutBindings.rbegin()->first;
+    mDescriptorSetLayouts.resize(maxSetIndex + 1, VK_NULL_HANDLE);
 
     for (const auto &[set, bindings] : mDescriptorSetLayoutBindings) {
         std::vector<VkDescriptorSetLayoutBinding> layoutBindings;
@@ -379,7 +384,23 @@ void VkPipeline::CreateDescriptorSetLayouts() {
         VkDescriptorSetLayout descriptorSetLayout;
         VK_CHECK(vkCreateDescriptorSetLayout(mVkCore->GetDevice(), &layoutInfo,
                                              nullptr, &descriptorSetLayout));
-        mDescriptorSetLayouts.push_back(descriptorSetLayout);
+        mDescriptorSetLayouts[set] = descriptorSetLayout;
+    }
+
+    for (u32 set = 0; set < mDescriptorSetLayouts.size(); ++set) {
+        if (mDescriptorSetLayouts[set] != VK_NULL_HANDLE) {
+            continue;
+        }
+
+        VkDescriptorSetLayoutCreateInfo emptyLayoutInfo{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        };
+
+        VkDescriptorSetLayout descriptorSetLayout;
+        VK_CHECK(vkCreateDescriptorSetLayout(mVkCore->GetDevice(),
+                                             &emptyLayoutInfo, nullptr,
+                                             &descriptorSetLayout));
+        mDescriptorSetLayouts[set] = descriptorSetLayout;
     }
 }
 

@@ -122,6 +122,10 @@ float filterPCF(vec4 sc, uint cascadeIndex)
 
 void main()
 {
+    if (texture(albedo, fragTexCoords).a < 0.1) {
+        discard;
+    }
+
     vec3 albedoColor = texture(albedo, fragTexCoords).rgb;
     vec3 normal = normalize(fragNormal);
     vec3 viewDir = normalize(camera.Position - fragPosition);

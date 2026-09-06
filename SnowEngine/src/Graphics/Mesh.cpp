@@ -8,7 +8,6 @@
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
-
 struct MeshletData {
     std::vector<Meshlet> meshlets;
     std::vector<MeshletBound> bounds;
@@ -77,13 +76,9 @@ MeshletData OptimizeMesh(Vertex *vertices, u32 vertexCount, u32 *indices,
     return result;
 }
 
-std::array<vec4, 6> GetFrustumPlanes(const std::shared_ptr<ICamera> &camera) {
+std::array<vec4, 6> GetFrustumPlanes(const mat4 &viewProjection) {
     std::array<vec4, 6> planes;
 
-    mat4 view = camera->GetViewMatrix();
-    mat4 projection = camera->GetProjectionMatrix();
-
-    mat4 viewProjection = projection * view;
     mat4 transposed = glm::transpose(viewProjection);
 
     planes[0] = transposed[3] + transposed[0]; // Left
@@ -102,14 +97,6 @@ std::array<vec4, 6> GetFrustumPlanes(const std::shared_ptr<ICamera> &camera) {
 
     return planes;
 }
-
-// Mesh::Mesh(const Vertex *vertices, u32 vertexCount) {
-//     auto vkCore = Application::Get()->GetGraphicsCore();
-//
-//     mVertexBuffer =
-//         std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices,
-//         vertexCount);
-// }
 
 Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
            u32 indexCount, const Pipeline *pipeline) {
@@ -142,13 +129,6 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
             meshletData.bounds.data(),
             static_cast<u32>(meshletData.bounds.size())));
 
-    // mVertexBuffer =
-    //     std::make_shared<Vulkan::VkVertexBuffer>(vkCore, vertices,
-    //     vertexCount);
-    // mIndexBuffer =
-    //     std::make_shared<Vulkan::VkIndexBuffer>(vkCore, indices,
-    //     indexCount);
-
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
     mMeshDescriptorSet = std::shared_ptr<DescriptorSet>(
@@ -177,31 +157,34 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
 }
 
 void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer,
-                const Asset<Pipeline> &pipeline,
+                const Pipeline *pipeline,
                 const std::shared_ptr<ICamera> &camera) const {
-    // mVertexBuffer->Bind(commandBuffer);
-    // if (mIndexBuffer) {
-    //     mIndexBuffer->Bind(commandBuffer);
-    // }
+    Bind(commandBuffer, pipeline, camera->GetViewMatrix(),
+         camera->GetProjectionMatrix());
+}
 
-    std::array<vec4, 6> frustumPlanes = GetFrustumPlanes(camera);
-    TaskCameraData data = {.view = camera->GetViewMatrix(),
-                           .projection = camera->GetProjectionMatrix(),
-                           .frustumPlanes = frustumPlanes};
+void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer,
+                const Pipeline *pipeline, const mat4 &view,
+                const mat4 &projection) const {
+    Bind(commandBuffer, pipeline, projection * view);
+}
+
+void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer,
+                const Pipeline *pipeline, const mat4 &viewProj) const {
+    std::array<vec4, 6> frustumPlanes = GetFrustumPlanes(viewProj);
+    TaskCameraData data = {
+        .viewProj = viewProj,
+        .frustumPlanes = frustumPlanes,
+    };
 
     mTaskCameraUniforms[commandBuffer->GetCurrentFrameIndex()]->Update(&data);
 
-    pipeline->BindDescriptorSet(commandBuffer, mMeshDescriptorSet, 0);
+    pipeline->BindDescriptorSet(commandBuffer, mMeshDescriptorSet,
+                                commandBuffer->GetCurrentFrameIndex());
 }
 
 void Mesh::Draw(std::shared_ptr<CommandBuffer> commandBuffer,
-                const Asset<Pipeline> &pipeline) const {
-    // if (mIndexBuffer) {
-    //     mIndexBuffer->DrawIndexed(commandBuffer);
-    // } else {
-    //     mVertexBuffer->Draw(commandBuffer);
-    // }
-
+                const Pipeline *pipeline) const {
     pipeline->DrawMeshTasks(commandBuffer,
                             uvec3(mMeshletBuffer->GetCapacity(), 1, 1));
 }

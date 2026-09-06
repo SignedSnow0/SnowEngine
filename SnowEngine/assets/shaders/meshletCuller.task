@@ -16,8 +16,7 @@ layout(push_constant) uniform PushConstants {
 } pc;
 
 layout(set = 2, binding = 4) uniform CameraMesh {
-    mat4 View;
-    mat4 Proj;
+    mat4 ViewProj;
     vec4 FrustumPlanes[6];
 } camera;
 
