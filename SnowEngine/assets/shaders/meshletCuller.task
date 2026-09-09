@@ -1,0 +1,71 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+#extension GL_KHR_shader_subgroup_ballot : require
+
+layout(local_size_x = 32) in;
+
+struct MeshletBounds {
+    vec3 center;
+    float radius;
+};
+
+layout(push_constant) uniform PushConstants {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    uint totalMeshlets;
+} pc;
+
+layout(set = 2, binding = 4) uniform CameraMesh {
+    mat4 ViewProj;
+    vec4 FrustumPlanes[6];
+} camera;
+
+layout(std430, set = 2, binding = 5) readonly buffer MeshletBoundsBuffer {
+    MeshletBounds bounds[];
+};
+
+struct TaskPayload {
+    uint meshletIndices[32];
+};
+
+taskPayloadSharedEXT TaskPayload payload;
+
+bool IsSphereInFrustum(vec3 center, float radius) {
+    for (int i = 0; i < 6; ++i) {
+        float distance = dot(camera.FrustumPlanes[i].xyz, center) + camera.FrustumPlanes[i].w;
+        if (distance < -radius) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void main() {
+    uint gID = gl_GlobalInvocationID.x;
+    uint laneID = gl_LocalInvocationID.x;
+
+    bool visible = false;
+
+    if (gID < pc.totalMeshlets) {
+        MeshletBounds b = bounds[gID];
+
+        vec3 worldCenter = vec3(pc.Model * vec4(b.center, 1.0));
+
+        float scale = length(vec3(pc.Model[0].xyz));
+        float worldRadius = b.radius * scale;
+
+        visible = IsSphereInFrustum(worldCenter, worldRadius);
+    }
+
+    uvec4 vote = subgroupBallot(visible);
+    uint visibleCount = subgroupBallotBitCount(vote);
+    uint indexInPayload = subgroupBallotExclusiveBitCount(vote);
+
+    if (visible) {
+        payload.meshletIndices[indexInPayload] = gID;
+    }
+
+    if (laneID == 0) {
+        EmitMeshTasksEXT(visibleCount, 1, 1);
+    }
+}

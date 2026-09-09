@@ -37,7 +37,8 @@ private:
     static Asset<Model> ProcessNode(aiNode *node, const aiScene *scene,
                                     const std::string &directory);
     static Asset<Mesh> ImportMesh(aiMesh *mesh, const aiScene *scene,
-                                  const std::string &directory);
+                                  const std::string &directory,
+                                  Asset<Pipeline> pipeline);
     static Asset<Material> ImportMaterial(aiMesh *mesh, const aiScene *scene,
                                           const std::string &directory);
     static bool LoadTextureInMaterial(Asset<Material> &materialAsset,

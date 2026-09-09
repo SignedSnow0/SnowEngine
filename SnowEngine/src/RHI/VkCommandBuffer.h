@@ -3,7 +3,7 @@
 #include <memory>
 #include <vector>
 
-#include <vulkan/vulkan.h>
+#include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
@@ -29,7 +29,7 @@ public:
         return mCurrentCommandBufferIndex;
     }
 
-    void Begin(u32 index = 0) override;
+    void Begin(u32 frameIndex = 0) override;
     void End() override;
 
     void Draw(u32 vertexCount, u32 instanceCount = 1, u32 firstVertex = 0,

@@ -1,11 +1,11 @@
 #include "Buffers.hpp"
 
 #include "Core/Application.h"
-#include "RHI/VkBuffers.hpp"
+#include "RHI/VkBuffers.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
-VertexBuffer *VertexBuffer::Create(const Vulkan::Vertex *data, u32 count) {
+VertexBuffer *VertexBuffer::Create(const Vertex *data, u32 count) {
     auto core = Application::Get()->GetGraphicsCore();
 
     return new Vulkan::VkVertexBuffer(core, data, count);

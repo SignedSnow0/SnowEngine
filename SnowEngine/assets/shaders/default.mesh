@@ -1,0 +1,101 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+#extension GL_EXT_shader_8bit_storage : require
+
+struct Vertex {
+    vec3 position;
+    vec3 normal;
+    vec3 tangent;
+    vec2 uv;
+};
+
+struct Meshlet {
+    uint vertexOffset;
+    uint triangleOffset;
+    uint vertexCount;
+    uint triangleCount;
+};
+
+layout(set = 2, binding = 0) readonly buffer VertexBuffer {
+    Vertex vertices[];
+};
+layout(set = 2, binding = 1) readonly buffer MeshletBuffer {
+    Meshlet meshlets[];
+};
+layout(set = 2, binding = 2) readonly buffer MeshletVertices {
+    uint meshletVertices[];
+};
+layout(set = 2, binding = 3) readonly buffer MeshletTriangles {
+    uint8_t meshletTriangles[];
+};
+
+layout(set = 0, binding = 0) uniform Camera {
+    mat4 ViewProj;
+} camera;
+
+layout(push_constant) uniform PushConstants {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    uint totalMeshlets;
+} pc;
+
+layout(location = 0) out vec3 outPosition[];
+layout(location = 1) out vec3 outNormal[];
+layout(location = 2) out vec2 outTexCoords[];
+layout(location = 3) out vec3 outTangent[];
+layout(location = 4) out vec3 outBitangent[];
+layout(location = 5) out vec3 outTbnNormal[];
+
+struct TaskPayload {
+    uint meshletIndices[32];
+};
+
+taskPayloadSharedEXT TaskPayload payload;
+
+layout(local_size_x = 32) in;
+layout(triangles, max_vertices = 64, max_primitives = 124) out;
+
+void main() {
+    uint workgroupID = gl_WorkGroupID.x;
+    uint laneID = gl_LocalInvocationID.x;
+
+    uint meshletIndex = payload.meshletIndices[workgroupID];
+
+    Meshlet m = meshlets[meshletIndex];
+    SetMeshOutputsEXT(m.vertexCount, m.triangleCount);
+
+    mat4 worldMatrix = pc.Model;
+    mat3 normalMatrix = mat3(pc.TransposeInverseModel);
+
+    for (uint i = laneID; i < m.vertexCount; i += 32) {
+        uint globalVertexIdx = meshletVertices[m.vertexOffset + i];
+        Vertex v = vertices[globalVertexIdx];
+
+        vec4 worldPos = worldMatrix * vec4(v.position, 1.0);
+        gl_MeshVerticesEXT[i].gl_Position = camera.ViewProj * worldPos;
+
+        outPosition[i] = worldPos.xyz;
+        outTexCoords[i] = v.uv;
+
+        vec3 N = normalize(normalMatrix * v.normal);
+        vec3 T = normalize(normalMatrix * v.tangent.xyz);
+
+        T = normalize(T - dot(T, N) * N);
+
+        vec3 B = cross(N, T);
+
+        outTangent[i] = T;
+        outBitangent[i] = B;
+        outTbnNormal[i] = N;
+        outNormal[i] = N;
+    }
+
+    for (uint i = laneID; i < m.triangleCount; i += 32) {
+        uint triOffset = m.triangleOffset + i * 3;
+        gl_PrimitiveTriangleIndicesEXT[i] = uvec3(
+                meshletTriangles[triOffset + 0],
+                meshletTriangles[triOffset + 1],
+                meshletTriangles[triOffset + 2]
+            );
+    }
+}

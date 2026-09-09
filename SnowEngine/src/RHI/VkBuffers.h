@@ -5,10 +5,10 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/Vertex.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkRenderPass.h"
-#include "RHI/VkVertex.hpp"
 
 namespace SnowEngine::Vulkan {
 class VkSurface;
@@ -25,6 +25,7 @@ public:
 
 protected:
     std::shared_ptr<VkCore> mCore;
+
     ::VkBuffer mBuffer;
     VkDeviceMemory mBufferMemory;
     VkDeviceSize mSize;

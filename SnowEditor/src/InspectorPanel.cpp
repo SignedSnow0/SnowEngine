@@ -68,7 +68,7 @@ b8 DrawComponent(SnowEngine::Entity entity,
             ImGui::TableNextColumn();
             ImGui::Text("Scale");
             ImGui::TableNextColumn();
-            modified |= Controls::Vec3("", component.Scale);
+            modified |= Controls::Vec3("", component.Scale, vec3(1.0f));
             ImGui::PopID();
 
             ImGui::EndTable();

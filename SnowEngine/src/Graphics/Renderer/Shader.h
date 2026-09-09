@@ -10,6 +10,8 @@ enum class ShaderStage {
     Vertex,
     Fragment,
     Compute,
+    Task,
+    Mesh,
 };
 
 class Shader {

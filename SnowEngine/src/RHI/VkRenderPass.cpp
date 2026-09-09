@@ -38,7 +38,8 @@ VkRenderPass::VkRenderPass(std::shared_ptr<VkCore> vkCore, VkImage *image,
         image->GetFormat(), image->GetLayout(), image->GetLayout(),
         VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, depthImage->GetFormat());
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        mHasDepthAttachment ? depthImage->GetFormat() : VK_FORMAT_UNDEFINED);
 }
 
 VkRenderPass::~VkRenderPass() {
@@ -52,17 +53,23 @@ void VkRenderPass::Begin(const std::shared_ptr<CommandBuffer> &commandBuffer,
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     std::shared_ptr<VkFramebuffer> vkFramebuffer =
         std::dynamic_pointer_cast<VkFramebuffer>(framebuffer);
-
-    VkRenderPassBeginInfo renderPassInfo{};
-    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    renderPassInfo.renderPass = mRenderPass;
-    renderPassInfo.framebuffer = vkFramebuffer->GetFramebuffer();
-    renderPassInfo.renderArea.offset = {0, 0};
-    renderPassInfo.renderArea.extent =
-        VkExtent2D{framebuffer->GetExtent().x, framebuffer->GetExtent().y};
-    renderPassInfo.clearValueCount = clearValues.size();
-    renderPassInfo.pClearValues =
+    const auto *vkClearValues =
         reinterpret_cast<const VkClearValue *>(clearValues.data());
+
+    VkRect2D renderArea{
+        .offset = {0, 0},
+        .extent =
+            VkExtent2D{framebuffer->GetExtent().x, framebuffer->GetExtent().y},
+    };
+
+    VkRenderPassBeginInfo renderPassInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+        .renderPass = mRenderPass,
+        .framebuffer = vkFramebuffer->GetFramebuffer(),
+        .renderArea = renderArea,
+        .clearValueCount = static_cast<u32>(clearValues.size()),
+        .pClearValues = vkClearValues,
+    };
 
     vkCmdBeginRenderPass(vkCommandBuffer->GetCommandBuffer(), &renderPassInfo,
                          VK_SUBPASS_CONTENTS_INLINE);
@@ -82,16 +89,16 @@ std::vector<VkAttachmentDescription> VkRenderPass::CreateAttachmentDescriptions(
     attachmentDescriptions.reserve(attachments.size());
 
     for (const auto &attachment : attachments) {
-        VkAttachmentDescription attachmentDescription{};
-        attachmentDescription.format = ConvertImageFormat(attachment.Format);
-        attachmentDescription.samples = VK_SAMPLE_COUNT_1_BIT;
-        attachmentDescription.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachmentDescription.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachmentDescription.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachmentDescription.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachmentDescription.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        attachmentDescription.finalLayout =
-            ConvertImageLayout(attachment.Layout);
+        VkAttachmentDescription attachmentDescription{
+            .format = ConvertImageFormat(attachment.Format),
+            .samples = VK_SAMPLE_COUNT_1_BIT,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+            .finalLayout = ConvertImageLayout(attachment.Layout),
+        };
 
         attachmentDescriptions.push_back(attachmentDescription);
     }
@@ -149,14 +156,14 @@ std::vector<VkSubpassDependency> VkRenderPass::CreateSubpassDependencies(
         }
     }
 
-    // 1. Inbound Dependency (Transitioning into the render pass)
-    VkSubpassDependency inbound{};
-    inbound.srcSubpass = VK_SUBPASS_EXTERNAL;
-    inbound.dstSubpass = 0;
-    inbound.srcStageMask = 0;
-    inbound.dstStageMask = 0;
-    inbound.srcAccessMask = 0;
-    inbound.dstAccessMask = 0;
+    VkSubpassDependency inbound{
+        .srcSubpass = VK_SUBPASS_EXTERNAL,
+        .dstSubpass = 0,
+        .srcStageMask = 0,
+        .dstStageMask = 0,
+        .srcAccessMask = 0,
+        .dstAccessMask = 0,
+    };
 
     if (hasColor) {
         inbound.srcStageMask |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -175,14 +182,14 @@ std::vector<VkSubpassDependency> VkRenderPass::CreateSubpassDependencies(
 
     subpassDependencies.push_back(inbound);
 
-    // 2. Outbound Dependency (Transitioning to shader sampling)
-    VkSubpassDependency outbound{};
-    outbound.srcSubpass = 0;
-    outbound.dstSubpass = VK_SUBPASS_EXTERNAL;
-    outbound.srcStageMask = 0;
-    outbound.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    outbound.srcAccessMask = 0;
-    outbound.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    VkSubpassDependency outbound{
+        .srcSubpass = 0,
+        .dstSubpass = VK_SUBPASS_EXTERNAL,
+        .srcStageMask = 0,
+        .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        .srcAccessMask = 0,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+    };
 
     if (hasColor) {
         outbound.srcStageMask |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -203,27 +210,27 @@ void VkRenderPass::CreateRenderPass(
     const std::vector<VkAttachmentDescription> &attachmentDescriptions,
     const SubpassAttachmentReferences &attachmentRefs,
     const std::vector<VkSubpassDependency> &subpassDependencies) {
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount =
-        static_cast<u32>(attachmentRefs.colorReferences.size());
-    subpass.pColorAttachments = attachmentRefs.colorReferences.empty()
-                                    ? nullptr
-                                    : attachmentRefs.colorReferences.data();
-    subpass.pDepthStencilAttachment = attachmentRefs.hasDepthAttachment
-                                          ? &attachmentRefs.depthReference
-                                          : nullptr;
+    VkSubpassDescription subpass{
+        .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
+        .colorAttachmentCount =
+            static_cast<u32>(attachmentRefs.colorReferences.size()),
+        .pColorAttachments = attachmentRefs.colorReferences.empty()
+                                 ? nullptr
+                                 : attachmentRefs.colorReferences.data(),
+        .pDepthStencilAttachment = attachmentRefs.hasDepthAttachment
+                                       ? &attachmentRefs.depthReference
+                                       : nullptr,
+    };
 
-    VkRenderPassCreateInfo renderPassInfo{};
-    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    renderPassInfo.attachmentCount =
-        static_cast<u32>(attachmentDescriptions.size());
-    renderPassInfo.pAttachments = attachmentDescriptions.data();
-    renderPassInfo.subpassCount = 1;
-    renderPassInfo.pSubpasses = &subpass;
-    renderPassInfo.dependencyCount =
-        static_cast<u32>(subpassDependencies.size());
-    renderPassInfo.pDependencies = subpassDependencies.data();
+    VkRenderPassCreateInfo renderPassInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+        .attachmentCount = static_cast<u32>(attachmentDescriptions.size()),
+        .pAttachments = attachmentDescriptions.data(),
+        .subpassCount = 1,
+        .pSubpasses = &subpass,
+        .dependencyCount = static_cast<u32>(subpassDependencies.size()),
+        .pDependencies = subpassDependencies.data(),
+    };
 
     VK_CHECK(vkCreateRenderPass(mVkCore->GetDevice(), &renderPassInfo, nullptr,
                                 &mRenderPass));
@@ -234,37 +241,52 @@ void VkRenderPass::CreateRenderPass(
     VkAccessFlags srcAccessMask, VkAccessFlags dstAccessMask,
     VkPipelineStageFlags srcStageMask, VkPipelineStageFlags dstStageMask,
     VkFormat depthFormat) {
-    VkSubpassDependency dependency{};
-    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
-    dependency.dstSubpass = 0;
-    dependency.srcStageMask = srcStageMask;
-    dependency.dstStageMask = dstStageMask;
-    dependency.srcAccessMask = srcAccessMask;
-    dependency.dstAccessMask = dstAccessMask;
+    VkSubpassDependency inbound{
+        .srcSubpass = VK_SUBPASS_EXTERNAL,
+        .dstSubpass = 0,
+        .srcStageMask = srcStageMask,
+        .dstStageMask = dstStageMask,
+        .srcAccessMask = srcAccessMask,
+        .dstAccessMask = dstAccessMask,
+    };
 
-    std::vector<VkAttachmentDescription> attachments;
+    VkSubpassDependency outbound{
+        .srcSubpass = 0,
+        .dstSubpass = VK_SUBPASS_EXTERNAL,
+        .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+    };
 
-    VkAttachmentDescription colorAttachment{};
-    colorAttachment.format = format;
-    colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
-    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    colorAttachment.initialLayout = initialLayout;
-    colorAttachment.finalLayout = finalLayout;
+    std::vector<VkAttachmentDescription> attachments{};
+
+    VkAttachmentDescription colorAttachment{
+        .format = format,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+        .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .initialLayout = initialLayout,
+        .finalLayout = finalLayout,
+    };
 
     attachments.push_back(colorAttachment);
 
-    VkAttachmentReference colorAttachmentRef{};
-    colorAttachmentRef.attachment = 0;
-    colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    VkAttachmentReference colorAttachmentRef{
+        .attachment = 0,
+        .layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    };
 
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &colorAttachmentRef;
+    VkSubpassDescription subpass{
+        .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &colorAttachmentRef,
+    };
 
+    VkAttachmentReference depthAttachmentRef{};
     if (mHasDepthAttachment) {
         VkAttachmentDescription depthAttachment{};
         depthAttachment.format = depthFormat;
@@ -279,29 +301,32 @@ void VkRenderPass::CreateRenderPass(
 
         attachments.push_back(depthAttachment);
 
-        VkAttachmentReference depthAttachmentRef{};
         depthAttachmentRef.attachment = 1;
         depthAttachmentRef.layout =
             VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
         subpass.pDepthStencilAttachment = &depthAttachmentRef;
 
-        dependency.srcAccessMask |=
-            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        dependency.dstAccessMask |=
-            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        dependency.srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-        dependency.dstStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        inbound.srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        inbound.dstAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        inbound.srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        inbound.dstStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+
+        outbound.srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        outbound.srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     }
 
-    VkRenderPassCreateInfo renderPassInfo{};
-    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    renderPassInfo.attachmentCount = attachments.size();
-    renderPassInfo.pAttachments = attachments.data();
-    renderPassInfo.subpassCount = 1;
-    renderPassInfo.pSubpasses = &subpass;
-    renderPassInfo.dependencyCount = 1;
-    renderPassInfo.pDependencies = &dependency;
+    std::vector<VkSubpassDependency> dependencies{inbound, outbound};
+
+    VkRenderPassCreateInfo renderPassInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+        .attachmentCount = static_cast<u32>(attachments.size()),
+        .pAttachments = attachments.data(),
+        .subpassCount = 1,
+        .pSubpasses = &subpass,
+        .dependencyCount = static_cast<u32>(dependencies.size()),
+        .pDependencies = dependencies.data(),
+    };
 
     VK_CHECK(vkCreateRenderPass(mVkCore->GetDevice(), &renderPassInfo, nullptr,
                                 &mRenderPass));

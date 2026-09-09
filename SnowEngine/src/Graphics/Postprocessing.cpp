@@ -139,12 +139,12 @@ void BloomPass::Render(const std::shared_ptr<CommandBuffer> &commandBuffer) {
         u32 groupCountX = (targetWidth + 15) / 16;
         u32 groupCountY = (targetHeight + 15) / 16;
 
-        struct UpSampleSettings {
-            uvec2 uFilterRadius;
-        } settings;
+    struct UpSampleSettings {
+        uvec2 uFilterRadius;
+    } settings;
         f32 aspectRatio = static_cast<f32>(targetWidth) / targetHeight;
-        u32 filterRadiusX = mBloomSettings.Radius * aspectRatio;
-        u32 filterRadiusY = mBloomSettings.Radius;
+        settings.uFilterRadius.x = mBloomSettings.Radius * aspectRatio;
+        settings.uFilterRadius.y = mBloomSettings.Radius;
 
         mBloomUpsamplePipeline->PushConstant(
             commandBuffer, "settings", &settings, sizeof(UpSampleSettings));

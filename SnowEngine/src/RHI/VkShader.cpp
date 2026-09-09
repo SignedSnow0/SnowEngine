@@ -85,11 +85,12 @@ VkShader::~VkShader() {
 
 VkPipelineShaderStageCreateInfo
 VkShader::GetPipelineShaderStageCreateInfo() const {
-    VkPipelineShaderStageCreateInfo shaderStageInfo{};
-    shaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    shaderStageInfo.stage = mStage;
-    shaderStageInfo.module = mShaderModule;
-    shaderStageInfo.pName = mEntryPoint.c_str();
+    VkPipelineShaderStageCreateInfo shaderStageInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+        .stage = mStage,
+        .module = mShaderModule,
+        .pName = mEntryPoint.c_str(),
+    };
 
     return shaderStageInfo;
 }
@@ -125,10 +126,11 @@ std::vector<u32> VkShader::CompileShader(const std::string &filePath,
 }
 
 void VkShader::CreateShaderModule(const std::vector<u32> &bytecode) {
-    VkShaderModuleCreateInfo createInfo{};
-    createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    createInfo.codeSize = bytecode.size() * sizeof(u32);
-    createInfo.pCode = bytecode.data();
+    VkShaderModuleCreateInfo createInfo{
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = bytecode.size() * sizeof(u32),
+        .pCode = bytecode.data(),
+    };
 
     VK_CHECK(vkCreateShaderModule(mVkCore->GetDevice(), &createInfo, nullptr,
                                   &mShaderModule));

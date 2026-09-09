@@ -87,8 +87,7 @@ public:
 
 private:
     struct CameraVert {
-        mat4 View;
-        mat4 Projection;
+        mat4 ViewProj;
     };
 
     struct CameraFrag {

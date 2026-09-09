@@ -5,12 +5,12 @@
 #include "Core/Logger.h"
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
-#include "RHI/VkVertex.hpp"
+#include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
 class VertexBuffer {
 public:
-    static VertexBuffer *Create(const Vulkan::Vertex *data, u32 count);
+    static VertexBuffer *Create(const Vertex *data, u32 count);
     virtual ~VertexBuffer() = default;
 
     virtual void
@@ -101,7 +101,7 @@ public:
 
     virtual ~StorageBuffer() = default;
 
-    /**
+    /**iu
      * @brief Changes the capacity of the storage buffer.
      *
      * Note: After changing the capacity, the buffer has to be rebound to the

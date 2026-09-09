@@ -1,10 +1,21 @@
 #include "ShadowMapping.h"
 
+#include <cstddef>
+#include <functional>
+
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
 #include "Graphics/Graphics.h"
 
 namespace SnowEngine {
+struct PushConstants {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    u32 TotalMeshlets;
+    vec3 _padding;
+    mat4 LightSpaceMatrix;
+};
+
 ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
     : mResolution(resolution), mCascadeCount(cascadeCount) {
     std::vector<RenderPassAttachment> attachments;
@@ -31,14 +42,35 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
                                  CompareOp::LessOrEqual)));
     }
 
-    Asset<Shader> shadowVertexShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/shadow.vert", ShaderStage::Vertex);
+    Asset<Shader> shadowTaskShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/meshletCuller.task", ShaderStage::Task);
+    Asset<Shader> shadowMeshShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/shadow.mesh", ShaderStage::Mesh);
 
     Settings settings{};
     settings.CullMode = CullMode::None;
 
-    mShadowPipeline = std::unique_ptr<Pipeline>(Pipeline::Create(
-        {shadowVertexShader}, mShadowRenderPass.get(), settings));
+    mShadowPipeline = std::unique_ptr<Pipeline>(
+        Pipeline::Create({shadowTaskShader, shadowMeshShader},
+                         mShadowRenderPass.get(), settings));
+}
+
+void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                  const Pipeline *pipeline, const Asset<Model> &model,
+                  PushConstants pushConstants, mat4 viewProj) {
+    for (const auto &mesh : model->Meshes()) {
+        pushConstants.TotalMeshlets = mesh->GetMeshletCount();
+
+        mesh->Bind(commandBuffer, pipeline, viewProj);
+
+        pipeline->PushConstant(commandBuffer, "pc", &pushConstants,
+                               sizeof(PushConstants));
+        pipeline->DrawMeshTasks(commandBuffer, {mesh->GetMeshletCount(), 1, 1});
+    }
+
+    for (const auto &child : model->Children()) {
+        FlattenModel(commandBuffer, pipeline, child, pushConstants, viewProj);
+    }
 }
 
 void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -61,21 +93,16 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         scene->ForEach<TransformComponent, ModelComponent>(
             [&](Entity entity, const TransformComponent &transform,
                 const ModelComponent &model) {
-                mat4 modelMatrix = transform.Model();
-
-                struct PushConstants {
-                    mat4 Model;
-                    mat4 LightSpaceMatrix;
-                } pushConstants;
-                pushConstants.Model = modelMatrix;
+                PushConstants pushConstants;
+                pushConstants.Model = transform.Model();
+                pushConstants.TransposeInverseModel =
+                    glm::transpose(glm::inverse(transform.Model()));
                 pushConstants.LightSpaceMatrix =
                     mCascadeData.lightSpaceMatrices[cascadeIndex];
 
-                mShadowPipeline->PushConstant(commandBuffer, "data",
-                                              &pushConstants,
-                                              sizeof(PushConstants));
-
-                model.Model->Draw(commandBuffer, true, false);
+                FlattenModel(commandBuffer, mShadowPipeline.get(), model.Model,
+                             pushConstants,
+                             mCascadeData.lightSpaceMatrices[cascadeIndex]);
             });
 
         mShadowRenderPass->End(commandBuffer);

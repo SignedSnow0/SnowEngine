@@ -13,10 +13,6 @@ SnowEngine::Application *SnowEngine::CreateApplication() {
 }
 
 namespace SnowEditor {
-namespace {
-// Decompose a model matrix into position, XYZ Euler rotation (degrees) and
-// scale. Matches TransformComponent::Model() which builds
-// T * Rx * Ry * Rz * S (glm post-multiplies). glm is column-major: m[col][row].
 void DecomposeTransform(const glm::mat4 &m, glm::vec3 &pos, glm::vec3 &eulerDeg,
                         glm::vec3 &scale) {
     pos = glm::vec3(m[3][0], m[3][1], m[3][2]);
@@ -44,7 +40,6 @@ void DecomposeTransform(const glm::mat4 &m, glm::vec3 &pos, glm::vec3 &eulerDeg,
     }
     eulerDeg = glm::degrees(glm::vec3(x, y, z));
 }
-} // namespace
 
 void Editor::OnInit() {
     SnowEngine::SceneResizedEvent *sceneResizedEvent =
@@ -80,7 +75,8 @@ void GuiLayer::OnAttach() {
         std::bind(&GuiLayer::OnResize, this, std::placeholders::_1));
 
     mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
-        SnowEngine::Application::Get()->GetWindow(), mRenderPass));
+        SnowEngine::Application::Get()->GetWindow(),
+        SnowEngine::Application::Get()->GetSurface(), mRenderPass));
 
     mGui->LoadFont(
         "SnowEditor/assets/fonts/Be_Vietnam_Pro/BeVietnamPro-Regular.ttf", true,

@@ -19,6 +19,7 @@ struct DrawData {
     struct VertexPushConstants {
         mat4 Model;
         mat4 TransposeInverseModel;
+        u32 TotalMeshlets;
     } vertexPushConstants;
 
     struct FragmentPushConstants {
@@ -43,10 +44,12 @@ void DrawMinBindings(
     std::shared_ptr<CommandBuffer> &commandBuffer,
     const std::shared_ptr<DescriptorSet> &descriptorSet,
     const std::vector<DrawData> &drawData,
-    const DrawData::FragmentPushConstants &fragmentPushConstants) {
+    const DrawData::FragmentPushConstants &fragmentPushConstants,
+    const std::shared_ptr<ICamera> &camera) {
     Asset<Pipeline> currentPipeline;
     Asset<Material> currentMaterial;
     Asset<Mesh> currentMesh;
+    u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
 
     for (const DrawData &data : drawData) {
         if (data.pipeline != currentPipeline) {
@@ -56,7 +59,8 @@ void DrawMinBindings(
                                   Application::Get()->GetSurface()->GetExtent(),
                                   {0, 0});
 
-            currentPipeline->BindDescriptorSet(commandBuffer, descriptorSet);
+            currentPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
+                                               frameIndex);
         }
 
         if (data.material != currentMaterial) {
@@ -68,10 +72,10 @@ void DrawMinBindings(
         if (data.mesh != currentMesh) {
             currentMesh = data.mesh;
 
-            currentMesh->Bind(commandBuffer);
+            currentMesh->Bind(commandBuffer, currentPipeline.Get(), camera);
         }
 
-        currentPipeline->PushConstant(commandBuffer, "vertexPushConstants",
+        currentPipeline->PushConstant(commandBuffer, "pc",
                                       &data.vertexPushConstants,
                                       sizeof(DrawData::VertexPushConstants));
 
@@ -79,7 +83,7 @@ void DrawMinBindings(
                                       &fragmentPushConstants,
                                       sizeof(DrawData::FragmentPushConstants));
 
-        currentMesh->Draw(commandBuffer);
+        currentMesh->Draw(commandBuffer, currentPipeline.Get());
     }
 }
 
@@ -94,11 +98,11 @@ void FlattenModel(const Asset<Model> &model, const mat4 &parentTransform,
         const auto &material = materials[i];
         const auto &pipeline = material->GetPipeline();
 
-        DrawData cmd =
-            DrawData{pipeline, material, mesh,
-                     DrawData::VertexPushConstants{
-                         parentTransform,
-                         glm::transpose(glm::inverse(parentTransform))}};
+        DrawData cmd = DrawData{
+            pipeline, material, mesh,
+            DrawData::VertexPushConstants{
+                parentTransform, glm::transpose(glm::inverse(parentTransform)),
+                mesh->GetMeshletCount()}};
 
         drawList.push_back(cmd);
     }
@@ -116,7 +120,7 @@ void Graphics::SetSkySettings(const SkySettings &skySettings) {
     mSkySettings = skySettings;
 
     mSkyDirectionalLight->Light.Direction =
-        glm::normalize(mSkySettings.SunPosition);
+        glm::normalize(-mSkySettings.SunPosition);
     mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
 
     mDirectionalLightStorageBuffer->Update(&mSkyDirectionalLight->Light,
@@ -212,11 +216,11 @@ void Graphics::OnAttach() {
     Asset<Shader> skyFragmentShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/sky.frag", ShaderStage::Fragment);
 
-    Settings skySettings;
+    Settings skySettings{};
     skySettings.CullMode = CullMode::None;
     skySettings.DepthTest = DepthTest::LessEqual;
     skySettings.DepthWrite = DepthWrite::None;
-    skySettings.VertexType = new Vulkan::EmptyVertex();
+    skySettings.VertexDescription = {};
 
     Pipeline *skyPipeline = Pipeline::Create(
         {skyVertexShader, skyFragmentShader}, mRenderPass.get(), skySettings);
@@ -256,7 +260,7 @@ void Graphics::OnAttach() {
         mDirectionalLightStorageBuffer->GetCount());
 
     mSkyDirectionalLight->Light.Direction =
-        glm::normalize(mSkySettings.SunPosition);
+        glm::normalize(-mSkySettings.SunPosition);
     mSkyDirectionalLight->Light.Color = vec3(1.0f, 0.98f, 0.95f);
     mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
     mSkyDirectionalLight->Light.ShadowMapIndex = 0;
@@ -273,18 +277,17 @@ void Graphics::OnUpdate(f32 dt) {
     u32 frameIndex =
         Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
 
-    CameraVert cameraData{.View = mCamera->GetViewMatrix(),
-                          .Projection = mCamera->GetProjectionMatrix()};
+    CameraVert cameraData{.ViewProj = mCamera->GetProjectionMatrix() *
+                                      mCamera->GetViewMatrix()};
 
     mCameraUniformBuffers[frameIndex]->Update(&cameraData);
 
     CameraFrag cameraFrag;
-    cameraFrag.View = cameraData.View;
-    cameraFrag.Position = glm::vec3(glm::inverse(cameraData.View)[3]);
+    cameraFrag.View = mCamera->GetViewMatrix();
+    cameraFrag.Position = mCamera->GetPosition();
     mCameraFragUniformBuffers[frameIndex]->Update(&cameraFrag);
 
-    mSkySettings.InverseViewProjection =
-        glm::inverse(cameraData.Projection * cameraData.View);
+    mSkySettings.InverseViewProjection = glm::inverse(cameraData.ViewProj);
 
     mSkyUniformBuffer->Update(&mSkySettings);
 
@@ -406,12 +409,13 @@ void Graphics::OnRender(f32 dt) {
             mSpotLightStorageBuffer->GetCount();
 
         DrawMinBindings(commandBuffer, mGlobalDescriptorSet, drawData,
-                        fragmentPushConstants);
+                        fragmentPushConstants, mCamera);
     }
 
     mSkyPipeline->Bind(commandBuffer, extent, {0, 0});
 
-    mSkyPipeline->BindDescriptorSet(commandBuffer, mSkyDescriptorSet);
+    mSkyPipeline->BindDescriptorSet(commandBuffer, mSkyDescriptorSet,
+                                    frameIndex);
 
     commandBuffer->Draw(3);
 

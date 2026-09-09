@@ -3,6 +3,64 @@
 #include <vulkan/vk_enum_string_helper.h>
 
 namespace SnowEngine::Vulkan {
+VkFormat ConvertVertexAttributeTypeToVkFormat(VertexAttributeType type) {
+    switch (type) {
+    case VertexAttributeType::Float:
+        return VK_FORMAT_R32_SFLOAT;
+    case VertexAttributeType::Float2:
+        return VK_FORMAT_R32G32_SFLOAT;
+    case VertexAttributeType::Float3:
+        return VK_FORMAT_R32G32B32_SFLOAT;
+    case VertexAttributeType::Float4:
+        return VK_FORMAT_R32G32B32A32_SFLOAT;
+    case VertexAttributeType::Int:
+        return VK_FORMAT_R32_SINT;
+    case VertexAttributeType::Int2:
+        return VK_FORMAT_R32G32_SINT;
+    case VertexAttributeType::Int3:
+        return VK_FORMAT_R32G32B32_SINT;
+    case VertexAttributeType::Int4:
+        return VK_FORMAT_R32G32B32A32_SINT;
+    default:
+        LOG_ERROR("Unknown vertex attribute type");
+        return VK_FORMAT_UNDEFINED;
+    }
+}
+
+std::vector<VkVertexInputBindingDescription>
+GetBindingDescriptions(const VertexDescription &vertexDescription) {
+    std::vector<VkVertexInputBindingDescription> bindingDescriptions;
+
+    VkVertexInputBindingDescription bindingDescription{
+        .binding = 0,
+        .stride = vertexDescription.Stride,
+        .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+    };
+    bindingDescriptions.push_back(bindingDescription);
+
+    return bindingDescriptions;
+}
+
+std::vector<VkVertexInputAttributeDescription>
+GetAttributeDescriptions(const VertexDescription &vertexDescription) {
+    std::vector<VkVertexInputAttributeDescription> attributeDescriptions;
+    u32 offset = 0;
+
+    for (const auto &attr : vertexDescription.Attributes) {
+        VkVertexInputAttributeDescription attributeDescription{
+            .location = static_cast<u32>(attributeDescriptions.size()),
+            .binding = 0,
+            .format = ConvertVertexAttributeTypeToVkFormat(attr),
+            .offset = offset,
+        };
+
+        attributeDescriptions.push_back(attributeDescription);
+        offset += GetVertexAttributeTypeSize(attr);
+    }
+
+    return attributeDescriptions;
+}
+
 VkPipelineStageFlags ConvertRenderStage(RenderStage stage) {
     switch (stage) {
     case RenderStage::Graphics:
@@ -118,6 +176,10 @@ VkShaderStageFlagBits GetShaderStage(ShaderStage stage) {
         return VK_SHADER_STAGE_FRAGMENT_BIT;
     case ShaderStage::Compute:
         return VK_SHADER_STAGE_COMPUTE_BIT;
+    case ShaderStage::Task:
+        return VK_SHADER_STAGE_TASK_BIT_NV;
+    case ShaderStage::Mesh:
+        return VK_SHADER_STAGE_MESH_BIT_NV;
     default:
         LOG_ERROR("Unsupported shader stage");
         return VK_SHADER_STAGE_VERTEX_BIT;
@@ -128,10 +190,12 @@ void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
-        VkBufferCopy copyRegion{};
-        copyRegion.srcOffset = srcOffset;
-        copyRegion.dstOffset = dstOffset;
-        copyRegion.size = size;
+        VkBufferCopy copyRegion{
+            .srcOffset = srcOffset,
+            .dstOffset = dstOffset,
+            .size = size,
+        };
+
         vkCmdCopyBuffer(commandBuffer, srcBuffer, dstBuffer, 1, &copyRegion);
     });
 }
@@ -139,16 +203,20 @@ void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
 void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                        ::VkImage dstImage, u32 width, u32 height) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
-        VkBufferImageCopy region{};
-        region.bufferOffset = 0;
-        region.bufferRowLength = 0;
-        region.bufferImageHeight = 0;
-        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.imageSubresource.mipLevel = 0;
-        region.imageSubresource.baseArrayLayer = 0;
-        region.imageSubresource.layerCount = 1;
-        region.imageOffset = {0, 0, 0};
-        region.imageExtent = {width, height, 1};
+        VkBufferImageCopy region{
+            .bufferOffset = 0,
+            .bufferRowLength = 0,
+            .bufferImageHeight = 0,
+            .imageSubresource =
+                {
+                    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                    .mipLevel = 0,
+                    .baseArrayLayer = 0,
+                    .layerCount = 1,
+                },
+            .imageOffset = {0, 0, 0},
+            .imageExtent = {width, height, 1},
+        };
 
         vkCmdCopyBufferToImage(commandBuffer, srcBuffer, dstImage,
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
@@ -199,20 +267,21 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
         std::pair<VkPipelineStageFlags, VkAccessFlags> dstFlags =
             GetBarrierFlagsForLayout(newLayout);
 
-        VkImageMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout = oldLayout;
-        barrier.newLayout = newLayout;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = image;
-        barrier.subresourceRange.aspectMask = GetImageAspectFlags(format);
-        barrier.subresourceRange.baseMipLevel = baseMipLevel;
-        barrier.subresourceRange.levelCount = mipLevels;
-        barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = layerCount;
-        barrier.srcAccessMask = srcFlags.second;
-        barrier.dstAccessMask = dstFlags.second;
+        VkImageMemoryBarrier barrier{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = srcFlags.second,
+            .dstAccessMask = dstFlags.second,
+            .oldLayout = oldLayout,
+            .newLayout = newLayout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange = {.aspectMask = GetImageAspectFlags(format),
+                                 .baseMipLevel = baseMipLevel,
+                                 .levelCount = mipLevels,
+                                 .baseArrayLayer = 0,
+                                 .layerCount = layerCount},
+        };
 
         vkCmdPipelineBarrier(commandBuffer, srcFlags.first, dstFlags.first, 0,
                              0, nullptr, 0, nullptr, 1, &barrier);
@@ -229,20 +298,24 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         GetBarrierFlagsForLayout(newLayout);
 
     if (mipLevels == 1) {
-        VkImageMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout = oldLayout;
-        barrier.newLayout = newLayout;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = image;
-        barrier.subresourceRange.aspectMask = GetImageAspectFlags(format);
-        barrier.subresourceRange.baseMipLevel = baseMipLevel;
-        barrier.subresourceRange.levelCount = 1;
-        barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = layerCount;
-        barrier.srcAccessMask = srcFlags.second;
-        barrier.dstAccessMask = dstFlags.second;
+        VkImageMemoryBarrier barrier{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = srcFlags.second,
+            .dstAccessMask = dstFlags.second,
+            .oldLayout = oldLayout,
+            .newLayout = newLayout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange =
+                {
+                    .aspectMask = GetImageAspectFlags(format),
+                    .baseMipLevel = baseMipLevel,
+                    .levelCount = 1,
+                    .baseArrayLayer = 0,
+                    .layerCount = layerCount,
+                },
+        };
 
         vkCmdPipelineBarrier(cmd, srcFlags.first, dstFlags.first, 0, 0, nullptr,
                              0, nullptr, 1, &barrier);
@@ -257,11 +330,13 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         barriers[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barriers[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barriers[i].image = image;
-        barriers[i].subresourceRange.aspectMask = GetImageAspectFlags(format);
-        barriers[i].subresourceRange.baseMipLevel = baseMipLevel + i;
-        barriers[i].subresourceRange.levelCount = 1;
-        barriers[i].subresourceRange.baseArrayLayer = 0;
-        barriers[i].subresourceRange.layerCount = layerCount;
+        barriers[i].subresourceRange = {
+            .aspectMask = GetImageAspectFlags(format),
+            .baseMipLevel = baseMipLevel + i,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = layerCount,
+        };
         barriers[i].srcAccessMask = srcFlags.second;
         barriers[i].dstAccessMask = dstFlags.second;
     }
@@ -296,20 +371,24 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         overallSrcStage |= srcStage;
         overallDstStage |= dstStage;
 
-        VkImageMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout = oldLayout;
-        barrier.newLayout = newLayout;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = image;
-        barrier.subresourceRange.aspectMask = GetImageAspectFlags(format);
-        barrier.subresourceRange.baseMipLevel = currentMip;
-        barrier.subresourceRange.levelCount = 1;
-        barrier.subresourceRange.baseArrayLayer = 0;
-        barrier.subresourceRange.layerCount = layerCount;
-        barrier.srcAccessMask = srcAccess;
-        barrier.dstAccessMask = dstAccess;
+        VkImageMemoryBarrier barrier{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = srcAccess,
+            .dstAccessMask = dstAccess,
+            .oldLayout = oldLayout,
+            .newLayout = newLayout,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = image,
+            .subresourceRange =
+                {
+                    .aspectMask = GetImageAspectFlags(format),
+                    .baseMipLevel = currentMip,
+                    .levelCount = 1,
+                    .baseArrayLayer = 0,
+                    .layerCount = layerCount,
+                },
+        };
 
         barriers.push_back(barrier);
     }
@@ -336,15 +415,19 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
             i32 mipWidth = static_cast<i32>(width);
             i32 mipHeight = static_cast<i32>(height);
 
-            VkImageMemoryBarrier barrier{};
-            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            barrier.image = image;
-            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.subresourceRange.aspectMask = aspectMask;
-            barrier.subresourceRange.baseArrayLayer = layer;
-            barrier.subresourceRange.layerCount = 1;
-            barrier.subresourceRange.levelCount = 1;
+            VkImageMemoryBarrier barrier{
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = image,
+                .subresourceRange =
+                    {
+                        .aspectMask = aspectMask,
+                        .levelCount = 1,
+                        .baseArrayLayer = layer,
+                        .layerCount = 1,
+                    },
+            };
 
             for (u32 i = 1; i < mipLevels; i++) {
                 barrier.subresourceRange.baseMipLevel = i - 1;
@@ -362,21 +445,20 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                                      VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
                                      nullptr, 0, nullptr, 1, &barrier);
 
-                VkImageBlit blit{};
-                blit.srcOffsets[0] = {0, 0, 0};
-                blit.srcOffsets[1] = {mipWidth, mipHeight, 1};
-                blit.srcSubresource.aspectMask = aspectMask;
-                blit.srcSubresource.mipLevel = i - 1;
-                blit.srcSubresource.baseArrayLayer = layer;
-                blit.srcSubresource.layerCount = 1;
-
-                blit.dstOffsets[0] = {0, 0, 0};
-                blit.dstOffsets[1] = {mipWidth > 1 ? mipWidth / 2 : 1,
-                                      mipHeight > 1 ? mipHeight / 2 : 1, 1};
-                blit.dstSubresource.aspectMask = aspectMask;
-                blit.dstSubresource.mipLevel = i;
-                blit.dstSubresource.baseArrayLayer = layer;
-                blit.dstSubresource.layerCount = 1;
+                VkImageBlit blit{
+                    .srcSubresource = {.aspectMask = aspectMask,
+                                       .mipLevel = i - 1,
+                                       .baseArrayLayer = layer,
+                                       .layerCount = 1},
+                    .srcOffsets = {{0, 0, 0}, {mipWidth, mipHeight, 1}},
+                    .dstSubresource = {.aspectMask = aspectMask,
+                                       .mipLevel = i,
+                                       .baseArrayLayer = layer,
+                                       .layerCount = 1},
+                    .dstOffsets = {{0, 0, 0},
+                                   {mipWidth > 1 ? mipWidth / 2 : 1,
+                                    mipHeight > 1 ? mipHeight / 2 : 1, 1}},
+                };
 
                 vkCmdBlitImage(commandBuffer, image,
                                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,

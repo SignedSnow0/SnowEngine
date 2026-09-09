@@ -56,7 +56,8 @@ void Application::Init(ApplicationSettings settings) {
     Window::Init();
     mWindow = std::make_shared<Window>(
         settings.WindowTitle, settings.WindowWidth, settings.WindowHeight,
-        settings.WindowResizable, settings.WindowDecorated);
+        settings.WindowResizable, settings.WindowFullscreen,
+        settings.WindowDecorated);
 
     mVulkan = std::make_shared<Vulkan::VkCore>(mWindow);
 

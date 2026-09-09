@@ -5,7 +5,9 @@
 layout(location = 0) in vec3 fragPosition;
 layout(location = 1) in vec3 fragNormal;
 layout(location = 2) in vec2 fragTexCoords;
-layout(location = 3) in mat3 fragTBN;
+layout(location = 3) in vec3 fragTangent;
+layout(location = 4) in vec3 fragBitangent;
+layout(location = 5) in vec3 fragTbnNormal;
 
 layout(location = 0) out vec4 outColor;
 
@@ -79,7 +81,7 @@ layout(set = 1, binding = 4) uniform sampler2D ambientOcclusionMap;
 layout(set = 1, binding = 5) uniform sampler2D emissionMap;
 
 layout(push_constant) uniform PushConstants {
-    layout(offset = 128) uint NumDirectionalLights;
+    layout(offset = 132) uint NumDirectionalLights;
     uint NumPointLights;
     uint NumSpotLights;
 } fragmentPushConstants;
@@ -101,7 +103,6 @@ float DistributionGGX(vec3 N, vec3 H, float roughness) {
 }
 
 float GeometrySchlickGGX(float NdotV, float roughness) {
-    // Direct lighting formulation of k
     float r = (roughness + 1.0);
     float k = (r * r) / 8.0;
 
@@ -179,6 +180,10 @@ float filterPCF(vec4 sc, uint cascadeIndex)
 }
 
 void main() {
+    if (texture(albedoMap, fragTexCoords).a < 0.1) {
+        discard;
+    }
+
     vec3 albedoColor = texture(albedoMap, fragTexCoords).rgb * material.Color;
     float metallic = texture(metallicRoughnessMap, fragTexCoords).b * material.MetallicFactor;
     float roughness = texture(metallicRoughnessMap, fragTexCoords).g * material.RoughnessFactor;
@@ -186,7 +191,7 @@ void main() {
     vec3 emissionLight = texture(emissionMap, fragTexCoords).rgb * material.EmissiveColor * material.EmissiveFactor;
 
     vec3 N = texture(normalMap, fragTexCoords).rgb * 2.0 - 1.0;
-    N = normalize(fragTBN * N);
+    N = normalize(mat3(fragTangent, fragBitangent, fragTbnNormal) * N);
 
     vec3 V = normalize(camera.Position - fragPosition);
 

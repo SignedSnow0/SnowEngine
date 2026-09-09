@@ -26,6 +26,7 @@ public:
         settings.WindowDecorated = false;
         settings.WindowWidth = 1920;
         settings.WindowHeight = 1080;
+        settings.WindowFullscreen = true;
 
         settings.WindowColorSpace = SnowEngine::ColorSpace::Linear;
 

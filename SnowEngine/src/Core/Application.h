@@ -21,6 +21,7 @@ struct ApplicationSettings {
     u32 WindowWidth{1280};
     u32 WindowHeight{720};
     b8 WindowResizable{true};
+    b8 WindowFullscreen{false};
     b8 WindowDecorated{true};
     ColorSpace WindowColorSpace{ColorSpace::sRGB};
 

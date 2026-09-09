@@ -57,7 +57,8 @@ void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
 }
 
 void Material::Bind(std::shared_ptr<CommandBuffer> commandBuffer) const {
-    mPipeline->BindDescriptorSet(commandBuffer, mDescriptorSet);
+    mPipeline->BindDescriptorSet(commandBuffer, mDescriptorSet,
+                                 commandBuffer->GetCurrentFrameIndex());
 }
 
 void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {

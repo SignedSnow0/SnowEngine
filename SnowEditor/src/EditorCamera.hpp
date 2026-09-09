@@ -28,7 +28,7 @@ struct EditorCamera : public SnowEngine::ICamera {
     }
 
     f32 GetNearPlane() const override { return 0.1f; }
-    f32 GetFarPlane() const override { return 100.0f; }
+    f32 GetFarPlane() const override { return 1000.0f; }
     f32 GetFov() const override { return Fov; }
     f32 GetAspectRatio() const override { return Width / Height; }
 

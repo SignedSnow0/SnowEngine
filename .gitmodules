@@ -26,3 +26,6 @@
 [submodule "SnowEngine/external/imguizmo"]
 	path = SnowEngine/external/imguizmo
 	url = https://github.com/cedricguillemet/imguizmo
+[submodule "SnowEngien/external/meshoptimizer"]
+	path = SnowEngine/external/meshoptimizer
+	url = https://github.com/zeux/meshoptimizer.git
