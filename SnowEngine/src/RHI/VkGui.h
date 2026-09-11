@@ -14,13 +14,11 @@
 #include "RHI/VkRenderPass.h"
 #include "RHI/VkSurface.h"
 
-
 namespace SnowEngine::Vulkan {
 class VkGui : public Gui {
 public:
     VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
-          std::shared_ptr<VkSurface> surface,
-          std::shared_ptr<VkRenderPass> renderPass);
+          std::shared_ptr<VkSurface> surface, VkFormat colorFormat);
     ~VkGui();
 
     void
@@ -43,11 +41,10 @@ public:
 private:
     void CreateDescriptorPool();
     void CreateSceneSampler();
-    void InitImGui();
+    void InitImGui(VkFormat colorFormat);
 
     std::shared_ptr<Window> mWindow;
     std::shared_ptr<VkCore> mCore;
-    std::shared_ptr<VkRenderPass> mRenderPass;
     std::shared_ptr<VkSurface> mSurface;
 
     VkDescriptorPool mDescriptorPool;

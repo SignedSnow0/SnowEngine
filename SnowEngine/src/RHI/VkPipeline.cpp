@@ -66,7 +66,7 @@ VkBool32 ConvertDepthWrite(DepthWrite depthWrite) {
 VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
                        const std::vector<const VkShader *> &shaders,
                        VkExtent2D extent, const VkRenderPass *renderPass,
-                       const Settings &settings)
+                       const PipelineSettings &settings)
     : mVkCore(vkCore) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
@@ -75,7 +75,22 @@ VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
     MergePushConstantRanges(shaders);
 
     CreatePipelineLayout();
-    CreateGraphicsPipeline(shaders, extent, renderPass, settings);
+    CreateGraphicsPipeline(shaders, extent, renderPass, {}, settings);
+}
+
+VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
+                       const std::vector<const VkShader *> &shaders,
+                       VkExtent2D extent, const DynamicRenderingInfo &formats,
+                       const PipelineSettings &settings)
+    : mVkCore(vkCore) {
+    MergeDescriptorSetLayoutBindings(shaders);
+    CreateDescriptorSetLayouts();
+
+    MergeBindingMaps(shaders);
+    MergePushConstantRanges(shaders);
+
+    CreatePipelineLayout();
+    CreateGraphicsPipeline(shaders, extent, nullptr, formats, settings);
 }
 
 VkPipeline::~VkPipeline() {
@@ -191,7 +206,8 @@ void VkPipeline::CreatePipelineLayout() {
 
 void VkPipeline::CreateGraphicsPipeline(
     const std::vector<const VkShader *> &shaders, VkExtent2D extent,
-    const VkRenderPass *renderPass, const Settings &settings) {
+    const VkRenderPass *renderPass, const DynamicRenderingInfo &formats,
+    const PipelineSettings &settings) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
     b8 hasMeshShader = VK_FALSE;
     for (const auto &shader : shaders) {
@@ -304,23 +320,15 @@ void VkPipeline::CreateGraphicsPipeline(
         .blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
     };
 
-    VkGraphicsPipelineCreateInfo pipelineInfo{
-        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .stageCount = static_cast<u32>(shaderStages.size()),
-        .pStages = shaderStages.data(),
-        .pVertexInputState = hasMeshShader ? VK_NULL_HANDLE : &vertexInputInfo,
-        .pInputAssemblyState = hasMeshShader ? VK_NULL_HANDLE : &inputAssembly,
-        .pViewportState = &viewportState,
-        .pRasterizationState = &rasterizer,
-        .pMultisampleState = &multisampling,
-        .pColorBlendState = &colorBlending,
-        .pDynamicState = &dynamicState,
-        .layout = mPipelineLayout,
-        .renderPass = renderPass->GetRenderPass(),
-        .subpass = 0,
-        .basePipelineHandle = VK_NULL_HANDLE,
-        .basePipelineIndex = -1,
-    };
+    VkPipelineRenderingCreateInfo renderingInfo{};
+    if (!renderPass) {
+        renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+        renderingInfo.colorAttachmentCount =
+            static_cast<u32>(formats.ColorFormats.size());
+        renderingInfo.pColorAttachmentFormats = formats.ColorFormats.data();
+        renderingInfo.depthAttachmentFormat = formats.DepthFormat;
+        renderingInfo.stencilAttachmentFormat = formats.StencilFormat;
+    }
 
     VkPipelineDepthStencilStateCreateInfo depthStencil{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
@@ -333,9 +341,27 @@ void VkPipeline::CreateGraphicsPipeline(
         .maxDepthBounds = 1.0f,
     };
 
-    if (renderPass->HasDepthAttachment()) {
-        pipelineInfo.pDepthStencilState = &depthStencil;
-    }
+    b8 hadDepthAttachment = formats.DepthFormat != VK_FORMAT_UNDEFINED ||
+                            (renderPass && renderPass->HasDepthAttachment());
+    VkGraphicsPipelineCreateInfo pipelineInfo{
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .pNext = !renderPass ? &renderingInfo : nullptr,
+        .stageCount = static_cast<u32>(shaderStages.size()),
+        .pStages = shaderStages.data(),
+        .pVertexInputState = hasMeshShader ? VK_NULL_HANDLE : &vertexInputInfo,
+        .pInputAssemblyState = hasMeshShader ? VK_NULL_HANDLE : &inputAssembly,
+        .pViewportState = &viewportState,
+        .pRasterizationState = &rasterizer,
+        .pMultisampleState = &multisampling,
+        .pDepthStencilState = hadDepthAttachment ? &depthStencil : nullptr,
+        .pColorBlendState = &colorBlending,
+        .pDynamicState = &dynamicState,
+        .layout = mPipelineLayout,
+        .renderPass = renderPass ? renderPass->GetRenderPass() : VK_NULL_HANDLE,
+        .subpass = 0,
+        .basePipelineHandle = VK_NULL_HANDLE,
+        .basePipelineIndex = -1,
+    };
 
     VK_CHECK(vkCreateGraphicsPipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
                                        &pipelineInfo, nullptr, &mPipeline));

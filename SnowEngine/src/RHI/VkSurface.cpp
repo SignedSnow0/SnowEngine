@@ -13,22 +13,37 @@ std::pair<VkSurface *, std::shared_ptr<VkRenderPass>>
 VkSurface::CreateSurface(std::shared_ptr<VkCore> core,
                          std::shared_ptr<Window> window, b8 useDepth,
                          VkFormat colorFormat) {
-    auto surface = new VkSurface();
-    surface->mWindow = window;
-    surface->mCore = core;
-    surface->mUseDepth = useDepth;
-
-    surface->CreateSurface();
-    surface->CreateSwapchain(colorFormat);
+    auto surface = new VkSurface(core, window, useDepth, colorFormat);
+    surface->mIsDynamic = false;
 
     std::shared_ptr<VkRenderPass> renderPass = std::make_shared<VkRenderPass>(
         core, surface->mColorFormat,
         useDepth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED);
     surface->CreateFramebuffers(renderPass);
 
-    surface->CreateSyncObjects();
-
     return {surface, renderPass};
+}
+
+VkSurface::VkSurface(std::shared_ptr<VkCore> core,
+                     std::shared_ptr<Window> window, b8 useDepth,
+                     VkFormat colorFormat)
+    : mCore(core), mWindow(window), mUseDepth(useDepth) {
+    CreateSurface();
+    CreateSwapchain(colorFormat);
+
+    std::vector<VkImage *> colorImages{};
+    std::vector<VkImage *> depthImages{};
+    CreateImages(colorImages, depthImages);
+    mColorImages.reserve(colorImages.size());
+    for (auto image : colorImages) {
+        mColorImages.push_back(std::shared_ptr<VkImage>(image));
+    }
+    mDepthImages.reserve(depthImages.size());
+    for (auto image : depthImages) {
+        mDepthImages.push_back(std::shared_ptr<VkImage>(image));
+    }
+
+    CreateSyncObjects();
 }
 
 VkSurface::~VkSurface() {
@@ -76,8 +91,8 @@ void VkSurface::SubmitCommandBuffer(
     ::VkCommandBuffer commandBuffers[] = {
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer)
             ->GetCommandBuffer()};
-    VkSemaphore waitSemaphores[] = {mImageAvailableSemaphores[mCurrentFrame]};
     u32 imageIndex = commandBuffer->GetCurrentFrameIndex();
+    VkSemaphore waitSemaphores[] = {mImageAvailableSemaphores[mCurrentFrame]};
     VkSemaphore signalSemaphores[] = {mRenderFinishedSemaphores[imageIndex]};
     VkPipelineStageFlags waitStages[] = {
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
@@ -212,9 +227,8 @@ void VkSurface::CreateSwapchain(VkFormat preferredFormat) {
     mMaxFramesInFlight = std::max(1u, mImageCount - 1);
 }
 
-void VkSurface::CreateImages(
-    std::vector<std::unique_ptr<VkImage>> &colorImages,
-    std::vector<std::unique_ptr<VkImage>> &depthImages) {
+void VkSurface::CreateImages(std::vector<VkImage *> &colorImages,
+                             std::vector<VkImage *> &depthImages) {
     u32 swapchainImageCount;
     VK_CHECK(vkGetSwapchainImagesKHR(mCore->GetDevice(), mSwapchain,
                                      &swapchainImageCount, nullptr));
@@ -224,34 +238,47 @@ void VkSurface::CreateImages(
                                      swapchainImages.data()));
 
     colorImages.reserve(swapchainImageCount);
-    depthImages.reserve(swapchainImageCount);
+    if (mUseDepth) {
+        depthImages.reserve(swapchainImageCount);
+    }
 
     for (u32 i = 0; i < swapchainImageCount; i++) {
-        colorImages.push_back(
-            std::make_unique<VkImage>(mCore, swapchainImages[i], mExtent.width,
-                                      mExtent.height, mColorFormat));
+        colorImages.push_back(new VkImage(mCore, swapchainImages[i],
+                                          mExtent.width, mExtent.height,
+                                          mColorFormat));
 
         if (mUseDepth) {
-            depthImages.push_back(std::make_unique<VkImage>(
+            depthImages.push_back(new VkImage(
                 mCore, mExtent.width, mExtent.height, VK_FORMAT_D32_SFLOAT,
                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 1, 1, false));
-
-        } else {
-            depthImages.push_back(nullptr);
         }
     }
 }
 
 void VkSurface::CreateFramebuffers(std::shared_ptr<VkRenderPass> renderPass) {
-    std::vector<std::unique_ptr<VkImage>> colorImages;
-    std::vector<std::unique_ptr<VkImage>> depthImages;
+    std::vector<VkImage *> colorImages;
+    std::vector<VkImage *> depthImages;
     CreateImages(colorImages, depthImages);
 
-    for (size_t i = 0; i < colorImages.size(); i++) {
-        mFramebuffers.push_back(std::make_shared<VkFramebuffer>(
-            mCore, renderPass, std::move(colorImages[i]),
-            std::move(depthImages[i]), std::nullopt));
+    if (mIsDynamic) {
+        mColorImages.reserve(colorImages.size());
+        mDepthImages.reserve(depthImages.size());
+
+        for (u32 i = 0; i < colorImages.size(); i++) {
+            mColorImages.push_back(std::shared_ptr<VkImage>(colorImages[i]));
+        }
+        for (u32 i = 0; i < depthImages.size(); i++) {
+            depthImages[i]->ChangeLayout(ImageLayout::DepthStencilAttachment, 0,
+                                         1);
+            mDepthImages.push_back(std::shared_ptr<VkImage>(depthImages[i]));
+        }
+    } else {
+        for (u32 i = 0; i < colorImages.size(); i++) {
+            mFramebuffers.push_back(std::make_shared<VkFramebuffer>(
+                mCore, renderPass, std::unique_ptr<VkImage>(colorImages[i]),
+                std::unique_ptr<VkImage>(depthImages[i]), std::nullopt));
+        }
     }
 }
 
@@ -259,7 +286,7 @@ void VkSurface::CreateSyncObjects() {
     VkSemaphoreCreateInfo semaphoreInfo{};
     semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 
-    for (size_t i = 0; i < mImageCount; i++) {
+    for (u32 i = 0; i < mImageCount; i++) {
         VkSemaphore imageAvailableSemaphore;
         VkSemaphore renderFinishedSemaphore;
         VkFence inFlightFence;
@@ -289,13 +316,28 @@ void VkSurface::RecreateSwapchain() {
 
     CreateSwapchain(mColorFormat);
 
-    std::vector<std::unique_ptr<VkImage>> colorImages;
-    std::vector<std::unique_ptr<VkImage>> depthImages;
+    std::vector<VkImage *> colorImages;
+    std::vector<VkImage *> depthImages;
     CreateImages(colorImages, depthImages);
 
-    for (u32 i = 0; i < mFramebuffers.size(); i++) {
-        std::dynamic_pointer_cast<VkFramebuffer>(mFramebuffers[i])
-            ->Resize(std::move(colorImages[i]), std::move(depthImages[i]));
+    if (mIsDynamic) {
+        mColorImages.clear();
+        mDepthImages.clear();
+
+        for (u32 i = 0; i < colorImages.size(); i++) {
+            mColorImages.push_back(std::shared_ptr<VkImage>(colorImages[i]));
+        }
+        for (u32 i = 0; i < depthImages.size(); i++) {
+            depthImages[i]->ChangeLayout(ImageLayout::DepthStencilAttachment, 0,
+                                         1);
+            mDepthImages.push_back(std::shared_ptr<VkImage>(depthImages[i]));
+        }
+    } else {
+        for (u32 i = 0; i < mFramebuffers.size(); i++) {
+            std::dynamic_pointer_cast<VkFramebuffer>(mFramebuffers[i])
+                ->Resize(std::unique_ptr<VkImage>(colorImages[i]),
+                         std::unique_ptr<VkImage>(depthImages[i]));
+        }
     }
 
     std::vector<std::shared_ptr<Framebuffer>> framebufferPtrs;
@@ -303,6 +345,6 @@ void VkSurface::RecreateSwapchain() {
         framebufferPtrs.push_back(framebuffer);
     }
 
-    mFramebufferResizedEvent(framebufferPtrs);
+    mFramebufferResizedEvent.Invoke(this);
 }
 } // namespace SnowEngine::Vulkan

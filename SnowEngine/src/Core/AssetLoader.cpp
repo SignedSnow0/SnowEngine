@@ -349,7 +349,6 @@ bool AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
                                         const aiMaterial *material,
                                         const std::string &directory,
                                         const std::string &binding) {
-
     aiString str;
     if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
         std::string texturePath = directory + "/" + str.C_Str();
@@ -426,14 +425,15 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
             pipeline = sGraphicsPipelinePool.Get(
                 "SnowEngine/assets/pipelines/pbr.pipeline");
         } else {
+            PipelineDynamicInfo dynamicInfo{
+                .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
+                .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
+            };
+
             pipeline = sGraphicsPipelinePool.Add(
                 "SnowEngine/assets/pipelines/pbr.pipeline",
-                std::shared_ptr<Pipeline>(
-                    Pipeline::Create({taskShader, meshShader, fragmentShader},
-                                     Application::Get()
-                                         ->GetGraphicsLayer()
-                                         ->GetRenderPass()
-                                         .get())));
+                std::shared_ptr<Pipeline>(Pipeline::CreateDynamic(
+                    {taskShader, meshShader, fragmentShader}, dynamicInfo)));
         }
 
         materialAsset = sMaterialPool.Add(
@@ -490,14 +490,15 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
             pipeline = sGraphicsPipelinePool.Get(
                 "SnowEngine/assets/pipelines/default.pipeline");
         } else {
+            PipelineDynamicInfo dynamicInfo{
+                .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
+                .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
+            };
+
             pipeline = sGraphicsPipelinePool.Add(
                 "SnowEngine/assets/pipelines/default.pipeline",
-                std::shared_ptr<Pipeline>(
-                    Pipeline::Create({taskShader, meshShader, fragmentShader},
-                                     Application::Get()
-                                         ->GetGraphicsLayer()
-                                         ->GetRenderPass()
-                                         .get())));
+                std::shared_ptr<Pipeline>(Pipeline::CreateDynamic(
+                    {taskShader, meshShader, fragmentShader}, dynamicInfo)));
         }
 
         materialAsset = sMaterialPool.Add(

@@ -5,51 +5,11 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Types.h"
 
 typedef u64 ImTextureID;
 
 namespace SnowEngine {
-enum class ImageFormat {
-    Undefined,
-    R8G8B8A8_UNORM,
-    B8G8R8A8_UNORM,
-    R16G16B16A16_UNORM,
-    R16G16B16A16_SFLOAT,
-    R8G8B8A8_SRGB,
-    B8G8R8A8_SRGB,
-    D32_SFLOAT,
-    D24_UNORM_S8_UINT
-};
-
-enum class FilterMode {
-    Nearest,
-    Linear,
-};
-
-enum class AddressMode {
-    Repeat,
-    MirroredRepeat,
-    ClampToEdge,
-    ClampToBorder,
-};
-
-enum class BorderColor {
-    TransparentBlack,
-    OpaqueBlack,
-    OpaqueWhite,
-};
-
-enum class CompareOp {
-    Never,
-    Less,
-    Equal,
-    LessOrEqual,
-    Greater,
-    NotEqual,
-    GreaterOrEqual,
-    Always,
-};
-
 class ImageSampler {
 public:
     static ImageSampler *
@@ -75,18 +35,22 @@ enum class ImageLayout {
     ShaderReadOnly,
     ColorAttachment,
     DepthStencilAttachment,
+    Present,
 };
 
 class Image {
 public:
     static Image *Create(u32 width, u32 height, ImageFormat format,
+                         ImageLayout layout = ImageLayout::ShaderReadOnly,
+                         u32 layerCount = 1, u32 mipLevels = 1,
+                         bool separateViews = false);
+    static Image *Create(u32 width, u32 height, ImageFormat format,
                          const void *data,
                          ImageLayout layout = ImageLayout::ShaderReadOnly,
                          u32 mipLevels = 1, bool separateViews = false);
-    static Image *Create(u32 width, u32 height, ImageFormat format,
-                         ImageLayout layout = ImageLayout::ShaderReadOnly,
-                         u32 mipLevels = 1, bool separateViews = false);
     virtual ~Image() = default;
+
+    virtual uvec2 GetExtent() const = 0;
 
     virtual void
     ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,

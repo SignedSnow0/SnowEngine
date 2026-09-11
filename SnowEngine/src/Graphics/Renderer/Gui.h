@@ -9,8 +9,8 @@
 #include "Core/Window.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Framebuffer.h"
-#include "Graphics/Renderer/RenderPass.h"
 #include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Types.h"
 
 #include <ImGuizmo.h>
 
@@ -19,7 +19,7 @@ class Gui {
 public:
     static Gui *Create(std::shared_ptr<Window> window,
                        std::shared_ptr<Surface> surface,
-                       std::shared_ptr<RenderPass> renderPass);
+                       ImageFormat colorFormat);
     virtual ~Gui() = default;
 
     virtual void

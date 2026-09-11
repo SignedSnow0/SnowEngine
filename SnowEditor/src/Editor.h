@@ -8,6 +8,7 @@
 #include "AssetsPanel.h"
 #include "EditorCamera.hpp"
 #include "InspectorPanel.h"
+#include "PerformancePanel.h"
 #include "Project.h"
 #include "ScenePanel.h"
 #include "SettingsPanel.h"
@@ -45,9 +46,7 @@ private:
 
 class GuiLayer : public SnowEngine::ILayer {
 public:
-    GuiLayer(std::shared_ptr<SnowEngine::RenderPass> renderPass,
-             const std::vector<std::shared_ptr<SnowEngine::Framebuffer>>
-                 &framebuffers,
+    GuiLayer(std::vector<std::shared_ptr<SnowEngine::Image>> colorImages,
              SnowEngine::FramebufferResizedEvent *framebufferResizedEvent,
              SnowEngine::SceneResizedEvent *sceneResizedEvent);
 
@@ -63,14 +62,12 @@ public:
 private:
     void DrawBorder(ImGuiViewport *viewport);
 
-    void OnResize(const std::vector<std::shared_ptr<SnowEngine::Framebuffer>>
-                      &framebuffers);
+    void OnResize(const SnowEngine::Surface *surface);
 
     void DrawTitleBar();
 
     std::unique_ptr<SnowEngine::Gui> mGui;
-    std::shared_ptr<SnowEngine::RenderPass> mRenderPass;
-    std::vector<std::shared_ptr<SnowEngine::Framebuffer>> mFramebuffers;
+    std::vector<std::shared_ptr<SnowEngine::Image>> mColorImages;
     SnowEngine::FramebufferResizedEvent *mFramebufferResizedEvent;
     u32 mSubscriptionId;
 
@@ -84,6 +81,7 @@ private:
     InspectorPanel mInspectorPanel;
     AssetsPanel mAssetsPanel;
     SettingsPanel mSettingsPanel;
+    PerformancePanel mPerformancePanel;
 
     std::unique_ptr<Project> mProject;
 

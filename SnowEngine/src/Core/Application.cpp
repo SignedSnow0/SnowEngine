@@ -7,6 +7,7 @@
 
 #include "Core/Components.h"
 #include "Core/Logger.h"
+#include "Core/Profiler.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
@@ -45,6 +46,7 @@ void Application::SetActiveScene(const std::shared_ptr<Scene> &scene) {
 }
 
 void Application::Init(ApplicationSettings settings) {
+    Profiler::Init();
     Logger::Init("SnowEngine.log");
 
     if (sInstance) {
@@ -61,11 +63,9 @@ void Application::Init(ApplicationSettings settings) {
 
     mVulkan = std::make_shared<Vulkan::VkCore>(mWindow);
 
-    auto [surface, renderPass] = Surface::CreateFromWindow(
+    mSurface = std::shared_ptr<Surface>(Surface::CreateDynamic(
         mWindow, settings.UseDepth,
-        ColorSpaceToImageFormat(settings.WindowColorSpace));
-    mSurface = std::shared_ptr<Surface>(surface);
-    mRenderPass = renderPass;
+        ColorSpaceToImageFormat(settings.WindowColorSpace)));
 
     mCommandBuffer = std::shared_ptr<CommandBuffer>(
         CommandBuffer::Create(mSurface->GetImageCount()));
@@ -89,6 +89,7 @@ void Application::Shutdown() {
 
     Window::Shutdown();
     Logger::Shutdown();
+    Profiler::Shutdown();
 
     sInstance = nullptr;
 }
@@ -104,7 +105,7 @@ void Application::Run() {
 
         std::chrono::high_resolution_clock::time_point currentTime =
             std::chrono::high_resolution_clock::now();
-        std::chrono::duration<float> dt = currentTime - lastTime;
+        std::chrono::duration<f32> dt = currentTime - lastTime;
         lastTime = currentTime;
 
         uvec2 windowSize = mWindow->GetSize();
@@ -112,16 +113,23 @@ void Application::Run() {
             continue;
         }
 
+        Profiler::Get().Start("GPU wait");
         u32 imageIndex = mSurface->AcquireNextImage();
+        Profiler::Get().Stop("GPU wait");
+
         mCommandBuffer->Begin(imageIndex);
 
+        Profiler::Get().Start("Global Update");
         for (ILayer *layer : mLayers) {
             layer->OnUpdate(dt.count());
         }
+        Profiler::Get().Stop("Global Update");
 
+        Profiler::Get().Start("Global Render");
         for (ILayer *layer : mLayers) {
             layer->OnRender(dt.count());
         }
+        Profiler::Get().Stop("Global Render");
 
         mCommandBuffer->End();
         mSurface->SubmitCommandBuffer(mCommandBuffer);

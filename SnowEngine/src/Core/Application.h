@@ -53,9 +53,6 @@ public:
         return mCommandBuffer;
     }
     const std::shared_ptr<Surface> &GetSurface() const { return mSurface; }
-    const std::shared_ptr<RenderPass> &GetRenderPass() const {
-        return mRenderPass;
-    }
     const std::shared_ptr<Scene> &GetActiveScene() const { return mScene; }
     const std::shared_ptr<Vulkan::VkCore> &GetGraphicsCore() const {
         return mVulkan;
@@ -102,7 +99,6 @@ private:
 
     std::shared_ptr<Vulkan::VkCore> mVulkan;
     std::shared_ptr<Surface> mSurface;
-    std::shared_ptr<RenderPass> mRenderPass;
     std::shared_ptr<CommandBuffer> mCommandBuffer;
 
     std::shared_ptr<Scene> mScene;

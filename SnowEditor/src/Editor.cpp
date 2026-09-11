@@ -46,7 +46,7 @@ void Editor::OnInit() {
         new SnowEngine::SceneResizedEvent();
 
     SnowEditor::GuiLayer *guiLayer = new SnowEditor::GuiLayer(
-        GetRenderPass(), GetSurface()->GetFramebuffers(),
+        GetSurface()->GetColorImages(),
         &GetSurface()->GetFramebufferResizedEvent(), sceneResizedEvent);
     AddLayer(guiLayer);
 
@@ -61,12 +61,10 @@ void Editor::OnInit() {
 
 void Editor::OnShutdown() {}
 
-GuiLayer::GuiLayer(
-    std::shared_ptr<SnowEngine::RenderPass> renderPass,
-    const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers,
-    SnowEngine::FramebufferResizedEvent *framebufferResizedEvent,
-    SnowEngine::SceneResizedEvent *sceneResizedEvent)
-    : mRenderPass(renderPass), mFramebuffers(framebuffers),
+GuiLayer::GuiLayer(std::vector<std::shared_ptr<SnowEngine::Image>> colorImages,
+                   SnowEngine::FramebufferResizedEvent *framebufferResizedEvent,
+                   SnowEngine::SceneResizedEvent *sceneResizedEvent)
+    : mColorImages(colorImages),
       mFramebufferResizedEvent(framebufferResizedEvent),
       mViewportResizedEvent(sceneResizedEvent) {}
 
@@ -74,9 +72,10 @@ void GuiLayer::OnAttach() {
     mSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&GuiLayer::OnResize, this, std::placeholders::_1));
 
-    mGui = std::unique_ptr<SnowEngine::Gui>(SnowEngine::Gui::Create(
-        SnowEngine::Application::Get()->GetWindow(),
-        SnowEngine::Application::Get()->GetSurface(), mRenderPass));
+    mGui = std::unique_ptr<SnowEngine::Gui>(
+        SnowEngine::Gui::Create(SnowEngine::Application::Get()->GetWindow(),
+                                SnowEngine::Application::Get()->GetSurface(),
+                                SnowEngine::ImageFormat::B8G8R8A8_UNORM));
 
     mGui->LoadFont(
         "SnowEditor/assets/fonts/Be_Vietnam_Pro/BeVietnamPro-Regular.ttf", true,
@@ -121,9 +120,11 @@ void GuiLayer::OnRender(f32 dt) {
     std::shared_ptr<SnowEngine::CommandBuffer> commandBuffer =
         SnowEngine::Application::Get()->GetCommandBuffer();
 
-    mRenderPass->Begin(commandBuffer,
-                       mFramebuffers[commandBuffer->GetCurrentFrameIndex()],
-                       {SnowEngine::ClearColorValue{0.1f, 0.1f, 0.1f, 1.0f}});
+    auto *image = mColorImages[commandBuffer->GetCurrentFrameIndex()].get();
+
+    image->ChangeLayout(commandBuffer, SnowEngine::ImageLayout::ColorAttachment);
+
+    commandBuffer->BeginRendering({{{image}}}, image->GetExtent());
 
     mGui->Begin(commandBuffer);
 
@@ -220,16 +221,18 @@ void GuiLayer::OnRender(f32 dt) {
     mInspectorPanel.Render(mScenePanel.GetSelectedEntity());
     mAssetsPanel.Render();
     mSettingsPanel.Render();
+    mPerformancePanel.Render();
 
     mGui->End(commandBuffer);
-    mRenderPass->End(commandBuffer);
+    commandBuffer->EndRendering();
+
+    image->ChangeLayout(commandBuffer, SnowEngine::ImageLayout::Present);
 }
 
-void GuiLayer::OnResize(
-    const std::vector<std::shared_ptr<SnowEngine::Framebuffer>> &framebuffers) {
+void GuiLayer::OnResize(const SnowEngine::Surface *surface) {
     SnowEngine::Application::Get()->WaitGpuIdle();
 
-    mFramebuffers = framebuffers;
+    mColorImages = surface->GetColorImages();
 }
 
 void GuiLayer::DrawTitleBar() {

@@ -16,12 +16,11 @@ void CheckVkResult(VkResult err) {
 }
 
 VkGui::VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
-             std::shared_ptr<VkSurface> surface,
-             std::shared_ptr<VkRenderPass> renderPass)
-    : mCore(core), mWindow(window), mRenderPass(renderPass), mSurface(surface) {
+             std::shared_ptr<VkSurface> surface, VkFormat colorFormat)
+    : mCore(core), mWindow(window), mSurface(surface) {
     CreateDescriptorPool();
     CreateSceneSampler();
-    InitImGui();
+    InitImGui(colorFormat);
 }
 
 VkGui::~VkGui() {
@@ -146,7 +145,7 @@ void VkGui::CreateSceneSampler() {
                              &mSceneSampler));
 }
 
-void VkGui::InitImGui() {
+void VkGui::InitImGui(VkFormat colorFormat) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
@@ -157,9 +156,13 @@ void VkGui::InitImGui() {
     ImGui_ImplGlfw_InitForVulkan(mWindow->NativeWindow(), true);
 
     ImGui_ImplVulkan_PipelineInfo pipelineInfo{
-        .RenderPass = mRenderPass->GetRenderPass(),
         .Subpass = 0,
         .MSAASamples = VK_SAMPLE_COUNT_1_BIT,
+        .PipelineRenderingCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+            .colorAttachmentCount = 1,
+            .pColorAttachmentFormats = &colorFormat,
+        },
     };
 
     ImGui_ImplVulkan_InitInfo initInfo{
@@ -173,6 +176,7 @@ void VkGui::InitImGui() {
         .ImageCount = mSurface->GetImageCount(),
         .PipelineCache = VK_NULL_HANDLE,
         .PipelineInfoMain = pipelineInfo,
+        .UseDynamicRendering = true,
         .Allocator = nullptr,
         .CheckVkResultFn = CheckVkResult,
     };

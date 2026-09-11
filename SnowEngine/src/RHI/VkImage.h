@@ -23,6 +23,10 @@ public:
             u32 height, VkFormat format);
     ~VkImage();
 
+    inline uvec2 GetExtent() const override {
+        return {mExtent.width, mExtent.height};
+    }
+
     void ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
                       ImageLayout newLayout, u32 baseMipLevel,
                       u32 mipLevels) override;
@@ -43,7 +47,6 @@ public:
         return mImageLayouts[mipLevel];
     }
     inline VkFormat GetFormat() const { return mFormat; }
-    inline VkExtent2D GetExtent() const { return mExtent; }
 
 private:
     void CreateImage(VkImageUsageFlags usage);

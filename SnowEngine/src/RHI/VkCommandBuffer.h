@@ -8,6 +8,7 @@
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "RHI/VkCore.h"
+#include "RHI/VkPipeline.h"
 
 namespace SnowEngine::Vulkan {
 class VkCommandBuffer : public CommandBuffer {
@@ -31,6 +32,10 @@ public:
 
     void Begin(u32 frameIndex = 0) override;
     void End() override;
+
+    void BeginRendering(const RenderingTargets &targets, uvec2 extent,
+                        ivec2 offset = {0, 0}) override;
+    void EndRendering() override;
 
     void Draw(u32 vertexCount, u32 instanceCount = 1, u32 firstVertex = 0,
               u32 firstInstance = 0) const override;

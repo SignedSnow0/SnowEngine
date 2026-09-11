@@ -27,4 +27,11 @@ Surface::CreateFromWindow(std::shared_ptr<Window> window, b8 useDepth,
     return {reinterpret_cast<Surface *>(vkSurface),
             std::static_pointer_cast<RenderPass>(vkRenderPass)};
 }
+
+Surface *Surface::CreateDynamic(std::shared_ptr<Window> window, b8 useDepth,
+                                ImageFormat colorFormat) {
+    return new Vulkan::VkSurface(Application::Get()->GetGraphicsCore(), window,
+                                 useDepth,
+                                 Vulkan::ConvertImageFormat(colorFormat));
+}
 } // namespace SnowEngine

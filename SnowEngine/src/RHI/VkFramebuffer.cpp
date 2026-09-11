@@ -11,9 +11,9 @@ VkFramebuffer::VkFramebuffer(std::shared_ptr<VkCore> core,
       mDepthImage(depthImage), mLayerIndex(layerIndex) {
 
     if (mImage) {
-        mExtent = mImage->GetExtent();
+        mExtent = {mImage->GetExtent().x, mImage->GetExtent().y};
     } else if (mDepthImage) {
-        mExtent = mDepthImage->GetExtent();
+        mExtent = {mDepthImage->GetExtent().x, mDepthImage->GetExtent().y};
     } else {
         LOG_ERROR("VkFramebuffer created without any valid attachments!");
     }
@@ -63,9 +63,9 @@ void VkFramebuffer::Resize(std::shared_ptr<VkImage> image,
     mDepthImage = depthImage;
 
     if (mImage) {
-        mExtent = mImage->GetExtent();
+        mExtent = {mImage->GetExtent().x, mImage->GetExtent().y};
     } else if (mDepthImage) {
-        mExtent = mDepthImage->GetExtent();
+        mExtent = {mDepthImage->GetExtent().x, mDepthImage->GetExtent().y};
     }
 
     if (mFramebuffer != VK_NULL_HANDLE) {

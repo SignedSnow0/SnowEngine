@@ -21,9 +21,6 @@ public:
 
     void Unsubscribe(u32 subscriptionId) { mSubscribers.erase(subscriptionId); }
 
-private:
-    friend Sender;
-
     void Invoke(const Sender *sender, Args... args) {
         auto listeners_copy = mSubscribers;
         for (const auto &[_, listener] : listeners_copy) {
@@ -35,6 +32,7 @@ private:
         Invoke(sender, args...);
     }
 
+private:
     u32 mCount{0};
     std::unordered_map<u32, Subscriber> mSubscribers;
 };

@@ -32,7 +32,7 @@ void BloomPass::SetSceneTextures(
 
         std::shared_ptr<Image> bloomImage = std::shared_ptr<Image>(
             Image::Create(size.x, size.y, ImageFormat::R16G16B16A16_SFLOAT,
-                          ImageLayout::General, mBloomMipLevels, true));
+                          ImageLayout::General, 1, mBloomMipLevels, true));
         mBloomTextures[frameIndex] =
             std::shared_ptr<Texture>(new Texture(std::move(bloomImage)));
 
@@ -139,9 +139,9 @@ void BloomPass::Render(const std::shared_ptr<CommandBuffer> &commandBuffer) {
         u32 groupCountX = (targetWidth + 15) / 16;
         u32 groupCountY = (targetHeight + 15) / 16;
 
-    struct UpSampleSettings {
-        uvec2 uFilterRadius;
-    } settings;
+        struct UpSampleSettings {
+            uvec2 uFilterRadius;
+        } settings;
         f32 aspectRatio = static_cast<f32>(targetWidth) / targetHeight;
         settings.uFilterRadius.x = mBloomSettings.Radius * aspectRatio;
         settings.uFilterRadius.y = mBloomSettings.Radius;

@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include <volk.h>
+
 #include "Core/Types.h"
 #include "Graphics/Renderer/Pipeline.h"
 #include "Graphics/Renderer/RenderPass.h"
@@ -17,12 +19,22 @@
 namespace SnowEngine::Vulkan {
 class VkDescriptorSet;
 
+struct DynamicRenderingInfo {
+    std::vector<VkFormat> ColorFormats{};
+    VkFormat DepthFormat{VK_FORMAT_UNDEFINED};
+    VkFormat StencilFormat{VK_FORMAT_UNDEFINED};
+};
+
 class VkPipeline : public Pipeline {
 public:
     VkPipeline(std::shared_ptr<VkCore> vkCore,
                const std::vector<const VkShader *> &shaders, VkExtent2D extent,
                const VkRenderPass *renderPass,
-               const Settings &settings = Settings());
+               const PipelineSettings &settings = PipelineSettings());
+    VkPipeline(std::shared_ptr<VkCore> vkCore,
+               const std::vector<const VkShader *> &shaders, VkExtent2D extent,
+               const DynamicRenderingInfo &formats,
+               const PipelineSettings &settings = PipelineSettings());
     ~VkPipeline();
 
     void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -81,7 +93,8 @@ private:
     void CreateGraphicsPipeline(const std::vector<const VkShader *> &shaders,
                                 VkExtent2D extent,
                                 const VkRenderPass *renderPass,
-                                const Settings &settings);
+                                const DynamicRenderingInfo &formats,
+                                const PipelineSettings &settings);
 
     void MergeDescriptorSetLayoutBindings(
         const std::vector<const VkShader *> &shaders);

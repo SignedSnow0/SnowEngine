@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "Core/Types.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class CommandBuffer {
@@ -15,6 +16,10 @@ public:
 
     virtual void Begin(u32 index = 0) = 0;
     virtual void End() = 0;
+
+    virtual void BeginRendering(const RenderingTargets &targets, uvec2 extent,
+                                ivec2 offset = {0, 0}) = 0;
+    virtual void EndRendering() = 0;
 
     virtual void Draw(u32 vertexCount, u32 instanceCount = 1,
                       u32 firstVertex = 0, u32 firstInstance = 0) const = 0;

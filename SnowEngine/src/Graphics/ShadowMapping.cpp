@@ -23,23 +23,17 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
                            AttachmentUsage::Depth, true});
 
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
-    mShadowFramebuffer.reserve(imageCount * mCascadeCount);
     mShadowMaps.resize(imageCount);
 
     for (u32 frame = 0; frame < imageCount; frame++) {
-        auto [framebuffers, renderPass] = Framebuffer::Create(
-            attachments, mResolution, mResolution, 1, mCascadeCount);
-        for (auto &framebuffer : framebuffers) {
-            mShadowFramebuffer.push_back(
-                std::shared_ptr<Framebuffer>(framebuffer));
-        }
-        mShadowRenderPass = renderPass;
+        auto depthImage = std::shared_ptr<Image>(
+            Image::Create(mResolution, mResolution, ImageFormat::D32_SFLOAT,
+                          ImageLayout::DepthStencilAttachment, mCascadeCount));
 
         mShadowMaps[frame] = std::shared_ptr<Texture>(new Texture(
-            framebuffers[0]->GetDepthImage(),
-            ImageSampler::Create(AddressMode::ClampToBorder, FilterMode::Linear,
-                                 BorderColor::OpaqueWhite,
-                                 CompareOp::LessOrEqual)));
+            depthImage, ImageSampler::Create(
+                            AddressMode::ClampToBorder, FilterMode::Linear,
+                            BorderColor::OpaqueWhite, CompareOp::LessOrEqual)));
     }
 
     Asset<Shader> shadowTaskShader = AssetLoader::LoadShader(
@@ -47,12 +41,15 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
     Asset<Shader> shadowMeshShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/shadow.mesh", ShaderStage::Mesh);
 
-    Settings settings{};
+    PipelineSettings settings{};
     settings.CullMode = CullMode::None;
 
-    mShadowPipeline = std::unique_ptr<Pipeline>(
-        Pipeline::Create({shadowTaskShader, shadowMeshShader},
-                         mShadowRenderPass.get(), settings));
+    PipelineDynamicInfo dynamicInfo{
+        .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
+    };
+
+    mShadowPipeline = std::unique_ptr<Pipeline>(Pipeline::CreateDynamic(
+        {shadowTaskShader, shadowMeshShader}, dynamicInfo, settings));
 }
 
 void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -79,16 +76,20 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const DirectionalLight &light) {
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
 
-    mShadowPipeline->Bind(commandBuffer,
-                          mShadowFramebuffer[frameIndex]->GetExtent(), {0, 0});
+    mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
 
     mCascadeData = GetCascadeData(camera, light);
 
     for (u32 cascadeIndex = 0; cascadeIndex < mCascadeCount; cascadeIndex++) {
-        mShadowRenderPass->Begin(
-            commandBuffer,
-            mShadowFramebuffer[frameIndex * mCascadeCount + cascadeIndex],
-            {ClearDepthStencilValue{1.0f, 0}});
+        commandBuffer->BeginRendering(
+            {
+                .DepthTarget{
+                    .Image = mShadowMaps[frameIndex]->GetImage(),
+                    .ClearValue = {{1.0f, 0}},
+                    .ArrayLayer = cascadeIndex,
+                },
+            },
+            {mResolution, mResolution});
 
         scene->ForEach<TransformComponent, ModelComponent>(
             [&](Entity entity, const TransformComponent &transform,
@@ -105,7 +106,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                              mCascadeData.lightSpaceMatrices[cascadeIndex]);
             });
 
-        mShadowRenderPass->End(commandBuffer);
+        commandBuffer->EndRendering();
     }
 }
 

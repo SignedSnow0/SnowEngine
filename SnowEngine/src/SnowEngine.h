@@ -3,6 +3,7 @@
 #include "Core/Components.h"
 #include "Core/ICamera.h"
 #include "Core/Logger.h"
+#include "Core/Profiler.h"
 #include "Core/Types.h"
 #include "Core/Utils.h"
 #include "Core/Window.h"

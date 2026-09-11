@@ -24,6 +24,9 @@ public:
     CreateSurface(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
                   b8 useDepth = false,
                   VkFormat colorFormat = VK_FORMAT_B8G8R8A8_SRGB);
+    VkSurface(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,
+              b8 useDepth = false,
+              VkFormat colorFormat = VK_FORMAT_B8G8R8A8_SRGB);
     ~VkSurface();
 
     u32 GetImageCount() const override { return mImageCount; }
@@ -37,6 +40,12 @@ public:
     GetFramebuffers() const override {
         return mFramebuffers;
     }
+    const std::vector<std::shared_ptr<Image>> &GetColorImages() const override {
+        return mColorImages;
+    }
+    const std::vector<std::shared_ptr<Image>> &GetDepthImages() const override {
+        return mDepthImages;
+    }
     FramebufferResizedEvent &GetFramebufferResizedEvent() override {
         return mFramebufferResizedEvent;
     }
@@ -45,13 +54,14 @@ public:
     GetFramebuffer(u32 index) const {
         return std::dynamic_pointer_cast<VkFramebuffer>(mFramebuffers[index]);
     }
+
     inline VkFormat GetColorFormat() const { return mColorFormat; }
 
 private:
     void CreateSurface();
     void CreateSwapchain(VkFormat preferredFormat);
-    void CreateImages(std::vector<std::unique_ptr<VkImage>> &colorImages,
-                      std::vector<std::unique_ptr<VkImage>> &depthImages);
+    void CreateImages(std::vector<VkImage *> &colorImages,
+                      std::vector<VkImage *> &depthImages);
     void CreateFramebuffers(std::shared_ptr<VkRenderPass> renderPass);
     void CreateSyncObjects();
 
@@ -64,6 +74,9 @@ private:
     VkSwapchainKHR mSwapchain;
 
     std::vector<std::shared_ptr<Framebuffer>> mFramebuffers;
+    std::vector<std::shared_ptr<Image>> mColorImages;
+    std::vector<std::shared_ptr<Image>> mDepthImages;
+
     std::vector<VkSemaphore> mImageAvailableSemaphores;
     std::vector<VkSemaphore> mRenderFinishedSemaphores;
     std::vector<VkFence> mInFlightFences;
@@ -76,6 +89,7 @@ private:
     u32 mImageCount;
     u32 mCurrentFrame{0};
     b8 mUseDepth{false};
+    b8 mIsDynamic{true};
 
     FramebufferResizedEvent mFramebufferResizedEvent;
 };

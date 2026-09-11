@@ -42,10 +42,7 @@ class Graphics : public ILayer {
 public:
     Graphics(SceneResizedEvent *framebufferResizedEvent);
 
-    uvec2 GetFramebufferSize() const { return mFramebuffers[0]->GetExtent(); }
-    const std::shared_ptr<RenderPass> &GetRenderPass() const {
-        return mRenderPass;
-    }
+    uvec2 GetFramebufferSize() const { return mColorImages[0]->GetExtent(); }
     std::shared_ptr<Image> GetOutputImage(u32 frameIndex) const {
         return mCompositeImages[frameIndex];
     }
@@ -97,11 +94,11 @@ private:
 
     void OnResize(uvec2 newSize);
 
-    std::shared_ptr<RenderPass> mRenderPass;
-    std::vector<std::shared_ptr<Framebuffer>> mFramebuffers;
-
     SceneResizedEvent *mFramebufferResizedEvent;
     u32 mResizedSubscriptionId;
+
+    std::vector<std::shared_ptr<Image>> mColorImages;
+    std::vector<std::shared_ptr<Image>> mDepthImages;
 
     std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
     std::vector<std::unique_ptr<UniformBuffer<CameraVert>>>

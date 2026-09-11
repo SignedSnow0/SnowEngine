@@ -1,0 +1,136 @@
+#pragma once
+
+#include <vector>
+
+#include "Core/Types.h"
+
+namespace SnowEngine {
+class Image;
+
+enum class VertexAttributeType {
+    Float,
+    Float2,
+    Float3,
+    Float4,
+    Int,
+    Int2,
+    Int3,
+    Int4
+};
+
+struct VertexDescription {
+    std::vector<VertexAttributeType> Attributes{};
+    u32 Stride{0};
+
+    VertexDescription() = default;
+    VertexDescription(const std::vector<VertexAttributeType> &attributes);
+    VertexDescription(const std::vector<VertexAttributeType> &attributes,
+                      u32 stride);
+};
+
+enum class ImageFormat {
+    Undefined,
+    R8G8B8A8_UNORM,
+    B8G8R8A8_UNORM,
+    R16G16B16A16_UNORM,
+    R16G16B16A16_SFLOAT,
+    R8G8B8A8_SRGB,
+    B8G8R8A8_SRGB,
+    D32_SFLOAT,
+    D24_UNORM_S8_UINT
+};
+
+enum class FilterMode {
+    Nearest,
+    Linear,
+};
+
+enum class AddressMode {
+    Repeat,
+    MirroredRepeat,
+    ClampToEdge,
+    ClampToBorder,
+};
+
+enum class BorderColor {
+    TransparentBlack,
+    OpaqueBlack,
+    OpaqueWhite,
+};
+
+enum class CompareOp {
+    Never,
+    Less,
+    Equal,
+    LessOrEqual,
+    Greater,
+    NotEqual,
+    GreaterOrEqual,
+    Always,
+};
+
+union ClearColorValue {
+    f32 float32[4];
+    i32 int32[4];
+    u32 uint32[4];
+
+    constexpr ClearColorValue() : float32{0.0f, 0.0f, 0.0f, 0.0f} {}
+    constexpr ClearColorValue(float r, float g, float b, float a)
+        : float32{r, g, b, a} {}
+    constexpr ClearColorValue(int32_t r, int32_t g, int32_t b, int32_t a)
+        : int32{r, g, b, a} {}
+    constexpr ClearColorValue(uint32_t r, uint32_t g, uint32_t b, uint32_t a)
+        : uint32{r, g, b, a} {}
+};
+
+struct ClearDepthStencilValue {
+    f32 depth;
+    u32 stencil;
+};
+
+union ClearValue {
+    ClearColorValue color;
+    ClearDepthStencilValue depthStencil;
+
+    constexpr ClearValue() : color{} {}
+    constexpr ClearValue(const ClearColorValue &col) : color(col) {}
+    constexpr ClearValue(const ClearDepthStencilValue &ds) : depthStencil(ds) {}
+    constexpr ClearValue(float depth, uint32_t stencil)
+        : depthStencil{depth, stencil} {}
+};
+
+enum class CullMode { None, Front, Back };
+enum class FrontFace { Clockwise, CounterClockwise };
+enum class DepthTest { None, Less, LessEqual, Greater, GreaterEqual, Equal };
+enum class DepthWrite { None, Write };
+
+struct PipelineSettings {
+    CullMode CullMode{CullMode::Back};
+    FrontFace FrontFace{FrontFace::CounterClockwise};
+    DepthTest DepthTest{DepthTest::LessEqual};
+    DepthWrite DepthWrite{DepthWrite::Write};
+
+    VertexDescription VertexDescription{
+        {VertexAttributeType::Float3, VertexAttributeType::Float3,
+         VertexAttributeType::Float3, VertexAttributeType::Float2}};
+};
+
+struct PipelineDynamicInfo {
+    std::vector<ImageFormat> ColorAttachmentFormats{};
+    ImageFormat DepthAttachmentFormat{ImageFormat::Undefined};
+    ImageFormat StencilAttachmentFormat{ImageFormat::Undefined};
+};
+
+struct RenderImage {
+    Image *Image{nullptr};
+    ClearValue ClearValue{};
+    u32 MipLevel{0};
+    u32 ArrayLayer{0};
+};
+
+struct RenderingTargets {
+    std::vector<RenderImage> ColorTargets{};
+    RenderImage DepthTarget{};
+    RenderImage StencilTarget{};
+};
+} // namespace SnowEngine

@@ -113,6 +113,8 @@ VkImageLayout ConvertImageLayout(ImageLayout layout) {
         return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     case ImageLayout::DepthStencilAttachment:
         return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    case ImageLayout::Present:
+        return VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     default:
         LOG_ERROR("Unhandled image layout: {}", static_cast<int>(layout));
         return VK_IMAGE_LAYOUT_UNDEFINED;

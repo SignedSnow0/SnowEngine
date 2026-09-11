@@ -44,14 +44,24 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
 }
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
-                     ImageLayout layout, u32 mipLevels, bool separateViews) {
+                     ImageLayout layout, u32 layerCount, u32 mipLevels,
+                     bool separateViews) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
-    return new Vulkan::VkImage(
-        vkCore, width, height, Vulkan::ConvertImageFormat(format),
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-        Vulkan::ConvertImageLayout(layout), 1, mipLevels, separateViews);
+    VkImageUsageFlags usage{};
+    if (layout == ImageLayout::ColorAttachment) {
+        usage =
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    } else if (layout == ImageLayout::DepthStencilAttachment) {
+        usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    } else {
+        usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+    }
+
+    return new Vulkan::VkImage(vkCore, width, height,
+                               Vulkan::ConvertImageFormat(format), usage,
+                               Vulkan::ConvertImageLayout(layout), layerCount,
+                               mipLevels, separateViews);
 }
 
 Texture::Texture(const std::string &filePath) {

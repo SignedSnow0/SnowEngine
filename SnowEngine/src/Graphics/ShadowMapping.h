@@ -46,10 +46,7 @@ private:
     CascadeData GetCascadeData(const std::shared_ptr<ICamera> &camera,
                                const DirectionalLight &light);
 
-    std::vector<std::shared_ptr<Framebuffer>> mShadowFramebuffer;
-    std::shared_ptr<RenderPass> mShadowRenderPass;
     std::vector<std::shared_ptr<Texture>> mShadowMaps;
-
     std::unique_ptr<Pipeline> mShadowPipeline;
 
     u32 mCascadeCount;

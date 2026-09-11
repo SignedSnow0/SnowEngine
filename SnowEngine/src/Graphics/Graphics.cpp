@@ -5,6 +5,7 @@
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
+#include "Core/Profiler.h"
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
 #include "RHI/VkCommandBuffer.h"
@@ -172,15 +173,17 @@ void Graphics::OnAttach() {
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
     uvec2 framebufferSize = Application::Get()->GetSurface()->GetExtent();
 
-    auto [framebuffers, renderPass] = SnowEngine::Framebuffer::Create(
-        framebufferSize.x, framebufferSize.y,
-        SnowEngine::ImageFormat::R16G16B16A16_SFLOAT,
-        SnowEngine::ImageFormat::D32_SFLOAT, imageCount);
-    mRenderPass = renderPass;
-    mFramebuffers.resize(imageCount);
-    for (u32 i = 0; i < imageCount; i++) {
-        mFramebuffers[i] =
-            std::shared_ptr<SnowEngine::Framebuffer>(framebuffers[i]);
+    mColorImages.reserve(imageCount);
+    mDepthImages.reserve(imageCount);
+    for (u32 i = 0; i < imageCount; ++i) {
+        mColorImages.push_back(std::shared_ptr<Image>(
+            Image::Create(framebufferSize.x, framebufferSize.y,
+                          SnowEngine::ImageFormat::R16G16B16A16_SFLOAT,
+                          ImageLayout::ColorAttachment)));
+        mDepthImages.push_back(std::shared_ptr<Image>(
+            Image::Create(framebufferSize.x, framebufferSize.y,
+                          SnowEngine::ImageFormat::D32_SFLOAT,
+                          ImageLayout::DepthStencilAttachment)));
     }
 
     mResizedSubscriptionId = mFramebufferResizedEvent->Subscribe(
@@ -216,14 +219,19 @@ void Graphics::OnAttach() {
     Asset<Shader> skyFragmentShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/sky.frag", ShaderStage::Fragment);
 
-    Settings skySettings{};
+    PipelineSettings skySettings{};
     skySettings.CullMode = CullMode::None;
     skySettings.DepthTest = DepthTest::LessEqual;
     skySettings.DepthWrite = DepthWrite::None;
     skySettings.VertexDescription = {};
 
-    Pipeline *skyPipeline = Pipeline::Create(
-        {skyVertexShader, skyFragmentShader}, mRenderPass.get(), skySettings);
+    PipelineDynamicInfo dynamicInfo{
+        .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
+        .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
+    };
+
+    Pipeline *skyPipeline = Pipeline::CreateDynamic(
+        {skyVertexShader, skyFragmentShader}, dynamicInfo, skySettings);
     mSkyPipeline = std::shared_ptr<Pipeline>(std::move(skyPipeline));
 
     mSkyUniformBuffer = std::unique_ptr<UniformBuffer<SkySettings>>(
@@ -274,6 +282,8 @@ void Graphics::OnAttach() {
 void Graphics::OnDetach() {}
 
 void Graphics::OnUpdate(f32 dt) {
+    Profiler::Get().StartScoped("Graphics Update");
+
     u32 frameIndex =
         Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
 
@@ -335,6 +345,8 @@ void Graphics::OnUpdate(f32 dt) {
 }
 
 void Graphics::OnRender(f32 dt) {
+    Profiler::Get().StartScoped("Graphics Render");
+
     if (!mCamera) {
         return;
     }
@@ -342,7 +354,8 @@ void Graphics::OnRender(f32 dt) {
     std::shared_ptr<CommandBuffer> commandBuffer =
         Application::Get()->GetCommandBuffer();
     uvec2 extent =
-        mFramebuffers[commandBuffer->GetCurrentFrameIndex()]->GetExtent();
+        mColorImages[commandBuffer->GetCurrentFrameIndex()]->GetExtent();
+
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
     auto scene = Application::Get()->GetActiveScene();
@@ -352,10 +365,19 @@ void Graphics::OnRender(f32 dt) {
     CascadeData cascadeData = mShadowMapping.GetCascadeData();
     mCascadeDataUniformBuffers[frameIndex]->Update(&cascadeData);
 
-    mRenderPass->Begin(commandBuffer,
-                       mFramebuffers[commandBuffer->GetCurrentFrameIndex()],
-                       {ClearColorValue{0.0f, 0.0f, 0.0f, 1.0f},
-                        ClearDepthStencilValue{1.0f, 0}});
+    mColorImages[frameIndex]->ChangeLayout(commandBuffer,
+                                           ImageLayout::ColorAttachment);
+
+    commandBuffer->BeginRendering(
+        {
+            .ColorTargets{{
+                .Image = mColorImages[frameIndex].get(),
+                .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
+            }},
+            .DepthTarget{.Image = mDepthImages[frameIndex].get(),
+                         .ClearValue = {{1.0f, 0}}},
+        },
+        extent);
 
     std::vector<DrawData> drawData;
     scene->ForEach<TransformComponent, ModelComponent>(
@@ -419,7 +441,7 @@ void Graphics::OnRender(f32 dt) {
 
     commandBuffer->Draw(3);
 
-    mRenderPass->End(commandBuffer);
+    commandBuffer->EndRendering();
 
     mBloomPass.Render(commandBuffer);
 
@@ -445,21 +467,20 @@ void Graphics::OnRender(f32 dt) {
 void Graphics::OnResize(uvec2 newSize) {
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
-    auto [framebuffers, renderPass] = SnowEngine::Framebuffer::Create(
-        newSize.x, newSize.y, SnowEngine::ImageFormat::R16G16B16A16_SFLOAT,
-        SnowEngine::ImageFormat::D32_SFLOAT, imageCount);
-
-    mRenderPass = renderPass;
-
-    mFramebuffers.resize(imageCount);
+    mColorImages.reserve(imageCount);
+    mDepthImages.reserve(imageCount);
     mSceneTextures.resize(imageCount);
     mCompositeImages.resize(imageCount);
     for (u32 frameIndex = 0; frameIndex < imageCount; ++frameIndex) {
-        mFramebuffers[frameIndex] =
-            std::shared_ptr<SnowEngine::Framebuffer>(framebuffers[frameIndex]);
+        mColorImages[frameIndex] = std::shared_ptr<Image>(Image::Create(
+            newSize.x, newSize.y, SnowEngine::ImageFormat::R16G16B16A16_SFLOAT,
+            ImageLayout::ColorAttachment));
+        mDepthImages[frameIndex] = std::shared_ptr<Image>(Image::Create(
+            newSize.x, newSize.y, SnowEngine::ImageFormat::D32_SFLOAT,
+            ImageLayout::DepthStencilAttachment));
 
-        mSceneTextures[frameIndex] = std::make_shared<Texture>(
-            mFramebuffers[frameIndex]->GetColorImage());
+        mSceneTextures[frameIndex] =
+            std::make_shared<Texture>(mColorImages[frameIndex]);
 
         mCompositeImages[frameIndex] = std::shared_ptr<Image>(
             Image::Create(newSize.x, newSize.y, ImageFormat::R8G8B8A8_UNORM));

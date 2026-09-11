@@ -8,33 +8,23 @@
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/Texture.h"
 #include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
 class RenderPass;
 class DescriptorSet;
 
-enum class CullMode { None, Front, Back };
-enum class FrontFace { Clockwise, CounterClockwise };
-enum class DepthTest { None, Less, LessEqual, Greater, GreaterEqual, Equal };
-enum class DepthWrite { None, Write };
-
-struct Settings {
-    CullMode CullMode{CullMode::Back};
-    FrontFace FrontFace{FrontFace::CounterClockwise};
-    DepthTest DepthTest{DepthTest::LessEqual};
-    DepthWrite DepthWrite{DepthWrite::Write};
-
-    VertexDescription VertexDescription{
-        {VertexAttributeType::Float3, VertexAttributeType::Float3,
-         VertexAttributeType::Float3, VertexAttributeType::Float2}};
-};
-
 class Pipeline {
 public:
-    static Pipeline *Create(const std::vector<Asset<Shader>> &shaders,
-                            const RenderPass *renderPass,
-                            const Settings &settings = Settings());
+    static Pipeline *
+    Create(const std::vector<Asset<Shader>> &shaders,
+           const RenderPass *renderPass,
+           const PipelineSettings &settings = PipelineSettings());
+    static Pipeline *
+    CreateDynamic(const std::vector<Asset<Shader>> &shaders,
+                  const PipelineDynamicInfo &dynamicInfo,
+                  const PipelineSettings &settings = PipelineSettings());
     virtual ~Pipeline() = default;
 
     virtual void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
