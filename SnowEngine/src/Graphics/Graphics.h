@@ -10,6 +10,7 @@
 #include "Core/Types.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Postprocessing.h"
+#include "Graphics/RenderGraph.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Framebuffer.h"
@@ -135,5 +136,7 @@ private:
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
     std::vector<std::shared_ptr<Image>> mCompositeImages;
+
+    RenderGraph::RenderGraph mRenderGraph;
 };
 } // namespace SnowEngine
