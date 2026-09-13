@@ -15,26 +15,21 @@ BloomPass::BloomPass(u32 mipLevels) : mBloomMipLevels(mipLevels) {
         ComputePipeline::Create(bloomUpsampleShader));
 }
 
-void BloomPass::SetSceneTextures(
-    const std::vector<std::shared_ptr<Texture>> &sceneTextures, uvec2 size) {
+void BloomPass::Setup(
+    const std::vector<std::shared_ptr<Texture>> &sceneTextures,
+    const std::vector<std::shared_ptr<Texture>> &bloomTextures, uvec2 size) {
     mSceneTextures = sceneTextures;
+    mBloomTextures = bloomTextures;
     mSize = size;
 
     u32 imageCount = mSceneTextures.size();
 
     mBloomDownsampleDescriptorSets.resize(imageCount);
     mBloomUpsampleDescriptorSets.resize(imageCount);
-    mBloomTextures.resize(imageCount);
 
     for (u32 frameIndex = 0; frameIndex < imageCount; ++frameIndex) {
         mBloomDownsampleDescriptorSets[frameIndex].resize(mBloomMipLevels);
         mBloomUpsampleDescriptorSets[frameIndex].resize(mBloomMipLevels - 1);
-
-        std::shared_ptr<Image> bloomImage = std::shared_ptr<Image>(
-            Image::Create(size.x, size.y, ImageFormat::R16G16B16A16_SFLOAT,
-                          ImageLayout::General, 1, mBloomMipLevels, true));
-        mBloomTextures[frameIndex] =
-            std::shared_ptr<Texture>(new Texture(std::move(bloomImage)));
 
         for (u32 mip = 0; mip < mBloomMipLevels; mip++) {
             std::shared_ptr<DescriptorSet> &descriptorSet =

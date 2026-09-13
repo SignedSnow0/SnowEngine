@@ -17,12 +17,10 @@ class BloomPass {
 public:
     BloomPass(u32 mipLevels);
 
-    void
-    SetSceneTextures(const std::vector<std::shared_ptr<Texture>> &sceneTextures,
-                     uvec2 size);
-    const std::vector<std::shared_ptr<Texture>> &GetBloomTextures() const {
-        return mBloomTextures;
-    }
+    void Setup(const std::vector<std::shared_ptr<Texture>> &sceneTextures,
+               const std::vector<std::shared_ptr<Texture>> &bloomTextures,
+               uvec2 size);
+    u32 GetMipLevels() const { return mBloomMipLevels; }
     BloomSettings GetBloomSettings() const { return mBloomSettings; }
     void SetBloomSettings(const BloomSettings &bloomSettings) {
         mBloomSettings = bloomSettings;
@@ -37,7 +35,6 @@ private:
 
     std::shared_ptr<ComputePipeline> mBloomDownsamplePipeline;
     std::shared_ptr<ComputePipeline> mBloomUpsamplePipeline;
-    std::vector<std::shared_ptr<Texture>> mBloomTextures;
 
     std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
         mBloomDownsampleDescriptorSets;
@@ -45,5 +42,6 @@ private:
         mBloomUpsampleDescriptorSets;
 
     std::vector<std::shared_ptr<Texture>> mSceneTextures;
+    std::vector<std::shared_ptr<Texture>> mBloomTextures;
 };
 } // namespace SnowEngine

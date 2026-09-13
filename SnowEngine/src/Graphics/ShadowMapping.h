@@ -12,6 +12,7 @@
 #include "Graphics/Renderer/Framebuffer.h"
 #include "Graphics/Renderer/Pipeline.h"
 #include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 struct Camera;
@@ -28,11 +29,11 @@ public:
     void Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 const std::shared_ptr<Scene> &scene,
                 const std::shared_ptr<ICamera> &camera,
-                const DirectionalLight &light);
+                const DirectionalLight &light, Image *shadowMap);
 
-    const std::shared_ptr<Texture> &GetShadowMaps(u32 frameIndex) const {
-        return mShadowMaps[frameIndex];
-    }
+    ImageSampler *GetShadowSampler() const;
+    u32 GetResolution() const { return mResolution; }
+    u32 GetCascadeCount() const { return mCascadeCount; }
     CascadeData GetCascadeData() const { return mCascadeData; }
     f32 GetSplitLambda() const { return mSplitLambda; }
     void SetSplitLambda(f32 lambda) { mSplitLambda = lambda; }
@@ -46,7 +47,6 @@ private:
     CascadeData GetCascadeData(const std::shared_ptr<ICamera> &camera,
                                const DirectionalLight &light);
 
-    std::vector<std::shared_ptr<Texture>> mShadowMaps;
     std::unique_ptr<Pipeline> mShadowPipeline;
 
     u32 mCascadeCount;

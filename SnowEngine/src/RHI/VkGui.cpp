@@ -59,7 +59,7 @@ ImTextureID VkGui::SetSceneImage(const std::shared_ptr<Image> &image) {
 
     return reinterpret_cast<ImTextureID>(
         ImGui_ImplVulkan_AddTexture(mSceneSampler, vkImage->GetImageView(),
-                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
+                                    VK_IMAGE_LAYOUT_GENERAL));
 }
 
 void VkGui::DeregisterSceneImage(ImTextureID textureId) {

@@ -43,9 +43,9 @@ class Graphics : public ILayer {
 public:
     Graphics(SceneResizedEvent *framebufferResizedEvent);
 
-    uvec2 GetFramebufferSize() const { return mColorImages[0]->GetExtent(); }
+    uvec2 GetFramebufferSize() const { return mFramebufferSize; }
     std::shared_ptr<Image> GetOutputImage(u32 frameIndex) const {
-        return mCompositeImages[frameIndex];
+        return mRenderGraph.GetTexture(mCompositeHandle, frameIndex);
     }
 
     void SetCamera(const std::shared_ptr<ICamera> &camera) { mCamera = camera; }
@@ -65,7 +65,7 @@ public:
     }
 
     std::shared_ptr<Image> GetFinalCompositeImage(u32 frameIndex) const {
-        return mCompositeImages[frameIndex];
+        return mRenderGraph.GetTexture(mCompositeHandle, frameIndex);
     }
 
     DirectionalLightComponent AddDirectionalLight();
@@ -94,12 +94,18 @@ private:
     };
 
     void OnResize(uvec2 newSize);
+    void RebuildRenderGraph();
 
     SceneResizedEvent *mFramebufferResizedEvent;
     u32 mResizedSubscriptionId;
 
-    std::vector<std::shared_ptr<Image>> mColorImages;
-    std::vector<std::shared_ptr<Image>> mDepthImages;
+    uvec2 mFramebufferSize;
+
+    RenderGraph::ResourceID mSceneColorHandle{0};
+    RenderGraph::ResourceID mSceneDepthHandle{0};
+    RenderGraph::ResourceID mShadowMapHandle{0};
+    RenderGraph::ResourceID mBloomHandle{0};
+    RenderGraph::ResourceID mCompositeHandle{0};
 
     std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
     std::vector<std::unique_ptr<UniformBuffer<CameraVert>>>
@@ -124,18 +130,18 @@ private:
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
 
     std::vector<std::shared_ptr<Texture>> mSceneTextures;
+    std::vector<std::shared_ptr<Texture>> mShadowMapTextures;
+    std::vector<std::shared_ptr<Texture>> mBloomTextures;
 
     ShadowMapping mShadowMapping;
     std::vector<std::unique_ptr<UniformBuffer<CascadeData>>>
         mCascadeDataUniformBuffers;
 
     BloomPass mBloomPass;
-    std::vector<std::shared_ptr<Texture>> mBloomTextures;
 
     CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
-    std::vector<std::shared_ptr<Image>> mCompositeImages;
 
     RenderGraph::RenderGraph mRenderGraph;
 };
