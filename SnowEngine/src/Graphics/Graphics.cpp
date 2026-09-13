@@ -76,11 +76,11 @@ void DrawMinBindings(
             currentMesh->Bind(commandBuffer, currentPipeline.Get(), camera);
         }
 
-        currentPipeline->PushConstant(commandBuffer, "pc",
+        currentPipeline->PushConstant(commandBuffer, "PushConstants",
                                       &data.vertexPushConstants,
                                       sizeof(DrawData::VertexPushConstants));
 
-        currentPipeline->PushConstant(commandBuffer, "fragmentPushConstants",
+        currentPipeline->PushConstant(commandBuffer, "FragmentPushConstants",
                                       &fragmentPushConstants,
                                       sizeof(DrawData::FragmentPushConstants));
 
@@ -229,7 +229,7 @@ void Graphics::OnAttach() {
 
     for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
          i++) {
-        mSkyDescriptorSet->BindUniformBuffer("SkySettings",
+        mSkyDescriptorSet->BindUniformBuffer("Settings",
                                              mSkyUniformBuffer.get(), i);
     }
 
@@ -464,7 +464,7 @@ void Graphics::RebuildRenderGraph() {
                             i);
 
                         mGlobalDescriptorSet->BindTexture(
-                            "shadowMap", mShadowMapTextures[i].get(), i,
+                            "uShadowMap", mShadowMapTextures[i].get(), i,
                             ImageLayout::ShaderReadOnly);
                     }
                 }
@@ -546,8 +546,9 @@ void Graphics::RebuildRenderGraph() {
                const std::shared_ptr<CommandBuffer> &cmd) {
             mCompositePipeline->Bind(cmd);
 
-            mCompositePipeline->PushConstant(
-                cmd, "uParams", &mCompositeSettings, sizeof(CompositeSettings));
+            mCompositePipeline->PushConstant(cmd, "Settings",
+                                             &mCompositeSettings,
+                                             sizeof(CompositeSettings));
 
             mCompositePipeline->BindDescriptorSet(cmd, mCompositeDescriptorSet);
 

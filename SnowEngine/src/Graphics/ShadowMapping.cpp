@@ -39,9 +39,9 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
 }
 
 ImageSampler *ShadowMapping::GetShadowSampler() const {
-    return ImageSampler::Create(
-        AddressMode::ClampToBorder, FilterMode::Linear,
-        BorderColor::OpaqueWhite, CompareOp::LessOrEqual);
+    return ImageSampler::Create(AddressMode::ClampToBorder, FilterMode::Linear,
+                                BorderColor::OpaqueWhite,
+                                CompareOp::LessOrEqual);
 }
 
 void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -52,7 +52,7 @@ void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
         mesh->Bind(commandBuffer, pipeline, viewProj);
 
-        pipeline->PushConstant(commandBuffer, "pc", &pushConstants,
+        pipeline->PushConstant(commandBuffer, "PushConstants", &pushConstants,
                                sizeof(PushConstants));
         pipeline->DrawMeshTasks(commandBuffer, {mesh->GetMeshletCount(), 1, 1});
     }

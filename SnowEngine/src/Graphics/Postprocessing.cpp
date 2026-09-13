@@ -105,7 +105,7 @@ void BloomPass::Render(const std::shared_ptr<CommandBuffer> &commandBuffer) {
         settings.treshold = mBloomSettings.Threshold;
 
         mBloomDownsamplePipeline->PushConstant(
-            commandBuffer, "settings", &settings, sizeof(DownSampleSettings));
+            commandBuffer, "Settings", &settings, sizeof(DownSampleSettings));
         std::shared_ptr<DescriptorSet> descriptorSet =
             mBloomDownsampleDescriptorSets[frameIndex][mipLevel];
         mBloomDownsamplePipeline->BindDescriptorSet(commandBuffer,
@@ -142,7 +142,7 @@ void BloomPass::Render(const std::shared_ptr<CommandBuffer> &commandBuffer) {
         settings.uFilterRadius.y = mBloomSettings.Radius;
 
         mBloomUpsamplePipeline->PushConstant(
-            commandBuffer, "settings", &settings, sizeof(UpSampleSettings));
+            commandBuffer, "Settings", &settings, sizeof(UpSampleSettings));
         std::shared_ptr<DescriptorSet> descriptorSet =
             mBloomUpsampleDescriptorSets[frameIndex][targetMip];
         mBloomUpsamplePipeline->BindDescriptorSet(commandBuffer, descriptorSet);

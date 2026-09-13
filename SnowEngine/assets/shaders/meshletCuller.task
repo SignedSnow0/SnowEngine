@@ -15,10 +15,10 @@ layout(push_constant) uniform PushConstants {
     uint totalMeshlets;
 } pc;
 
-layout(set = 2, binding = 4) uniform CameraMesh {
+layout(set = 2, binding = 4) uniform CameraTask {
     mat4 ViewProj;
     vec4 FrustumPlanes[6];
-} camera;
+} uCamera;
 
 layout(std430, set = 2, binding = 5) readonly buffer MeshletBoundsBuffer {
     MeshletBounds bounds[];
@@ -32,7 +32,7 @@ taskPayloadSharedEXT TaskPayload payload;
 
 bool IsSphereInFrustum(vec3 center, float radius) {
     for (int i = 0; i < 6; ++i) {
-        float distance = dot(camera.FrustumPlanes[i].xyz, center) + camera.FrustumPlanes[i].w;
+        float distance = dot(uCamera.FrustumPlanes[i].xyz, center) + uCamera.FrustumPlanes[i].w;
         if (distance < -radius) {
             return false;
         }

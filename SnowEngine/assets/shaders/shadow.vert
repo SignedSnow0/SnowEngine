@@ -8,9 +8,8 @@ layout(location = 3) in vec2 inTexCoord;
 layout(push_constant) uniform PushConstants {
     mat4 Model;
     mat4 LightSpaceMatrix;
-}
-data;
+} pc;
 
 void main() {
-    gl_Position = data.LightSpaceMatrix * data.Model * vec4(inPosition, 1.0);
+    gl_Position = pc.LightSpaceMatrix * pc.Model * vec4(inPosition, 1.0);
 }

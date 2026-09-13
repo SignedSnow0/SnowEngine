@@ -1,22 +1,22 @@
 #version 460
 
-layout(binding = 0) uniform sampler2D uSceneColorTexture;
+layout(set = 0, binding = 0) uniform sampler2D uSceneColorTexture;
+layout(set = 0, binding = 1) uniform sampler2D uBloomTexture;
 
-layout(binding = 1) uniform sampler2D uBloomTexture;
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D uOutputImage;
 
-layout(binding = 2, rgba8) uniform writeonly image2D uOutputImage;
-
-layout(push_constant) uniform PostProcessParams {
-    float uBloomIntensity;
-    float uExposure;
-} uParams;
+layout(push_constant) uniform Settings {
+    float BloomIntensity;
+    float Exposure;
+} pc;
 
 vec3 ACESFilm(vec3 x) {
-    float a = 2.51;
-    float b = 0.03;
-    float c = 2.43;
-    float d = 0.59;
-    float e = 0.14;
+    const float a = 2.51;
+    const float b = 0.03;
+    const float c = 2.43;
+    const float d = 0.59;
+    const float e = 0.14;
+
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
@@ -25,18 +25,19 @@ void main() {
     ivec2 outputCoords = ivec2(gl_GlobalInvocationID.xy);
     ivec2 outputSize = imageSize(uOutputImage);
 
-    if (outputCoords.x >= outputSize.x || outputCoords.y >= outputSize.y)
+    if (outputCoords.x >= outputSize.x || outputCoords.y >= outputSize.y) {
         return;
+    }
 
     vec2 uv = (vec2(outputCoords) + vec2(0.5)) / vec2(outputSize);
 
     vec3 sceneColor = texture(uSceneColorTexture, uv).rgb;
     vec3 bloomColor = texture(uBloomTexture, uv).rgb;
 
-    vec3 hdrColor = sceneColor + (bloomColor * uParams.uBloomIntensity);
+    vec3 hdrColor = sceneColor + (bloomColor * pc.BloomIntensity);
 
-    hdrColor *= uParams.uExposure;
-    vec3 ldrColor = ACESFilm(hdrColor);
+    hdrColor *= pc.Exposure;
+    vec3 sdrColor = ACESFilm(hdrColor);
 
-    imageStore(uOutputImage, outputCoords, vec4(ldrColor, 1.0));
+    imageStore(uOutputImage, outputCoords, vec4(sdrColor, 1.0));
 }

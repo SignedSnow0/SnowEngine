@@ -378,9 +378,18 @@ void VkPipeline::MergeDescriptorSetLayoutBindings(
                     mDescriptorSetLayoutBindings[set].end()) {
                     mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
                 } else {
-                    LOG_ERROR("Descriptor set layout binding conflict for set "
-                              "{} binding {}",
-                              set, binding);
+                    if (mDescriptorSetLayoutBindings[set][binding]
+                            .descriptorType != layoutBinding.descriptorType) {
+                        LOG_ERROR(
+                            "Descriptor set layout binding conflict for set "
+                            "{} binding {}: descriptor type mismatch",
+                            set, binding);
+
+                        continue;
+                    }
+
+                    mDescriptorSetLayoutBindings[set][binding].stageFlags |=
+                        layoutBinding.stageFlags;
                 }
             }
         }
@@ -435,11 +444,7 @@ void VkPipeline::MergeBindingMaps(
     for (const auto &shader : shaders) {
         const auto &shaderBindingMap = shader->GetBindingMap();
         for (const auto &[name, setBinding] : shaderBindingMap) {
-            if (mBindingMap.find(name) == mBindingMap.end()) {
-                mBindingMap[name] = setBinding;
-            } else {
-                LOG_ERROR("Descriptor binding map conflict");
-            }
+            mBindingMap[name] = setBinding;
         }
     }
 }
