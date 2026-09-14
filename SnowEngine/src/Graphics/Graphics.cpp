@@ -362,9 +362,11 @@ void Graphics::RebuildRenderGraph() {
                                             mShadowMapping.GetResolution(), 1),
                               .Format = ImageFormat::D32_SFLOAT,
                               .ArrayLayers = mShadowMapping.GetCascadeCount()});
+
             builder.WriteTexture(
                 passData.shadowMap,
                 RenderGraph::ResourceUsage::DepthStencilAttachment);
+
             mShadowMapHandle = passData.shadowMap;
         },
         [this](ShadowPassData &passData, const RenderGraph::ExecuteContext &ctx,
@@ -490,26 +492,22 @@ void Graphics::RebuildRenderGraph() {
             cmd->EndRendering();
         });
 
-    struct BloomPassData {
-        RenderGraph::ResourceID scene;
-        RenderGraph::ResourceID bloom;
-    };
+    struct BloomPassData {};
 
     mRenderGraph.AddPass<BloomPassData>(
         "Bloom", RenderGraph::PassType::Compute,
         [this, extent](RenderGraph::RenderGraphBuilder &builder,
                        BloomPassData &passData) {
-            passData.scene = mSceneColorHandle;
-            passData.bloom = builder.CreateTexture(
+            mBloomHandle = builder.CreateTexture(
                 "Bloom", {.Size = uvec3(extent, 1),
                           .Format = ImageFormat::R16G16B16A16_SFLOAT,
                           .MipLevels = mBloomPass.GetMipLevels(),
                           .SeparateViews = true});
-            builder.ReadTexture(passData.scene,
+
+            builder.ReadTexture(mSceneColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.WriteTexture(passData.bloom,
+            builder.WriteTexture(mBloomHandle,
                                  RenderGraph::ResourceUsage::ComputeWrite);
-            mBloomHandle = passData.bloom;
         },
         [this](BloomPassData &passData, const RenderGraph::ExecuteContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
@@ -517,9 +515,6 @@ void Graphics::RebuildRenderGraph() {
         });
 
     struct CompositePassData {
-        RenderGraph::ResourceID scene;
-        RenderGraph::ResourceID bloom;
-        RenderGraph::ResourceID output;
         uvec2 extent;
     };
 
@@ -527,19 +522,19 @@ void Graphics::RebuildRenderGraph() {
         "Composite", RenderGraph::PassType::Compute,
         [this, extent](RenderGraph::RenderGraphBuilder &builder,
                        CompositePassData &passData) {
-            passData.scene = mSceneColorHandle;
-            passData.bloom = mBloomHandle;
-            passData.output = builder.CreateTexture(
+            mCompositeHandle = builder.CreateTexture(
                 "Composite", {.Size = uvec3(extent, 1),
                               .Format = ImageFormat::R8G8B8A8_UNORM});
-            builder.ReadTexture(passData.scene,
+
+            builder.ReadTexture(mSceneColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(passData.bloom,
+            builder.ReadTexture(mBloomHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.WriteTexture(passData.output,
+
+            builder.WriteTexture(mCompositeHandle,
                                  RenderGraph::ResourceUsage::ComputeWrite);
+
             passData.extent = extent;
-            mCompositeHandle = passData.output;
         },
         [this](CompositePassData &passData,
                const RenderGraph::ExecuteContext &ctx,
@@ -557,16 +552,13 @@ void Graphics::RebuildRenderGraph() {
             mCompositePipeline->Dispatch(cmd, groupCount);
         });
 
-    struct OutputPassData {
-        RenderGraph::ResourceID composite;
-    };
+    struct OutputPassData {};
 
     mRenderGraph.AddPass<OutputPassData>(
         "Output", RenderGraph::PassType::Transfer,
         [this](RenderGraph::RenderGraphBuilder &builder,
                OutputPassData &passData) {
-            passData.composite = mCompositeHandle;
-            builder.ReadTexture(passData.composite,
+            builder.ReadTexture(mCompositeHandle,
                                 RenderGraph::ResourceUsage::TransferSrc);
         },
         [](OutputPassData &passData, const RenderGraph::ExecuteContext &ctx,

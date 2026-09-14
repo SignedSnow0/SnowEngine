@@ -61,17 +61,17 @@ GetAttributeDescriptions(const VertexDescription &vertexDescription) {
     return attributeDescriptions;
 }
 
-VkPipelineStageFlags ConvertRenderStage(RenderStage stage) {
+VkPipelineStageFlags2 ConvertRenderStage(RenderStage stage) {
     switch (stage) {
     case RenderStage::Graphics:
-        return VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        return VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     case RenderStage::Compute:
-        return VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        return VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     case RenderStage::Present:
-        return VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        return VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
     default:
         LOG_ERROR("Unhandled render stage: {}", static_cast<int>(stage));
-        return VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        return VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
     }
 }
 
@@ -121,36 +121,40 @@ VkImageLayout ConvertImageLayout(ImageLayout layout) {
     }
 }
 
-std::pair<VkPipelineStageFlags, VkAccessFlags>
+std::pair<VkPipelineStageFlags2, VkAccessFlags2>
 GetBarrierFlagsForLayout(VkImageLayout layout) {
     switch (layout) {
     case VK_IMAGE_LAYOUT_UNDEFINED:
-        return {VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0};
+        return {VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0};
     case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
-        return {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT};
+        return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+                    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT};
     case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
-        return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_SHADER_READ_BIT};
+        return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                    VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+                VK_ACCESS_2_SHADER_READ_BIT};
     case VK_IMAGE_LAYOUT_GENERAL:
-        return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
+        return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT};
     case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
-        return {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT};
+        return {VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_READ_BIT};
     case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
-        return {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
+        return {VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT};
     case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
-        return {VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0};
+        return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT};
     case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
-        return {VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
-                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT};
+        return {VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT};
     default:
         LOG_ERROR("Unhandled image layout: {}", string_VkImageLayout(layout));
-        return {VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
+        return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
     }
 }
 
@@ -264,14 +268,16 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkImageLayout newLayout, u32 baseMipLevel,
                            u32 mipLevels, u32 layerCount) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
-        std::pair<VkPipelineStageFlags, VkAccessFlags> srcFlags =
+        std::pair<VkPipelineStageFlags2, VkAccessFlags2> srcFlags =
             GetBarrierFlagsForLayout(oldLayout);
-        std::pair<VkPipelineStageFlags, VkAccessFlags> dstFlags =
+        std::pair<VkPipelineStageFlags2, VkAccessFlags2> dstFlags =
             GetBarrierFlagsForLayout(newLayout);
 
-        VkImageMemoryBarrier barrier{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        VkImageMemoryBarrier2 barrier2{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = srcFlags.first,
             .srcAccessMask = srcFlags.second,
+            .dstStageMask = dstFlags.first,
             .dstAccessMask = dstFlags.second,
             .oldLayout = oldLayout,
             .newLayout = newLayout,
@@ -285,8 +291,18 @@ void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                                  .layerCount = layerCount},
         };
 
-        vkCmdPipelineBarrier(commandBuffer, srcFlags.first, dstFlags.first, 0,
-                             0, nullptr, 0, nullptr, 1, &barrier);
+        VkDependencyInfo dependencyInfo{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .dependencyFlags = 0,
+            .memoryBarrierCount = 0,
+            .pMemoryBarriers = nullptr,
+            .bufferMemoryBarrierCount = 0,
+            .pBufferMemoryBarriers = nullptr,
+            .imageMemoryBarrierCount = 1,
+            .pImageMemoryBarriers = &barrier2,
+        };
+
+        vkCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
     });
 }
 
@@ -294,15 +310,17 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout, u32 baseMipLevel,
                            u32 mipLevels, u32 layerCount) {
-    std::pair<VkPipelineStageFlags, VkAccessFlags> srcFlags =
+    std::pair<VkPipelineStageFlags2, VkAccessFlags2> srcFlags =
         GetBarrierFlagsForLayout(oldLayout);
-    std::pair<VkPipelineStageFlags, VkAccessFlags> dstFlags =
+    std::pair<VkPipelineStageFlags2, VkAccessFlags2> dstFlags =
         GetBarrierFlagsForLayout(newLayout);
 
     if (mipLevels == 1) {
-        VkImageMemoryBarrier barrier{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        VkImageMemoryBarrier2 barrier{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = srcFlags.first,
             .srcAccessMask = srcFlags.second,
+            .dstStageMask = dstFlags.first,
             .dstAccessMask = dstFlags.second,
             .oldLayout = oldLayout,
             .newLayout = newLayout,
@@ -319,14 +337,24 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                 },
         };
 
-        vkCmdPipelineBarrier(cmd, srcFlags.first, dstFlags.first, 0, 0, nullptr,
-                             0, nullptr, 1, &barrier);
+        VkDependencyInfo dependencyInfo{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .dependencyFlags = 0,
+            .memoryBarrierCount = 0,
+            .pMemoryBarriers = nullptr,
+            .bufferMemoryBarrierCount = 0,
+            .pBufferMemoryBarriers = nullptr,
+            .imageMemoryBarrierCount = 1,
+            .pImageMemoryBarriers = &barrier,
+        };
+
+        vkCmdPipelineBarrier2(cmd, &dependencyInfo);
         return;
     }
 
-    std::vector<VkImageMemoryBarrier> barriers(mipLevels);
+    std::vector<VkImageMemoryBarrier2> barriers(mipLevels);
     for (u32 i = 0; i < mipLevels; i++) {
-        barriers[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barriers[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
         barriers[i].oldLayout = oldLayout;
         barriers[i].newLayout = newLayout;
         barriers[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -339,13 +367,24 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
             .baseArrayLayer = 0,
             .layerCount = layerCount,
         };
+        barriers[i].srcStageMask = srcFlags.first;
         barriers[i].srcAccessMask = srcFlags.second;
+        barriers[i].dstStageMask = dstFlags.first;
         barriers[i].dstAccessMask = dstFlags.second;
     }
 
-    vkCmdPipelineBarrier(cmd, srcFlags.first, dstFlags.first, 0, 0, nullptr, 0,
-                         nullptr, static_cast<u32>(barriers.size()),
-                         barriers.data());
+    VkDependencyInfo dependencyInfo{
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .dependencyFlags = 0,
+        .memoryBarrierCount = 0,
+        .pMemoryBarriers = nullptr,
+        .bufferMemoryBarrierCount = 0,
+        .pBufferMemoryBarriers = nullptr,
+        .imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
+        .pImageMemoryBarriers = barriers.data(),
+    };
+
+    vkCmdPipelineBarrier2(cmd, &dependencyInfo);
 }
 
 void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
@@ -356,9 +395,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
     if (mipLevels == 0)
         return;
 
-    std::vector<VkImageMemoryBarrier> barriers;
-    VkPipelineStageFlags overallSrcStage = 0;
-    VkPipelineStageFlags overallDstStage = 0;
+std::vector<VkImageMemoryBarrier2> barriers;
 
     for (u32 i = 0; i < mipLevels; i++) {
         u32 currentMip = baseMipLevel + i;
@@ -370,12 +407,11 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
         auto [srcStage, srcAccess] = GetBarrierFlagsForLayout(oldLayout);
         auto [dstStage, dstAccess] = GetBarrierFlagsForLayout(newLayout);
 
-        overallSrcStage |= srcStage;
-        overallDstStage |= dstStage;
-
-        VkImageMemoryBarrier barrier{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        VkImageMemoryBarrier2 barrier{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = srcStage,
             .srcAccessMask = srcAccess,
+            .dstStageMask = dstStage,
             .dstAccessMask = dstAccess,
             .oldLayout = oldLayout,
             .newLayout = newLayout,
@@ -396,9 +432,18 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
     }
 
     if (!barriers.empty()) {
-        vkCmdPipelineBarrier(
-            cmd, overallSrcStage, overallDstStage, 0, 0, nullptr, 0, nullptr,
-            static_cast<u32>(barriers.size()), barriers.data());
+        VkDependencyInfo dependencyInfo{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .dependencyFlags = 0,
+            .memoryBarrierCount = 0,
+            .pMemoryBarriers = nullptr,
+            .bufferMemoryBarrierCount = 0,
+            .pBufferMemoryBarriers = nullptr,
+            .imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
+            .pImageMemoryBarriers = barriers.data(),
+        };
+
+        vkCmdPipelineBarrier2(cmd, &dependencyInfo);
     }
 }
 
@@ -406,6 +451,8 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                      VkFormat format, u32 width, u32 height, u32 mipLevels,
                      u32 layerCount, VkImageLayout oldLayout,
                      VkImageLayout newLayout) {
+    if (mipLevels <= 1)
+        return;
 
     auto [srcStageFlags, srcAccessFlags] = GetBarrierFlagsForLayout(oldLayout);
     auto [dstStageFlags, dstAccessFlags] = GetBarrierFlagsForLayout(newLayout);
@@ -417,8 +464,8 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
             i32 mipWidth = static_cast<i32>(width);
             i32 mipHeight = static_cast<i32>(height);
 
-            VkImageMemoryBarrier barrier{
-                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            VkImageMemoryBarrier2 barrier{
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .image = image,
@@ -431,22 +478,23 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                     },
             };
 
+            VkDependencyInfo dependencyInfo{
+                .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .dependencyFlags = 0,
+                .imageMemoryBarrierCount = 1,
+                .pImageMemoryBarriers = &barrier,
+            };
+
+            barrier.subresourceRange.baseMipLevel = 0;
+            barrier.oldLayout = oldLayout;
+            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            barrier.srcStageMask = srcStageFlags;
+            barrier.srcAccessMask = srcAccessFlags;
+            barrier.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+            barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
+
             for (u32 i = 1; i < mipLevels; i++) {
-                barrier.subresourceRange.baseMipLevel = i - 1;
-                barrier.oldLayout =
-                    (i == 1) ? oldLayout : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-                barrier.srcAccessMask =
-                    (i == 1) ? srcAccessFlags : VK_ACCESS_TRANSFER_WRITE_BIT;
-                barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-
-                VkPipelineStageFlags stageBefore =
-                    (i == 1) ? srcStageFlags : VK_PIPELINE_STAGE_TRANSFER_BIT;
-
-                vkCmdPipelineBarrier(commandBuffer, stageBefore,
-                                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                                     nullptr, 0, nullptr, 1, &barrier);
-
                 VkImageBlit blit{
                     .srcSubresource = {.aspectMask = aspectMask,
                                        .mipLevel = i - 1,
@@ -467,14 +515,16 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
                                VK_FILTER_LINEAR);
 
-                barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-                barrier.newLayout = newLayout;
-                barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-                barrier.dstAccessMask = dstAccessFlags;
-
-                vkCmdPipelineBarrier(
-                    commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                    dstStageFlags, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+                if (i < mipLevels - 1) {
+                    barrier.subresourceRange.baseMipLevel = i;
+                    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                    barrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+                    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+                    barrier.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+                    vkCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
+                }
 
                 if (mipWidth > 1)
                     mipWidth /= 2;
@@ -482,15 +532,42 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                     mipHeight /= 2;
             }
 
-            barrier.subresourceRange.baseMipLevel = mipLevels - 1;
-            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            barrier.newLayout = newLayout;
-            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            barrier.dstAccessMask = dstAccessFlags;
+            std::vector<VkImageMemoryBarrier2> finalBarriers(mipLevels);
+            for (u32 i = 0; i < mipLevels; i++) {
+                b8 lastLevel = (i == mipLevels - 1);
+                finalBarriers[i].sType =
+                    VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+                finalBarriers[i].oldLayout =
+                    lastLevel ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
+                              : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                finalBarriers[i].newLayout = newLayout;
+                finalBarriers[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                finalBarriers[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                finalBarriers[i].image = image;
+                finalBarriers[i].subresourceRange = {
+                    .aspectMask = aspectMask,
+                    .baseMipLevel = i,
+                    .levelCount = 1,
+                    .baseArrayLayer = layer,
+                    .layerCount = 1,
+                };
+                finalBarriers[i].srcStageMask =
+                    VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+                finalBarriers[i].srcAccessMask =
+                    lastLevel ? VK_ACCESS_2_TRANSFER_WRITE_BIT
+                              : VK_ACCESS_2_TRANSFER_READ_BIT;
+                finalBarriers[i].dstStageMask = dstStageFlags;
+                finalBarriers[i].dstAccessMask = dstAccessFlags;
+            }
 
-            vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                 dstStageFlags, 0, 0, nullptr, 0, nullptr, 1,
-                                 &barrier);
+            VkDependencyInfo finalInfo{
+                .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .dependencyFlags = 0,
+                .imageMemoryBarrierCount =
+                    static_cast<u32>(finalBarriers.size()),
+                .pImageMemoryBarriers = finalBarriers.data(),
+            };
+            vkCmdPipelineBarrier2(commandBuffer, &finalInfo);
         }
     });
 }

@@ -344,11 +344,11 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     return materialAsset;
 }
 
-bool AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
-                                        const aiTextureType type,
-                                        const aiMaterial *material,
-                                        const std::string &directory,
-                                        const std::string &binding) {
+b8 AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
+                                      const aiTextureType type,
+                                      const aiMaterial *material,
+                                      const std::string &directory,
+                                      const std::string &binding) {
     aiString str;
     if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
         std::string texturePath = directory + "/" + str.C_Str();

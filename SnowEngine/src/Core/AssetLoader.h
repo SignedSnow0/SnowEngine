@@ -41,11 +41,11 @@ private:
                                   Asset<Pipeline> pipeline);
     static Asset<Material> ImportMaterial(aiMesh *mesh, const aiScene *scene,
                                           const std::string &directory);
-    static bool LoadTextureInMaterial(Asset<Material> &materialAsset,
-                                      const aiTextureType type,
-                                      const aiMaterial *material,
-                                      const std::string &directory,
-                                      const std::string &binding);
+    static b8 LoadTextureInMaterial(Asset<Material> &materialAsset,
+                                    const aiTextureType type,
+                                    const aiMaterial *material,
+                                    const std::string &directory,
+                                    const std::string &binding);
     static Asset<Material> CreatePbrMaterial(const std::string &materialName);
     static Asset<Material>
     CreateBlinnPhongMaterial(const std::string &materialName);
