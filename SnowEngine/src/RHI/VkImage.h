@@ -35,6 +35,10 @@ public:
     void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 Image *dstImage) override;
 
+    inline void ResetLayouts() override {
+        mImageLayouts.assign(mMipLevels, VK_IMAGE_LAYOUT_UNDEFINED);
+    }
+
     inline ::VkImage GetImage() const { return mImage; }
     inline VkImageView GetImageView() const { return mGlobalImageView; }
     inline VkImageView GetMipImageView(u32 mipLevel) const {

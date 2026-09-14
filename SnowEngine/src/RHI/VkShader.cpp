@@ -149,6 +149,8 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         u32 set = glslCompiler.get_decoration(resource.id,
                                               spv::DecorationDescriptorSet);
 
+        std::string resourceName = glslCompiler.get_name(resource.base_type_id);
+
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
         layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -157,7 +159,7 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         bindings.push_back(layoutBinding);
 
         mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
-        mBindingMap[resource.name] = {set, binding};
+        mBindingMap[resourceName] = {set, binding};
     }
 
     for (const spirv_cross::Resource &resource : resources.sampled_images) {
@@ -165,6 +167,8 @@ void VkShader::CreateDescriptorSetLayoutBindings(
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
         u32 set = glslCompiler.get_decoration(resource.id,
                                               spv::DecorationDescriptorSet);
+
+        std::string resourceName = glslCompiler.get_name(resource.id);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -175,7 +179,7 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         bindings.push_back(layoutBinding);
 
         mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
-        mBindingMap[resource.name] = {set, binding};
+        mBindingMap[resourceName] = {set, binding};
     }
 
     for (const spirv_cross::Resource &resource : resources.uniform_buffers) {
@@ -183,6 +187,8 @@ void VkShader::CreateDescriptorSetLayoutBindings(
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
         u32 set = glslCompiler.get_decoration(resource.id,
                                               spv::DecorationDescriptorSet);
+
+        std::string resourceName = glslCompiler.get_name(resource.base_type_id);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -192,7 +198,7 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         bindings.push_back(layoutBinding);
 
         mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
-        mBindingMap[resource.name] = {set, binding};
+        mBindingMap[resourceName] = {set, binding};
     }
 
     for (const spirv_cross::Resource &resource : resources.storage_images) {
@@ -200,6 +206,8 @@ void VkShader::CreateDescriptorSetLayoutBindings(
             glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
         u32 set = glslCompiler.get_decoration(resource.id,
                                               spv::DecorationDescriptorSet);
+
+        std::string resourceName = glslCompiler.get_name(resource.id);
 
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
@@ -209,7 +217,7 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         bindings.push_back(layoutBinding);
 
         mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
-        mBindingMap[resource.name] = {set, binding};
+        mBindingMap[resourceName] = {set, binding};
     }
 
     for (const spirv_cross::Resource &resource :
@@ -219,11 +227,13 @@ void VkShader::CreateDescriptorSetLayoutBindings(
         u32 resourceSize = glslCompiler.get_declared_struct_size(resourceType);
         u32 offset = glslCompiler.type_struct_member_offset(resourceType, 0);
 
+        std::string resourceName = glslCompiler.get_name(resource.base_type_id);
+
         VkPushConstantRange range{};
         range.stageFlags = mStage;
         range.offset = offset;
         range.size = resourceSize - offset;
-        mPushConstantRanges[resource.name] = range;
+        mPushConstantRanges[resourceName] = range;
     }
 }
 } // namespace SnowEngine::Vulkan

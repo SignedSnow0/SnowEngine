@@ -61,6 +61,8 @@ public:
     virtual void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                         Image *dstImage) = 0;
 
+    virtual void ResetLayouts() = 0;
+
 protected:
     Image() = default;
 };

@@ -228,6 +228,7 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
     VkPhysicalDeviceVulkan13Features features13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
         .shaderDemoteToHelperInvocation = VK_TRUE,
+        .synchronization2 = VK_TRUE,
         .dynamicRendering = VK_TRUE,
         .maintenance4 = VK_TRUE,
     };

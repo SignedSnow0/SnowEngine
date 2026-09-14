@@ -31,7 +31,7 @@ layout(set = 2, binding = 3) readonly buffer MeshletTriangles {
 
 layout(set = 0, binding = 0) uniform Camera {
     mat4 ViewProj;
-} camera;
+} uCamera;
 
 layout(push_constant) uniform PushConstants {
     mat4 Model;
@@ -44,7 +44,6 @@ layout(location = 1) out vec3 outNormal[];
 layout(location = 2) out vec2 outTexCoords[];
 layout(location = 3) out vec3 outTangent[];
 layout(location = 4) out vec3 outBitangent[];
-layout(location = 5) out vec3 outTbnNormal[];
 
 struct TaskPayload {
     uint meshletIndices[32];
@@ -54,7 +53,6 @@ taskPayloadSharedEXT TaskPayload payload;
 
 layout(local_size_x = 32) in;
 layout(triangles, max_vertices = 64, max_primitives = 124) out;
-
 void main() {
     uint workgroupID = gl_WorkGroupID.x;
     uint laneID = gl_LocalInvocationID.x;
@@ -72,7 +70,7 @@ void main() {
         Vertex v = vertices[globalVertexIdx];
 
         vec4 worldPos = worldMatrix * vec4(v.position, 1.0);
-        gl_MeshVerticesEXT[i].gl_Position = camera.ViewProj * worldPos;
+        gl_MeshVerticesEXT[i].gl_Position = uCamera.ViewProj * worldPos;
 
         outPosition[i] = worldPos.xyz;
         outTexCoords[i] = v.uv;
@@ -86,7 +84,6 @@ void main() {
 
         outTangent[i] = T;
         outBitangent[i] = B;
-        outTbnNormal[i] = N;
         outNormal[i] = N;
     }
 

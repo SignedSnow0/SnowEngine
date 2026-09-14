@@ -1,8 +1,8 @@
 #version 460
 
-layout(location = 0) out vec2 fragCoord;
+layout(location = 0) out vec2 outPosition;
 
 void main() {
-    fragCoord = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
-    gl_Position = vec4(fragCoord * 2.0 - 1.0, 1.0, 1.0);
+    outPosition = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+    gl_Position = vec4(outPosition * 2.0 - 1.0, 1.0, 1.0);
 }

@@ -22,20 +22,6 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
     attachments.push_back({ImageFormat::D32_SFLOAT, ImageLayout::ShaderReadOnly,
                            AttachmentUsage::Depth, true});
 
-    u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
-    mShadowMaps.resize(imageCount);
-
-    for (u32 frame = 0; frame < imageCount; frame++) {
-        auto depthImage = std::shared_ptr<Image>(
-            Image::Create(mResolution, mResolution, ImageFormat::D32_SFLOAT,
-                          ImageLayout::DepthStencilAttachment, mCascadeCount));
-
-        mShadowMaps[frame] = std::shared_ptr<Texture>(new Texture(
-            depthImage, ImageSampler::Create(
-                            AddressMode::ClampToBorder, FilterMode::Linear,
-                            BorderColor::OpaqueWhite, CompareOp::LessOrEqual)));
-    }
-
     Asset<Shader> shadowTaskShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/meshletCuller.task", ShaderStage::Task);
     Asset<Shader> shadowMeshShader = AssetLoader::LoadShader(
@@ -52,6 +38,12 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
         {shadowTaskShader, shadowMeshShader}, dynamicInfo, settings));
 }
 
+ImageSampler *ShadowMapping::GetShadowSampler() const {
+    return ImageSampler::Create(AddressMode::ClampToBorder, FilterMode::Linear,
+                                BorderColor::OpaqueWhite,
+                                CompareOp::LessOrEqual);
+}
+
 void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
                   const Pipeline *pipeline, const Asset<Model> &model,
                   PushConstants pushConstants, mat4 viewProj) {
@@ -60,7 +52,7 @@ void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
         mesh->Bind(commandBuffer, pipeline, viewProj);
 
-        pipeline->PushConstant(commandBuffer, "pc", &pushConstants,
+        pipeline->PushConstant(commandBuffer, "PushConstants", &pushConstants,
                                sizeof(PushConstants));
         pipeline->DrawMeshTasks(commandBuffer, {mesh->GetMeshletCount(), 1, 1});
     }
@@ -73,9 +65,7 @@ void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
 void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const std::shared_ptr<Scene> &scene,
                            const std::shared_ptr<ICamera> &camera,
-                           const DirectionalLight &light) {
-    u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
-
+                           const DirectionalLight &light, Image *shadowMap) {
     mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
 
     mCascadeData = GetCascadeData(camera, light);
@@ -84,7 +74,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         commandBuffer->BeginRendering(
             {
                 .DepthTarget{
-                    .Image = mShadowMaps[frameIndex]->GetImage(),
+                    .Image = shadowMap,
                     .ClearValue = {{1.0f, 0}},
                     .ArrayLayer = cascadeIndex,
                 },

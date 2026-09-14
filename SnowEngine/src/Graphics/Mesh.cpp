@@ -151,7 +151,7 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
         mTaskCameraUniforms[i] = std::shared_ptr<UniformBuffer<TaskCameraData>>(
             UniformBuffer<TaskCameraData>::Create());
 
-        mMeshDescriptorSet->BindUniformBuffer("CameraMesh",
+        mMeshDescriptorSet->BindUniformBuffer("CameraTask",
                                               mTaskCameraUniforms[i].get(), i);
     }
 }

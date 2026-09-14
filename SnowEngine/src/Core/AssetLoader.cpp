@@ -71,22 +71,22 @@ b8 GetPbrMaterialTextureBinding(const aiTextureType type,
     switch (type) {
     case aiTextureType_DIFFUSE:
     case aiTextureType_BASE_COLOR:
-        outBinding = "albedoMap";
+        outBinding = "uAlbedoMap";
         return true;
     case aiTextureType_NORMALS:
-        outBinding = "normalMap";
+        outBinding = "uNormalMap";
         return true;
     case aiTextureType_GLTF_METALLIC_ROUGHNESS:
     case aiTextureType_METALNESS:
     case aiTextureType_DIFFUSE_ROUGHNESS:
-        outBinding = "metallicRoughnessMap";
+        outBinding = "uMetallicRoughnessMap";
         return true;
     case aiTextureType_AMBIENT_OCCLUSION:
     case aiTextureType_LIGHTMAP:
-        outBinding = "ambientOcclusionMap";
+        outBinding = "uAmbientOcclusionMap";
         return true;
     case aiTextureType_EMISSIVE:
-        outBinding = "emissionMap";
+        outBinding = "uEmissionMap";
         return true;
     default:
         return false;
@@ -98,7 +98,7 @@ b8 GetBlinnPhongMaterialTextureBinding(const aiTextureType type,
     switch (type) {
     case aiTextureType_DIFFUSE:
     case aiTextureType_BASE_COLOR:
-        outBinding = "albedo";
+        outBinding = "uAlbedoMap";
         return true;
     default:
         return false;
@@ -232,11 +232,11 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
         LoadPbrMaterialSettings(materialAsset, material);
 
         std::set<DefaultTexture> requiredTextures = {
-            {"albedoMap", 255},
-            {"normalMap", 255},
-            {"metallicRoughnessMap", 255},
-            {"ambientOcclusionMap", 255},
-            {"emissionMap", 0}};
+            {"uAlbedoMap", 255},
+            {"uNormalMap", 255},
+            {"uMetallicRoughnessMap", 255},
+            {"uAmbientOcclusionMap", 255},
+            {"uEmissionMap", 0}};
 
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
@@ -289,7 +289,7 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     } else {
         materialAsset = CreateBlinnPhongMaterial(materialName.C_Str());
 
-        std::set<DefaultTexture> requiredTextures = {{"albedo", 255}};
+        std::set<DefaultTexture> requiredTextures = {{"uAlbedoMap", 255}};
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
             if (material->GetTextureCount(textureType) == 0) {
@@ -344,11 +344,11 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     return materialAsset;
 }
 
-bool AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
-                                        const aiTextureType type,
-                                        const aiMaterial *material,
-                                        const std::string &directory,
-                                        const std::string &binding) {
+b8 AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
+                                      const aiTextureType type,
+                                      const aiMaterial *material,
+                                      const std::string &directory,
+                                      const std::string &binding) {
     aiString str;
     if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
         std::string texturePath = directory + "/" + str.C_Str();

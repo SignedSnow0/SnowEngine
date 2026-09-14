@@ -18,17 +18,15 @@ GetBindingDescriptions(const VertexDescription &vertexDescription);
 std::vector<VkVertexInputAttributeDescription>
 GetAttributeDescriptions(const VertexDescription &vertexDescription);
 
-VkPipelineStageFlags ConvertRenderStage(RenderStage stage);
+VkPipelineStageFlags2 ConvertRenderStage(RenderStage stage);
 VkFormat ConvertImageFormat(ImageFormat format);
 VkImageLayout ConvertImageLayout(ImageLayout layout);
-std::pair<VkPipelineStageFlags, VkAccessFlags>
+std::pair<VkPipelineStageFlags2, VkAccessFlags2>
 GetBarrierFlagsForLayout(VkImageLayout layout);
 VkImageAspectFlags GetImageAspectFlags(VkFormat format);
 
 VkShaderStageFlagBits GetShaderStage(ShaderStage stage);
 
-std::pair<VkPipelineStageFlags, VkAccessFlags>
-GetBarrierFlagsForLayout(VkImageLayout layout);
 void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size,
                 VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
