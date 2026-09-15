@@ -10,6 +10,7 @@
 #include "Graphics/Renderer/RenderPass.h"
 #include "Graphics/Renderer/Surface.h"
 #include "Graphics/Renderer/Texture.h"
+#include "Scripting/ScriptingCore.h"
 
 namespace SnowEngine {
 namespace Vulkan {

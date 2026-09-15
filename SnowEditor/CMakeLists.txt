@@ -31,3 +31,23 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "/ignore:4099")
+
+add_custom_command(TARGET SnowEditor POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.dll"
+    "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.runtimeconfig.json"
+    "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.deps.json"
+    "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.pdb"
+    "$<TARGET_FILE_DIR:SnowEditor>/"
+    COMMENT "Copying C# assemblies from Engine to Editor..."
+)
+
+get_property(NETHOST_LOCATION TARGET Nethost::nethost PROPERTY IMPORTED_LOCATION)
+get_filename_component(NETHOST_DIR "${NETHOST_LOCATION}" DIRECTORY)
+
+add_custom_command(TARGET SnowEditor POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${NETHOST_DIR}/nethost.dll"
+    "$<TARGET_FILE_DIR:SnowEditor>/"
+    COMMENT "Packaging nethost.dll into SnowEditor runtime directory..."
+)

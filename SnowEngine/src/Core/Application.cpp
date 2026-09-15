@@ -48,6 +48,7 @@ void Application::SetActiveScene(const std::shared_ptr<Scene> &scene) {
 void Application::Init(ApplicationSettings settings) {
     Profiler::Init();
     Logger::Init("SnowEngine.log");
+    Scripting::Initialize();
 
     if (sInstance) {
         LOG_ERROR("Application instance already exists!");
@@ -88,6 +89,7 @@ void Application::Shutdown() {
     }
 
     Window::Shutdown();
+    Scripting::Shutdown();
     Logger::Shutdown();
     Profiler::Shutdown();
 
@@ -120,6 +122,8 @@ void Application::Run() {
         mCommandBuffer->Begin(imageIndex);
 
         Profiler::Get().Start("Global Update");
+        Scripting::Get()->GetScriptApi().OnUpdate(dt.count());
+
         for (ILayer *layer : mLayers) {
             layer->OnUpdate(dt.count());
         }
