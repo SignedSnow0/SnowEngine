@@ -1,8 +1,13 @@
 captures/
 bin/
+obj/
 build/
 .snow/
 .vscode/
 SnowEngine.log
 compile_commands.json
 .cache
+*.dll
+*.deps.json
+*.pdb
+*.runtimeconfig.json

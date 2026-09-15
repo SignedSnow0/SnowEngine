@@ -5,6 +5,8 @@ set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 
+set(SCRIPT_PROJECT_PATH "${CMAKE_SOURCE_DIR}/SnowEngineScripts/SnowEngineScripts.csproj")
+
 add_subdirectory(external/assimp)
 add_subdirectory(external/glfw)
 add_subdirectory(external/meshoptimizer)
@@ -13,6 +15,8 @@ add_subdirectory(external/yaml-cpp)
 file(GLOB_RECURSE SRC_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 add_library(${PROJECT_NAME} STATIC
     ${SRC_FILES}
@@ -50,6 +54,7 @@ target_link_libraries(${PROJECT_NAME}
     assimp::assimp
     yaml-cpp::yaml-cpp
     ${VULKAN_LIBRARIES}
+    Nethost::nethost
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "/ignore:4099")
@@ -82,3 +87,21 @@ if(MSVC)
 else()
     add_compile_definitions(-Wall -Wextra -Wpedantic)
 endif()
+
+add_custom_target(BuildScripts ALL
+    COMMAND dotnet build "${SCRIPT_PROJECT_PATH}"
+    -c $<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Debug>
+    -o $<TARGET_FILE_DIR:SnowEngine>
+    -p:BaseIntermediateOutputPath="${CMAKE_CURRENT_BINARY_DIR}/obj/"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.dll"
+        "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.deps.json"
+        "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.pdb"
+        "$<TARGET_FILE_DIR:SnowEngine>/SnowEngineScripts.runtimeconfig.json"
+        "${CMAKE_SOURCE_DIR}"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    COMMENT "Building C# Scripts for SnowEngine..."
+    VERBATIM
+)
+
+add_dependencies(${PROJECT_NAME} BuildScripts)

@@ -6,7 +6,14 @@
 
 #include "Core/IEvent.hpp"
 #include "Core/Types.h"
+#include "Core/Window.h"
+#include "Graphics/Graphics.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Texture.h"
 #include "Graphics/Renderer/Types.h"
+#include "Scripting/ScriptingCore.h"
 
 namespace SnowEngine {
 class Window;
