@@ -22,26 +22,33 @@ public:
             });
     }
 
-    template <typename TComponent, auto Candidate> void GlobalOnCreate() {
+    template <typename TComponent, auto Candidate, typename TReceiver>
+    void GlobalOnCreate(TReceiver *receiver) {
         mRegistry.on_construct<TComponent>()
-            .template connect<&Scene::GlobalAdapter<Candidate>>();
+            .template connect<&Scene::GlobalAdapter<TReceiver, Candidate>>(
+                receiver);
     }
 
-    template <typename TComponent, auto Candidate> void GlobalOnUpdate() {
+    template <typename TComponent, auto Candidate, typename TReceiver>
+    void GlobalOnUpdate(TReceiver *receiver) {
         mRegistry.on_update<TComponent>()
-            .template connect<&Scene::GlobalAdapter<Candidate>>();
+            .template connect<&Scene::GlobalAdapter<TReceiver, Candidate>>(
+                receiver);
     }
 
-    template <typename TComponent, auto Candidate> void GlobalOnRemove() {
+    template <typename TComponent, auto Candidate, typename TReceiver>
+    void GlobalOnRemove(TReceiver *receiver) {
         mRegistry.on_destroy<TComponent>()
-            .template connect<&Scene::GlobalAdapter<Candidate>>();
+            .template connect<&Scene::GlobalAdapter<TReceiver, Candidate>>(
+                receiver);
     }
 
 private:
-    template <auto Candidate>
-    static void GlobalAdapter(entt::registry &registry, entt::entity handle) {
+    template <typename TReceiver, auto Candidate>
+    static void GlobalAdapter(TReceiver *receiver, entt::registry &registry,
+                              entt::entity handle) {
         Entity entity(handle, registry);
-        std::invoke(Candidate, entity);
+        std::invoke(Candidate, receiver, entity);
     }
 
     entt::registry mRegistry;

@@ -7,10 +7,10 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Texture.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
+
 class VkImage : public Image {
 public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,

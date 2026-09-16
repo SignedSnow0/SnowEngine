@@ -6,15 +6,13 @@
 #include <imgui.h>
 
 #include "Core/Types.h"
-#include "Core/Window.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Framebuffer.h"
-#include "Graphics/Renderer/Surface.h"
 #include "Graphics/Renderer/Types.h"
 
-#include <ImGuizmo.h>
-
 namespace SnowEngine {
+class Window;
+class Surface;
+class CommandBuffer;
+
 class Gui {
 public:
     static Gui *Create(std::shared_ptr<Window> window,

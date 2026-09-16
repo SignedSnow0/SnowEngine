@@ -5,6 +5,8 @@
 
 #include <GLFW/glfw3.h>
 
+#include "Core/Window.h"
+
 namespace SnowEngine::Vulkan {
 static VKAPI_ATTR VkBool32 VKAPI_CALL
 debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,

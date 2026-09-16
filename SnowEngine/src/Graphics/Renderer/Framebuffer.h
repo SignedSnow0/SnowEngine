@@ -5,7 +5,7 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/RenderPass.h"
-#include "Graphics/Renderer/Texture.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class Surface;

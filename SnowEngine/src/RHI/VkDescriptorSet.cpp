@@ -1,5 +1,7 @@
 #include "VkDescriptorSet.h"
 
+#include "RHI/VkBuffers.h"
+#include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
 #include "RHI/VkPipeline.h"
 #include "RHI/VkUtils.h"

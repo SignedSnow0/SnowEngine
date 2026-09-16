@@ -3,6 +3,11 @@
 #include <queue>
 #include <unordered_map>
 
+#include "Core/Logger.h"
+#include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Texture.h"
+
 namespace SnowEngine::RenderGraph {
 std::shared_ptr<Image> ExecuteContext::GetTexture(ResourceID handle) const {
     return Graph->GetTexture(handle, FrameIndex);

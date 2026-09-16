@@ -1,6 +1,9 @@
 #include "Surface.h"
 
 #include "Core/Application.h"
+#include "Core/Logger.h"
+#include "Graphics/Renderer/RenderPass.h"
+#include "RHI/VkRenderPass.h"
 #include "RHI/VkSurface.h"
 #include "RHI/VkUtils.h"
 

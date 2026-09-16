@@ -1,17 +1,14 @@
 #pragma once
 
-#include <array>
-#include <string>
+#include <memory>
+
+#include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
-#include "Graphics/Renderer/Vertex.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkRenderPass.h"
 
 namespace SnowEngine::Vulkan {
-class VkSurface;
+class VkCore;
 
 class VkBuffer {
 public:

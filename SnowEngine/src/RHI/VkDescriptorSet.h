@@ -2,17 +2,18 @@
 
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
-#include "Core/AssetPool.hpp"
+#include <volk.h>
+
 #include "Core/Types.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Texture.h"
-#include "RHI/VkBuffers.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkPipeline.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
+class VkPipeline;
 
 class VkImageSampler : public ImageSampler {
 public:

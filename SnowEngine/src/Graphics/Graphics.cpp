@@ -5,9 +5,18 @@
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
+#include "Core/ICamera.h"
 #include "Core/Profiler.h"
+#include "Core/Scene.h"
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
+#include "Graphics/Model.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Texture.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkSurface.h"
 
@@ -115,7 +124,11 @@ void FlattenModel(const Asset<Model> &model, const mat4 &parentTransform,
 
 Graphics::Graphics(SceneResizedEvent *framebufferResizedEvent)
     : mFramebufferResizedEvent(framebufferResizedEvent), mBloomPass(10),
-      mShadowMapping(2048, 4) {}
+      mShadowMapping(2048, 4) {
+    Application::Get()->GetSceneChangedEvent().Subscribe(
+        std::bind(&Graphics::OnSceneChanged, this, std::placeholders::_1,
+                  std::placeholders::_2));
+}
 
 void Graphics::SetSkySettings(const SkySettings &skySettings) {
     mSkySettings = skySettings;
@@ -124,44 +137,7 @@ void Graphics::SetSkySettings(const SkySettings &skySettings) {
         glm::normalize(-mSkySettings.SunPosition);
     mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
 
-    mDirectionalLightStorageBuffer->Update(&mSkyDirectionalLight->Light,
-                                           mSkyDirectionalLight->Index);
-}
-
-DirectionalLightComponent Graphics::AddDirectionalLight() {
-    auto component =
-        DirectionalLightComponent(mDirectionalLightStorageBuffer->GetCount());
-
-    mDirectionalLightStorageBuffer->PushBack(&component.Light);
-    return component;
-}
-
-PointLightComponent Graphics::AddPointLight() {
-    auto component = PointLightComponent(mPointLightStorageBuffer->GetCount());
-
-    mPointLightStorageBuffer->PushBack(&component.Light);
-
-    return component;
-}
-
-SpotLightComponent Graphics::AddSpotLight() {
-    auto component = SpotLightComponent(mSpotLightStorageBuffer->GetCount());
-
-    mSpotLightStorageBuffer->PushBack(&component.Light);
-    return component;
-}
-
-void Graphics::RemoveDirectionalLight(
-    DirectionalLightComponent &lightComponent) {
-    mDirectionalLightStorageBuffer->Remove(lightComponent.Index);
-}
-
-void Graphics::RemovePointLight(PointLightComponent &lightComponent) {
-    mPointLightStorageBuffer->Remove(lightComponent.Index);
-}
-
-void Graphics::RemoveSpotLight(SpotLightComponent &lightComponent) {
-    mSpotLightStorageBuffer->Remove(lightComponent.Index);
+    mLightManager.UpdateDirectionalLight(*mSkyDirectionalLight);
 }
 
 void Graphics::SetAmbientLightSettings(const AmbientLight &ambientLight) {
@@ -190,16 +166,6 @@ void Graphics::OnAttach() {
     mAmbientLightUniformBuffer = std::unique_ptr<UniformBuffer<AmbientLight>>(
         UniformBuffer<AmbientLight>::Create());
     mAmbientLightUniformBuffer->Update(&mAmbientLight);
-
-    mDirectionalLightStorageBuffer =
-        std::unique_ptr<StorageBuffer<DirectionalLight>>(
-            StorageBuffer<DirectionalLight>::Create(1024));
-
-    mPointLightStorageBuffer = std::unique_ptr<StorageBuffer<PointLight>>(
-        StorageBuffer<PointLight>::Create(1024));
-
-    mSpotLightStorageBuffer = std::unique_ptr<StorageBuffer<SpotLight>>(
-        StorageBuffer<SpotLight>::Create(1024));
 
     Asset<Shader> skyVertexShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/sky.vert", ShaderStage::Vertex);
@@ -246,22 +212,13 @@ void Graphics::OnAttach() {
                 UniformBuffer<CascadeData>::Create()));
     }
 
-    mSkyDirectionalLight = new DirectionalLightComponent(
-        mDirectionalLightStorageBuffer->GetCount());
-
-    mSkyDirectionalLight->Light.Direction =
-        glm::normalize(-mSkySettings.SunPosition);
-    mSkyDirectionalLight->Light.Color = vec3(1.0f, 0.98f, 0.95f);
-    mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
-    mSkyDirectionalLight->Light.ShadowMapIndex = 0;
-    mSkyDirectionalLight->Modified = true;
-
-    mDirectionalLightStorageBuffer->PushBack(&(mSkyDirectionalLight->Light));
-
     OnResize(framebufferSize);
 }
 
-void Graphics::OnDetach() {}
+void Graphics::OnDetach() {
+    delete mSkyDirectionalLight;
+    mSkyDirectionalLight = nullptr;
+}
 
 void Graphics::OnUpdate(f32 dt) {
     Profiler::Get().StartScoped("Graphics Update");
@@ -282,48 +239,6 @@ void Graphics::OnUpdate(f32 dt) {
     mSkySettings.InverseViewProjection = glm::inverse(cameraData.ViewProj);
 
     mSkyUniformBuffer->Update(&mSkySettings);
-
-    auto scene = Application::Get()->GetActiveScene();
-    scene->ForEach<TransformComponent, DirectionalLightComponent>(
-        [&](Entity entity, const TransformComponent &transform,
-            DirectionalLightComponent &light) {
-            vec3 direction = transform.Direction();
-            if (light.Light.Direction != direction || light.Modified) {
-                light.Light.Direction = direction;
-
-                light.Light.Direction = direction;
-                mDirectionalLightStorageBuffer->Update(&light.Light,
-                                                       light.Index);
-
-                light.Modified = false;
-            }
-        });
-
-    scene->ForEach<TransformComponent, PointLightComponent>(
-        [&](Entity entity, const TransformComponent &transform,
-            PointLightComponent &light) {
-            if (light.Light.Position != transform.Position || light.Modified) {
-                light.Light.Position = transform.Position;
-
-                mPointLightStorageBuffer->Update(&light.Light, light.Index);
-                light.Modified = false;
-            }
-        });
-
-    scene->ForEach<TransformComponent, SpotLightComponent>(
-        [&](Entity entity, const TransformComponent &transform,
-            SpotLightComponent &light) {
-            vec3 direction = transform.Direction();
-
-            if (light.Light.Position != transform.Position ||
-                light.Light.Direction != direction || light.Modified) {
-                light.Light.Position = transform.Position;
-                light.Light.Direction = direction;
-
-                mSpotLightStorageBuffer->Update(&light.Light, light.Index);
-                light.Modified = false;
-            }
-        });
 }
 
 void Graphics::OnRender(f32 dt) {
@@ -371,6 +286,10 @@ void Graphics::RebuildRenderGraph() {
         },
         [this](ShadowPassData &passData, const RenderGraph::ExecuteContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
+            if (!mSkyDirectionalLight) {
+                return;
+            }
+
             mShadowMapping.Render(cmd, Application::Get()->GetActiveScene(),
                                   mCamera, mSkyDirectionalLight->Light,
                                   ctx.GetTexture(passData.shadowMap).get());
@@ -451,15 +370,9 @@ void Graphics::RebuildRenderGraph() {
                             "AmbientLight", mAmbientLightUniformBuffer.get(),
                             i);
 
-                        mGlobalDescriptorSet->BindStorageBuffer(
-                            "DirectionalLights",
-                            mDirectionalLightStorageBuffer.get(), i);
-
-                        mGlobalDescriptorSet->BindStorageBuffer(
-                            "PointLights", mPointLightStorageBuffer.get(), i);
-
-                        mGlobalDescriptorSet->BindStorageBuffer(
-                            "SpotLights", mSpotLightStorageBuffer.get(), i);
+                        mLightManager.BindToDescriptorSet(
+                            mGlobalDescriptorSet, i, "DirectionalLights",
+                            "PointLights", "SpotLights");
 
                         mGlobalDescriptorSet->BindUniformBuffer(
                             "CascadeData", mCascadeDataUniformBuffers[i].get(),
@@ -473,11 +386,11 @@ void Graphics::RebuildRenderGraph() {
 
                 DrawData::FragmentPushConstants fragmentPushConstants;
                 fragmentPushConstants.numDirectionalLights =
-                    mDirectionalLightStorageBuffer->GetCount();
+                    mLightManager.GetDirectionalLightCount();
                 fragmentPushConstants.numPointLights =
-                    mPointLightStorageBuffer->GetCount();
+                    mLightManager.GetPointLightCount();
                 fragmentPushConstants.numSpotLights =
-                    mSpotLightStorageBuffer->GetCount();
+                    mLightManager.GetSpotLightCount();
 
                 DrawMinBindings(cmd, mGlobalDescriptorSet, drawData,
                                 fragmentPushConstants, mCamera);
@@ -600,5 +513,18 @@ void Graphics::RebuildRenderGraph() {
     }
 
     mGlobalDescriptorSet = nullptr;
+}
+
+void Graphics::OnSceneChanged(const Application *app,
+                              const std::shared_ptr<Scene> &scene) {
+    mLightManager.ChangeScene(scene);
+
+    mSkyDirectionalLight = new DirectionalLightComponent(
+        mLightManager.AddDirectionalLight(DirectionalLight{
+            .Direction = glm::normalize(-mSkySettings.SunPosition),
+            .Color = vec3(1.0f, 0.98f, 0.95f),
+            .Intensity = mSkySettings.SunIntensity,
+            .ShadowMapIndex = 0,
+        }));
 }
 } // namespace SnowEngine

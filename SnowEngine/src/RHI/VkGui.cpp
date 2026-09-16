@@ -5,7 +5,12 @@
 #include <backends/imgui_impl_vulkan.h>
 #include <vulkan/vk_enum_string_helper.h>
 
+#include "Core/Window.h"
+#include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
+#include "RHI/VkDescriptorSet.h"
 #include "RHI/VkImage.h"
+#include "RHI/VkSurface.h"
 
 namespace SnowEngine::Vulkan {
 void CheckVkResult(VkResult err) {

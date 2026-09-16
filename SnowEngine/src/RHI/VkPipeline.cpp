@@ -1,7 +1,11 @@
 #include "VkPipeline.h"
 
 #include "RHI/VkBuffers.h"
+#include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
 #include "RHI/VkDescriptorSet.h"
+#include "RHI/VkRenderPass.h"
+#include "RHI/VkShader.h"
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {

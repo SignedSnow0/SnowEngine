@@ -1,3 +1,5 @@
+#include "RHI/VkCore.h"
+#include "RHI/VkFramebuffer.h"
 #include "RHI/VkImage.h"
 #include "RHI/VkRenderPass.h"
 

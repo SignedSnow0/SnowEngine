@@ -5,6 +5,8 @@
 
 #include <SnowEngine.h>
 
+#include <ImGuizmo.h>
+
 #include "AssetsPanel.h"
 #include "EditorCamera.hpp"
 #include "InspectorPanel.h"

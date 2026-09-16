@@ -1,0 +1,59 @@
+#pragma once
+
+#include <memory>
+
+#include "Graphics/Lights.h"
+#include "Graphics/Renderer/Buffers.hpp"
+
+namespace SnowEngine {
+class Scene;
+class Entity;
+class DescriptorSet;
+struct DirectionalLightComponent;
+struct PointLightComponent;
+struct SpotLightComponent;
+
+class LightManager {
+public:
+    LightManager();
+
+    void ChangeScene(const std::shared_ptr<Scene> &scene);
+    void
+    BindToDescriptorSet(const std::shared_ptr<DescriptorSet> &descriptorSet,
+                        u32 frameIndex,
+                        const std::string &directionalLightBinding,
+                        const std::string &pointLightBinding,
+                        const std::string &spotLightBinding);
+
+    u32 GetDirectionalLightCount() const;
+    u32 GetPointLightCount() const;
+    u32 GetSpotLightCount() const;
+
+    DirectionalLightComponent
+    AddDirectionalLight(const DirectionalLight &light);
+    PointLightComponent AddPointLight(const PointLight &light);
+    SpotLightComponent AddSpotLight(const SpotLight &light);
+
+    void UpdateDirectionalLight(const DirectionalLightComponent &light);
+    void UpdatePointLight(const PointLightComponent &light);
+    void UpdateSpotLight(const SpotLightComponent &light);
+
+    void
+    RemoveDirectionalLight(const DirectionalLightComponent &lightComponent);
+    void RemovePointLight(const PointLightComponent &lightComponent);
+    void RemoveSpotLight(const SpotLightComponent &lightComponent);
+
+private:
+    void OnDirectionalLightRemoved(Entity entity);
+    void OnPointLightRemoved(Entity entity);
+    void OnSpotLightRemoved(Entity entity);
+
+    void OnDirectionalLightModified(Entity entity);
+    void OnPointLightModified(Entity entity);
+    void OnSpotLightModified(Entity entity);
+
+    std::unique_ptr<StorageBuffer<DirectionalLight>> mDirectionalLights;
+    std::unique_ptr<StorageBuffer<PointLight>> mPointLights;
+    std::unique_ptr<StorageBuffer<SpotLight>> mSpotLights;
+};
+} // namespace SnowEngine

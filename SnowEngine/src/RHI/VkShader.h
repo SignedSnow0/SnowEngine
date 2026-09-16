@@ -1,13 +1,18 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
+
+#include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Shader.h"
-#include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
+
 class VkShader : public Shader {
 public:
     static VkShader *Create(std::shared_ptr<VkCore> vkCore,

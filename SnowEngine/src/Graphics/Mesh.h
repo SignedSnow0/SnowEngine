@@ -1,17 +1,19 @@
 #pragma once
 
 #include <array>
-#include <cstdint>
 #include <memory>
+#include <vector>
 
-#include "Core/ICamera.h"
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
-#include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
+struct Vertex;
+class ICamera;
+class CommandBuffer;
+class Pipeline;
+class DescriptorSet;
+
 struct Meshlet {
     u32 vertexOffset;
     u32 triangleOffset;

@@ -1,5 +1,9 @@
 #include "VkCommandBuffer.h"
 
+#include "Graphics/Renderer/Types.h"
+#include "RHI/VkCore.h"
+#include "RHI/VkImage.h"
+
 namespace SnowEngine::Vulkan {
 VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
                                  u32 queueFamilyIndex, u32 commandBufferCount)

@@ -1,17 +1,21 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include <memory>
+#include <string>
+#include <vector>
 
-#include "Core/Scene.h"
+#include "Core/IEvent.hpp"
 #include "Core/Types.h"
-#include "Core/Window.h"
-#include "Graphics/Graphics.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/RenderPass.h"
-#include "Graphics/Renderer/Surface.h"
-#include "Graphics/Renderer/Texture.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
+class Window;
+class CommandBuffer;
+class Surface;
+class Scene;
+class Graphics;
+class ILayer;
+
 namespace Vulkan {
 class VkCore;
 } // namespace Vulkan
@@ -27,6 +31,11 @@ struct ApplicationSettings {
 
     b8 UseDepth{false};
 };
+
+class Application;
+
+class SceneChangedEvent
+    : public IEvent<Application, const std::shared_ptr<Scene> &> {};
 
 /**
  *@brief Represents the main class that runs the application loop. It is
@@ -47,6 +56,8 @@ struct ApplicationSettings {
 class Application {
 public:
     virtual ~Application() = default;
+
+    SceneChangedEvent &GetSceneChangedEvent() { return mSceneChangedEvent; }
 
     const std::shared_ptr<Window> &GetWindow() const { return mWindow; }
     const std::shared_ptr<CommandBuffer> &GetCommandBuffer() const {
@@ -105,6 +116,8 @@ private:
 
     std::vector<ILayer *> mLayers;
     Graphics *mGraphicsLayer;
+
+    SceneChangedEvent mSceneChangedEvent;
 
     static Application *sInstance;
 };

@@ -9,15 +9,12 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/RenderPass.h"
-#include "Graphics/Renderer/Vertex.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkRenderPass.h"
-#include "RHI/VkShader.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
 class VkDescriptorSet;
+class VkRenderPass;
+class VkShader;
 
 struct DynamicRenderingInfo {
     std::vector<VkFormat> ColorFormats{};

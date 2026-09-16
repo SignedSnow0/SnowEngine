@@ -3,6 +3,12 @@
 #include <meshoptimizer.h>
 
 #include "Core/Application.h"
+#include "Core/ICamera.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Vertex.h"
 
 #include "RHI/VkBuffers.h"
 #include "RHI/VkCore.h"

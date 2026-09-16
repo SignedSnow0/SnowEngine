@@ -53,7 +53,9 @@ void ScenePanel::Render() {
                             ImGui::MenuItem("Directional Light Component")) {
                             auto light = SnowEngine::Application::Get()
                                              ->GetGraphicsLayer()
-                                             ->AddDirectionalLight();
+                                             ->GetLightManager()
+                                             .AddDirectionalLight(
+                                                 SnowEngine::DirectionalLight{});
                             entity.AddComponent<
                                 SnowEngine::DirectionalLightComponent>(light);
 
@@ -64,7 +66,9 @@ void ScenePanel::Render() {
                             ImGui::MenuItem("Point Light Component")) {
                             auto light = SnowEngine::Application::Get()
                                              ->GetGraphicsLayer()
-                                             ->AddPointLight();
+                                             ->GetLightManager()
+                                             .AddPointLight(
+                                                 SnowEngine::PointLight{});
                             entity
                                 .AddComponent<SnowEngine::PointLightComponent>(
                                     light);
@@ -75,7 +79,9 @@ void ScenePanel::Render() {
                             ImGui::MenuItem("Spot Light Component")) {
                             auto light = SnowEngine::Application::Get()
                                              ->GetGraphicsLayer()
-                                             ->AddSpotLight();
+                                             ->GetLightManager()
+                                             .AddSpotLight(
+                                                 SnowEngine::SpotLight{});
                             entity.AddComponent<SnowEngine::SpotLightComponent>(
                                 light);
                             mSelectedEntity.emplace(entity);

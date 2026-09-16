@@ -4,9 +4,10 @@
 #include <memory>
 
 #include "Core/Types.h"
-#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
+struct RenderingTargets;
+
 class CommandBuffer {
 public:
     static CommandBuffer *Create(u32 count = 1);

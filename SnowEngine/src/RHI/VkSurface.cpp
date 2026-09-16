@@ -6,7 +6,10 @@
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 
+#include "Core/Window.h"
 #include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
+#include "RHI/VkRenderPass.h"
 
 namespace SnowEngine::Vulkan {
 std::pair<VkSurface *, std::shared_ptr<VkRenderPass>>

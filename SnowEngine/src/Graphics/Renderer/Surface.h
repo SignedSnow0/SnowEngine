@@ -1,18 +1,16 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "Core/IEvent.hpp"
 #include "Core/Types.h"
-#include "Graphics/Renderer/Framebuffer.h"
-#include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class Window;
-
-enum class ColorSpace { Linear, sRGB };
-
-ImageFormat ColorSpaceToImageFormat(ColorSpace colorSpace);
+class Surface;
+class RenderPass;
 
 class FramebufferResizedEvent : public IEvent<Surface> {};
 

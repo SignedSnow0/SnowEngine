@@ -7,10 +7,10 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/CommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkPipeline.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
+
 class VkCommandBuffer : public CommandBuffer {
 public:
     VkCommandBuffer(std::shared_ptr<VkCore> core, u32 queueFamilyIndex,

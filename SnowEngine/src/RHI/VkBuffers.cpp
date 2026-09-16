@@ -1,6 +1,9 @@
 #include "VkBuffers.h"
 
 #include "Core/Application.h"
+#include "Graphics/Renderer/Vertex.h"
+#include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {

@@ -1,19 +1,19 @@
 #pragma once
 
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_set>
 #include <vector>
 
-#include "Core/Logger.h"
 #include "Core/Types.h"
-#include "Graphics/Renderer/Buffers.hpp"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Texture.h"
 #include "Graphics/Renderer/Types.h"
+
+namespace SnowEngine {
+class CommandBuffer;
+class StorageBufferImpl;
+} // namespace SnowEngine
 
 namespace SnowEngine::RenderGraph {
 typedef u32 ResourceID;

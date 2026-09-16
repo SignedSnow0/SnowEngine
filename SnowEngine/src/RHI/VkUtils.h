@@ -1,18 +1,17 @@
 #pragma once
 
-#include <algorithm>
-#include <cstdint>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Shader.h"
-#include "Graphics/Renderer/Texture.h"
-#include "Graphics/Renderer/Vertex.h"
-#include "RHI/VkCore.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
 std::vector<VkVertexInputBindingDescription>
 GetBindingDescriptions(const VertexDescription &vertexDescription);
 std::vector<VkVertexInputAttributeDescription>

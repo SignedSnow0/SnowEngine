@@ -1,5 +1,8 @@
 #include "Model.h"
 
+#include "Graphics/Material.h"
+#include "Graphics/Mesh.h"
+
 namespace SnowEngine {
 
 void Model::Draw(std::shared_ptr<CommandBuffer> commandBuffer,

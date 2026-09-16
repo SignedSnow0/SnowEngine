@@ -6,6 +6,27 @@
 
 namespace SnowEngine {
 class Image;
+class Texture;
+class ImageSampler;
+class CommandBuffer;
+class Framebuffer;
+
+enum class RenderStage {
+    Graphics,
+    Compute,
+    Present,
+};
+
+enum class ImageLayout {
+    Undefined,
+    General,
+    ShaderReadOnly,
+    ColorAttachment,
+    DepthStencilAttachment,
+    Present,
+};
+
+enum class ColorSpace { Linear, sRGB };
 
 enum class VertexAttributeType {
     Float,
@@ -39,6 +60,8 @@ enum class ImageFormat {
     D32_SFLOAT,
     D24_UNORM_S8_UINT
 };
+
+ImageFormat ColorSpaceToImageFormat(ColorSpace colorSpace);
 
 enum class FilterMode {
     Nearest,

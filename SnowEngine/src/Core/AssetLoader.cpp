@@ -6,10 +6,17 @@
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <stb_image.h>
 
 #include "Core/Application.h"
 #include "Core/Logger.h"
+#include "Graphics/Material.h"
+#include "Graphics/Mesh.h"
+#include "Graphics/Model.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/Shader.h"
 #include "Graphics/Renderer/Texture.h"
+#include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
 struct DefaultTexture {
@@ -251,8 +258,8 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                 continue;
             }
 
-            if (LoadTextureInMaterial(materialAsset, textureType, material,
-                                      directory, binding)) {
+            if (LoadTextureInMaterial(materialAsset, textureType, scene,
+                                      material, directory, binding)) {
                 std::erase_if(requiredTextures,
                               [binding](const DefaultTexture &it) {
                                   return it.binding == binding;
@@ -304,8 +311,8 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                 continue;
             }
 
-            if (LoadTextureInMaterial(materialAsset, textureType, material,
-                                      directory, binding)) {
+            if (LoadTextureInMaterial(materialAsset, textureType, scene,
+                                      material, directory, binding)) {
                 std::erase_if(requiredTextures,
                               [binding](const DefaultTexture &it) {
                                   return it.binding == binding;
@@ -346,18 +353,49 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
 
 b8 AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
                                       const aiTextureType type,
+                                      const aiScene *scene,
                                       const aiMaterial *material,
                                       const std::string &directory,
                                       const std::string &binding) {
     aiString str;
     if (material->GetTexture(type, 0, &str) == AI_SUCCESS) {
-        std::string texturePath = directory + "/" + str.C_Str();
         Asset<Texture> texture = Asset<Texture>();
-        if (sTexturePool.Contains(texturePath)) {
-            texture = sTexturePool.Get(texturePath);
+
+        if (str.C_Str()[0] == '*') {
+            i32 textureIndex = std::atoi(str.C_Str() + 1);
+            auto embeddedTexture = scene->mTextures[textureIndex];
+
+            i32 width, height, channels;
+
+            if (embeddedTexture->mHeight == 0) {
+                stbi_uc *image_data = nullptr;
+
+                image_data = stbi_load_from_memory(
+                    reinterpret_cast<u8 *>(embeddedTexture->pcData),
+                    embeddedTexture->mWidth, &width, &height, &channels, 4);
+
+                texture = sTexturePool.Add(
+                    directory + "/" + str.C_Str(),
+                    std::make_shared<Texture>(image_data, width, height,
+                                              ImageFormat::R8G8B8A8_UNORM));
+
+                stbi_image_free(image_data);
+            } else {
+                texture = sTexturePool.Add(
+                    directory + "/" + str.C_Str(),
+                    std::make_shared<Texture>(
+                        reinterpret_cast<u8 *>(embeddedTexture->pcData),
+                        embeddedTexture->mWidth, embeddedTexture->mHeight,
+                        ImageFormat::R8G8B8A8_UNORM));
+            }
         } else {
-            texture = sTexturePool.Add(texturePath,
-                                       std::make_shared<Texture>(texturePath));
+            std::string texturePath = directory + "/" + str.C_Str();
+            if (sTexturePool.Contains(texturePath)) {
+                texture = sTexturePool.Get(texturePath);
+            } else {
+                texture = sTexturePool.Add(
+                    texturePath, std::make_shared<Texture>(texturePath));
+            }
         }
 
         materialAsset->SetTexture(binding, texture);

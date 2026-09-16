@@ -4,12 +4,15 @@
 #include <vector>
 
 #include "Core/AssetPool.hpp"
-#include "Core/ICamera.h"
 #include "Core/Types.h"
-#include "Graphics/Material.h"
-#include "Graphics/Mesh.h"
 
 namespace SnowEngine {
+class Mesh;
+class Material;
+class CommandBuffer;
+class Pipeline;
+class ICamera;
+
 class Model {
 public:
     void Draw(std::shared_ptr<CommandBuffer> commandBuffer,

@@ -1,13 +1,14 @@
 #pragma once
 
+#include <memory>
+#include <vector>
+
+#include <volk.h>
+
 #include "Graphics/Renderer/RenderPass.h"
-#include "RHI/VkBuffers.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkFramebuffer.h"
 
 namespace SnowEngine::Vulkan {
-class VkSurface;
+class VkCore;
 class VkImage;
 
 struct SubpassAttachmentReferences {

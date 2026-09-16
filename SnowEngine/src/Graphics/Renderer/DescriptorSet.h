@@ -4,10 +4,13 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Texture.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
+class Pipeline;
+class ComputePipeline;
+class Texture;
+
 class DescriptorSet {
 public:
     static DescriptorSet *Create(const Pipeline *pipeline, u32 setIndex,

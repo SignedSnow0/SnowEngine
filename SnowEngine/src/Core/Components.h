@@ -1,15 +1,14 @@
 #pragma once
 
-#include <memory>
 #include <string>
 
-#include <glm/glm.hpp>
-
+#include "Core/AssetPool.hpp"
 #include "Core/Types.h"
 #include "Graphics/Lights.h"
-#include "Graphics/Model.h"
 
 namespace SnowEngine {
+class Model;
+
 struct TagComponent {
     std::string Tag;
 };
@@ -32,6 +31,8 @@ struct ModelComponent {
 };
 
 struct DirectionalLightComponent {
+    DirectionalLightComponent() : Index(static_cast<u32>(-1)) {}
+
     DirectionalLight Light;
     b8 Modified{false};
 
@@ -40,10 +41,12 @@ private:
 
     u32 Index;
 
-    friend class Graphics;
+    friend class LightManager;
 };
 
 struct PointLightComponent {
+    PointLightComponent() : Index(static_cast<u32>(-1)) {}
+
     PointLight Light;
     b8 Modified{false};
 
@@ -52,10 +55,12 @@ private:
 
     u32 Index;
 
-    friend class Graphics;
+    friend class LightManager;
 };
 
 struct SpotLightComponent {
+    SpotLightComponent() : Index(static_cast<u32>(-1)) {}
+
     SpotLight Light;
     b8 Modified{false};
 
@@ -64,6 +69,6 @@ private:
 
     u32 Index;
 
-    friend class Graphics;
+    friend class LightManager;
 };
 } // namespace SnowEngine

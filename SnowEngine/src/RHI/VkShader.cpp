@@ -5,6 +5,8 @@
 #include <shaderc/shaderc.hpp>
 #include <spirv_cross/spirv_glsl.hpp>
 
+#include "RHI/VkCore.h"
+
 namespace SnowEngine::Vulkan {
 shaderc_shader_kind getShadercShaderKind(VkShaderStageFlagBits stage) {
     switch (stage) {

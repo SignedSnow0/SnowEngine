@@ -122,7 +122,8 @@ void GuiLayer::OnRender(f32 dt) {
 
     auto *image = mColorImages[commandBuffer->GetCurrentFrameIndex()].get();
 
-    image->ChangeLayout(commandBuffer, SnowEngine::ImageLayout::ColorAttachment);
+    image->ChangeLayout(commandBuffer,
+                        SnowEngine::ImageLayout::ColorAttachment);
 
     commandBuffer->BeginRendering({{{image}}}, image->GetExtent());
 
@@ -300,8 +301,6 @@ void GuiLayer::DrawTitleBar() {
                     if (SnowEngine::OpenFolderDialog(projectPath)) {
                         mProject = std::make_unique<Project>(
                             Project::Load(projectPath));
-                        SnowEngine::Application::Get()->SetActiveScene(
-                            mProject->ActiveScene());
 
                         std::string projectName =
                             std::filesystem::path(projectPath)

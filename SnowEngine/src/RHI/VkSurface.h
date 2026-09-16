@@ -1,23 +1,20 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
+#include <utility>
 
 #include <volk.h>
 
 #include "Core/IEvent.hpp"
 #include "Core/Types.h"
-#include "Graphics/Renderer/Framebuffer.h"
 #include "Graphics/Renderer/Surface.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
 #include "RHI/VkFramebuffer.h"
-#include "RHI/VkImage.h"
-#include "RHI/VkRenderPass.h"
-
-typedef struct GLFWwindow GLFWwindow;
 
 namespace SnowEngine::Vulkan {
+class VkCore;
+class VkImage;
+class VkRenderPass;
+
 class VkSurface : public Surface {
 public:
     static std::pair<VkSurface *, std::shared_ptr<VkRenderPass>>

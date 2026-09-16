@@ -4,10 +4,12 @@
 
 #include "Core/Logger.h"
 #include "Core/Types.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
+class CommandBuffer;
+struct Vertex;
+class DescriptorSet;
+
 class VertexBuffer {
 public:
     static VertexBuffer *Create(const Vertex *data, u32 count);

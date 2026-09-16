@@ -1,20 +1,19 @@
 #pragma once
 
-#include <vector>
+#include <memory>
 
 #include <imgui.h>
+#include <volk.h>
 
 #include "Core/Types.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Framebuffer.h"
 #include "Graphics/Renderer/Gui.h"
-#include "RHI/VkCommandBuffer.h"
-#include "RHI/VkCore.h"
-#include "RHI/VkDescriptorSet.h"
-#include "RHI/VkRenderPass.h"
-#include "RHI/VkSurface.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
+class VkSurface;
+class VkImage;
+class VkImageSampler;
+
 class VkGui : public Gui {
 public:
     VkGui(std::shared_ptr<VkCore> core, std::shared_ptr<Window> window,

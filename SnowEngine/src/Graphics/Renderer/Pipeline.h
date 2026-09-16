@@ -1,19 +1,17 @@
 #pragma once
 
 #include <memory>
-
-#include <glm/glm.hpp>
+#include <vector>
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Shader.h"
-#include "Graphics/Renderer/Texture.h"
-#include "Graphics/Renderer/Vertex.h"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class RenderPass;
 class DescriptorSet;
+class Shader;
+class CommandBuffer;
 
 class Pipeline {
 public:

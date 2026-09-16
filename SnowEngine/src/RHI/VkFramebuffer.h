@@ -7,11 +7,10 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Framebuffer.h"
-#include "Graphics/Renderer/Texture.h"
-#include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
 
 namespace SnowEngine::Vulkan {
+class VkCore;
 class VkSurface;
 class VkImage;
 class VkRenderPass;

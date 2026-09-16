@@ -1,15 +1,16 @@
 #pragma once
 
 #include <memory>
+#include <type_traits>
+#include <vector>
 
 #include "Core/Types.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Texture.h"
 #include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class Pipeline;
 class Framebuffer;
+class CommandBuffer;
 
 static_assert(std::is_standard_layout_v<ClearValue>,
               "Must maintain C-style layout");

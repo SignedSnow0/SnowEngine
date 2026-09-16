@@ -3,9 +3,19 @@
 #include <cstddef>
 #include <functional>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
-#include "Graphics/Graphics.h"
+#include "Core/ICamera.h"
+#include "Core/Scene.h"
+#include "Graphics/Mesh.h"
+#include "Graphics/Model.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/RenderPass.h"
+#include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 struct PushConstants {

@@ -3,18 +3,16 @@
 #include <memory>
 #include <vector>
 
-#include "Core/ICamera.h"
-#include "Core/Scene.h"
 #include "Core/Types.h"
 #include "Graphics/Lights.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Framebuffer.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/RenderPass.h"
-#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
+class ICamera;
+class Scene;
+class CommandBuffer;
+class Pipeline;
+class Image;
+class ImageSampler;
 struct Camera;
 
 struct CascadeData {

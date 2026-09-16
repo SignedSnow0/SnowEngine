@@ -4,7 +4,6 @@
 #include <string>
 
 #include "Core/Types.h"
-#include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Types.h"
 
 typedef u64 ImTextureID;
@@ -21,21 +20,6 @@ public:
 
 protected:
     ImageSampler() = default;
-};
-
-enum class RenderStage {
-    Graphics,
-    Compute,
-    Present,
-};
-
-enum class ImageLayout {
-    Undefined,
-    General,
-    ShaderReadOnly,
-    ColorAttachment,
-    DepthStencilAttachment,
-    Present,
 };
 
 class Image {

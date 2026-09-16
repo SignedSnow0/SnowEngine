@@ -1,5 +1,7 @@
 #include "VkRenderPass.h"
 
+#include "RHI/VkCommandBuffer.h"
+#include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
 #include "RHI/VkSurface.h"
 #include "RHI/VkUtils.h"

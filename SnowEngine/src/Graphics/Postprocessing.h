@@ -1,13 +1,16 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "Core/Types.h"
-#include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
+class ComputePipeline;
+class DescriptorSet;
+class Texture;
+class CommandBuffer;
+
 struct BloomSettings {
     f32 Threshold{1.0f};
     f32 Radius{0.005f};

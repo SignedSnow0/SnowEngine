@@ -52,150 +52,166 @@ Project Project::Load(const std::filesystem::path &path) {
         project.mScenes.push_back(scene);
         if (sceneNode["active"].as<b8>()) {
             project.mActiveScene = scene;
-        }
 
-        if (sceneNode["settings"]) {
-            auto *graphics = SnowEngine::Application::Get()->GetGraphicsLayer();
+            SnowEngine::Application::Get()->SetActiveScene(scene);
 
-            SnowEngine::SkySettings skySettings;
-            if (sceneNode["settings"]["sky"]) {
-                skySettings.SunPosition =
-                    sceneNode["settings"]["sky"]["sunPosition"].as<vec3>();
-                skySettings.SunIntensity =
-                    sceneNode["settings"]["sky"]["sunIntensity"].as<f32>();
-                skySettings.Time =
-                    sceneNode["settings"]["sky"]["time"].as<f32>();
+            if (sceneNode["settings"]) {
+                auto *graphics =
+                    SnowEngine::Application::Get()->GetGraphicsLayer();
+
+                SnowEngine::SkySettings skySettings;
+                if (sceneNode["settings"]["sky"]) {
+                    skySettings.SunPosition =
+                        sceneNode["settings"]["sky"]["sunPosition"].as<vec3>();
+                    skySettings.SunIntensity =
+                        sceneNode["settings"]["sky"]["sunIntensity"].as<f32>();
+                    skySettings.Time =
+                        sceneNode["settings"]["sky"]["time"].as<f32>();
+                }
+                graphics->SetSkySettings(skySettings);
+
+                SnowEngine::BloomSettings bloomSettings;
+                if (sceneNode["settings"]["bloom"]) {
+                    bloomSettings.Threshold =
+                        sceneNode["settings"]["bloom"]["threshold"].as<f32>();
+                    bloomSettings.Radius =
+                        sceneNode["settings"]["bloom"]["radius"].as<f32>();
+                }
+                graphics->SetBloomSettings(bloomSettings);
+
+                SnowEngine::CompositeSettings compositeSettings;
+                if (sceneNode["settings"]["composite"]) {
+                    compositeSettings.BloomIntensity =
+                        sceneNode["settings"]["composite"]["bloomIntensity"]
+                            .as<f32>();
+
+                    compositeSettings.Exposure =
+                        sceneNode["settings"]["composite"]["exposure"]
+                            .as<f32>();
+                }
+                graphics->SetCompositeSettings(compositeSettings);
+
+                if (sceneNode["settings"]["ambientLight"]) {
+                    SnowEngine::AmbientLight ambientLight;
+                    ambientLight.Color =
+                        sceneNode["settings"]["ambientLight"]["color"]
+                            .as<vec3>();
+                    ambientLight.Intensity =
+                        sceneNode["settings"]["ambientLight"]["intensity"]
+                            .as<f32>();
+                    graphics->SetAmbientLightSettings(ambientLight);
+                }
             }
-            graphics->SetSkySettings(skySettings);
 
-            SnowEngine::BloomSettings bloomSettings;
-            if (sceneNode["settings"]["bloom"]) {
-                bloomSettings.Threshold =
-                    sceneNode["settings"]["bloom"]["threshold"].as<f32>();
-                bloomSettings.Radius =
-                    sceneNode["settings"]["bloom"]["radius"].as<f32>();
+            if (sceneNode["editorCamera"]) {
+                auto editorCamera = reinterpret_cast<SnowEditor::Editor *>(
+                                        SnowEngine::Application::Get())
+                                        ->GetEditorCamera();
+
+                editorCamera->Target =
+                    sceneNode["editorCamera"]["target"].as<vec3>();
+                editorCamera->Distance =
+                    sceneNode["editorCamera"]["distance"].as<f32>();
+                editorCamera->Yaw = sceneNode["editorCamera"]["yaw"].as<f32>();
+                editorCamera->Pitch =
+                    sceneNode["editorCamera"]["pitch"].as<f32>();
+
+                editorCamera->Fov = sceneNode["editorCamera"]["fov"].as<f32>();
+                editorCamera->Width =
+                    sceneNode["editorCamera"]["width"].as<f32>();
+                editorCamera->Height =
+                    sceneNode["editorCamera"]["height"].as<f32>();
             }
-            graphics->SetBloomSettings(bloomSettings);
 
-            SnowEngine::CompositeSettings compositeSettings;
-            if (sceneNode["settings"]["composite"]) {
-                compositeSettings.BloomIntensity =
-                    sceneNode["settings"]["composite"]["bloomIntensity"]
-                        .as<f32>();
+            for (const auto &entityNode : sceneNode["entities"]) {
+                SnowEngine::Entity entity = scene->CreateEntity();
+                for (const auto &componentNode : entityNode) {
+                    std::string componentType =
+                        componentNode.first.as<std::string>();
+                    if (componentType == "tag") {
+                        std::string tag =
+                            componentNode.second.as<std::string>();
+                        entity.AddComponent<SnowEngine::TagComponent>(tag);
+                    } else if (componentType == "transform") {
+                        auto &transform =
+                            entity
+                                .AddComponent<SnowEngine::TransformComponent>();
+                        transform.Position =
+                            componentNode.second["position"].as<vec3>();
+                        transform.Rotation =
+                            componentNode.second["rotation"].as<vec3>();
+                        transform.Scale =
+                            componentNode.second["scale"].as<vec3>();
+                    } else if (componentType == "model") {
+                        std::string modelPath =
+                            componentNode.second.as<std::string>();
 
-                compositeSettings.Exposure =
-                    sceneNode["settings"]["composite"]["exposure"].as<f32>();
-            }
-            graphics->SetCompositeSettings(compositeSettings);
+                        std::filesystem::path absoluteModelPath =
+                            project.mProjectPath / modelPath;
 
-            if (sceneNode["settings"]["ambientLight"]) {
-                SnowEngine::AmbientLight ambientLight;
-                ambientLight.Color =
-                    sceneNode["settings"]["ambientLight"]["color"].as<vec3>();
-                ambientLight.Intensity =
-                    sceneNode["settings"]["ambientLight"]["intensity"]
-                        .as<f32>();
-                graphics->SetAmbientLightSettings(ambientLight);
-            }
-        }
+                        SnowEngine::Asset<SnowEngine::Model> model =
+                            SnowEngine::AssetLoader::LoadModel(
+                                absoluteModelPath.string());
+                        entity.AddComponent<SnowEngine::ModelComponent>(
+                            model, absoluteModelPath.string());
+                    } else if (componentType == "directionalLight") {
+                        SnowEngine::DirectionalLight lightData{
+                            .Direction =
+                                componentNode.second["direction"].as<vec3>(),
+                            .Color = componentNode.second["color"].as<vec3>(),
+                            .Intensity =
+                                componentNode.second["intensity"].as<f32>()};
 
-        if (sceneNode["editorCamera"]) {
-            auto editorCamera = reinterpret_cast<SnowEditor::Editor *>(
-                                    SnowEngine::Application::Get())
-                                    ->GetEditorCamera();
+                        auto light = SnowEngine::Application::Get()
+                                         ->GetGraphicsLayer()
+                                         ->GetLightManager()
+                                         .AddDirectionalLight(lightData);
 
-            editorCamera->Target =
-                sceneNode["editorCamera"]["target"].as<vec3>();
-            editorCamera->Distance =
-                sceneNode["editorCamera"]["distance"].as<f32>();
-            editorCamera->Yaw = sceneNode["editorCamera"]["yaw"].as<f32>();
-            editorCamera->Pitch = sceneNode["editorCamera"]["pitch"].as<f32>();
+                        entity.AddComponent<
+                            SnowEngine::DirectionalLightComponent>(light);
+                    } else if (componentType == "pointLight") {
+                        SnowEngine::PointLight lightData{
+                            .Position =
+                                componentNode.second["position"].as<vec3>(),
+                            .Color = componentNode.second["color"].as<vec3>(),
+                            .Radius = componentNode.second["radius"].as<f32>(),
+                            .Intensity =
+                                componentNode.second["intensity"].as<f32>(),
+                            .Falloff =
+                                componentNode.second["falloff"].as<f32>()};
 
-            editorCamera->Fov = sceneNode["editorCamera"]["fov"].as<f32>();
-            editorCamera->Width = sceneNode["editorCamera"]["width"].as<f32>();
-            editorCamera->Height =
-                sceneNode["editorCamera"]["height"].as<f32>();
-        }
+                        auto light = SnowEngine::Application::Get()
+                                         ->GetGraphicsLayer()
+                                         ->GetLightManager()
+                                         .AddPointLight(lightData);
 
-        for (const auto &entityNode : sceneNode["entities"]) {
-            SnowEngine::Entity entity = scene->CreateEntity();
-            for (const auto &componentNode : entityNode) {
-                std::string componentType =
-                    componentNode.first.as<std::string>();
-                if (componentType == "tag") {
-                    std::string tag = componentNode.second.as<std::string>();
-                    entity.AddComponent<SnowEngine::TagComponent>(tag);
-                } else if (componentType == "transform") {
-                    auto &transform =
-                        entity.AddComponent<SnowEngine::TransformComponent>();
-                    transform.Position =
-                        componentNode.second["position"].as<vec3>();
-                    transform.Rotation =
-                        componentNode.second["rotation"].as<vec3>();
-                    transform.Scale = componentNode.second["scale"].as<vec3>();
-                } else if (componentType == "model") {
-                    std::string modelPath =
-                        componentNode.second.as<std::string>();
+                        entity.AddComponent<SnowEngine::PointLightComponent>(
+                            light);
+                    } else if (componentType == "spotLight") {
+                        SnowEngine::SpotLight lightData{
+                            .Position =
+                                componentNode.second["position"].as<vec3>(),
+                            .Direction =
+                                componentNode.second["direction"].as<vec3>(),
+                            .Color = componentNode.second["color"].as<vec3>(),
+                            .InnerCutoff =
+                                componentNode.second["innerCutoff"].as<f32>(),
+                            .OuterCutoff =
+                                componentNode.second["outerCutoff"].as<f32>(),
+                            .Intensity =
+                                componentNode.second["intensity"].as<f32>(),
+                            .Radius = componentNode.second["radius"].as<f32>(),
+                            .Falloff =
+                                componentNode.second["falloff"].as<f32>()};
 
-                    std::filesystem::path absoluteModelPath =
-                        project.mProjectPath / modelPath;
+                        auto light = SnowEngine::Application::Get()
+                                         ->GetGraphicsLayer()
+                                         ->GetLightManager()
+                                         .AddSpotLight(lightData);
 
-                    SnowEngine::Asset<SnowEngine::Model> model =
-                        SnowEngine::AssetLoader::LoadModel(
-                            absoluteModelPath.string());
-                    entity.AddComponent<SnowEngine::ModelComponent>(
-                        model, absoluteModelPath.string());
-                } else if (componentType == "directionalLight") {
-                    auto light = SnowEngine::Application::Get()
-                                     ->GetGraphicsLayer()
-                                     ->AddDirectionalLight();
-                    light.Light.Direction =
-                        componentNode.second["direction"].as<vec3>();
-                    light.Light.Color =
-                        componentNode.second["color"].as<vec3>();
-                    light.Light.Intensity =
-                        componentNode.second["intensity"].as<f32>();
-
-                    entity.AddComponent<SnowEngine::DirectionalLightComponent>(
-                        light);
-                } else if (componentType == "pointLight") {
-                    auto light = SnowEngine::Application::Get()
-                                     ->GetGraphicsLayer()
-                                     ->AddPointLight();
-                    light.Light.Position =
-                        componentNode.second["position"].as<vec3>();
-                    light.Light.Color =
-                        componentNode.second["color"].as<vec3>();
-                    light.Light.Radius =
-                        componentNode.second["radius"].as<f32>();
-                    light.Light.Intensity =
-                        componentNode.second["intensity"].as<f32>();
-                    light.Light.Falloff =
-                        componentNode.second["falloff"].as<f32>();
-
-                    entity.AddComponent<SnowEngine::PointLightComponent>(light);
-                } else if (componentType == "spotLight") {
-                    auto light = SnowEngine::Application::Get()
-                                     ->GetGraphicsLayer()
-                                     ->AddSpotLight();
-                    light.Light.Position =
-                        componentNode.second["position"].as<vec3>();
-                    light.Light.Direction =
-                        componentNode.second["direction"].as<vec3>();
-                    light.Light.Color =
-                        componentNode.second["color"].as<vec3>();
-                    light.Light.InnerCutoff =
-                        componentNode.second["innerCutoff"].as<f32>();
-                    light.Light.OuterCutoff =
-                        componentNode.second["outerCutoff"].as<f32>();
-                    light.Light.Intensity =
-                        componentNode.second["intensity"].as<f32>();
-                    light.Light.Radius =
-                        componentNode.second["radius"].as<f32>();
-                    light.Light.Falloff =
-                        componentNode.second["falloff"].as<f32>();
-
-                    entity.AddComponent<SnowEngine::SpotLightComponent>(light);
+                        entity.AddComponent<SnowEngine::SpotLightComponent>(
+                            light);
+                    }
                 }
             }
         }

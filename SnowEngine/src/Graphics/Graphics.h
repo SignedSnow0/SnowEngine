@@ -3,24 +3,26 @@
 #include <memory>
 #include <vector>
 
-#include <glm/glm.hpp>
-
-#include "Core/ICamera.h"
+#include "Core/IEvent.hpp"
 #include "Core/ILayer.h"
 #include "Core/Types.h"
+#include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Postprocessing.h"
 #include "Graphics/RenderGraph.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Framebuffer.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/RenderPass.h"
-#include "Graphics/Renderer/Surface.h"
-#include "Graphics/Renderer/Texture.h"
 #include "Graphics/ShadowMapping.h"
 
 namespace SnowEngine {
+struct DirectionalLightComponent;
+class Application;
+class ICamera;
+class Scene;
+class Texture;
+class Image;
+class DescriptorSet;
+class Pipeline;
+class ComputePipeline;
+
 struct SkySettings {
     mat4 InverseViewProjection;
     vec3 SunPosition{0.0f, 1.0f, 0.2f};
@@ -32,10 +34,6 @@ struct CompositeSettings {
     f32 BloomIntensity{1.0f};
     f32 Exposure{1.0f};
 };
-
-struct DirectionalLightComponent;
-struct PointLightComponent;
-struct SpotLightComponent;
 
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 
@@ -68,15 +66,10 @@ public:
         return mRenderGraph.GetTexture(mCompositeHandle, frameIndex);
     }
 
-    DirectionalLightComponent AddDirectionalLight();
-    PointLightComponent AddPointLight();
-    SpotLightComponent AddSpotLight();
-    void RemoveDirectionalLight(DirectionalLightComponent &lightComponent);
-    void RemovePointLight(PointLightComponent &lightComponent);
-    void RemoveSpotLight(SpotLightComponent &lightComponent);
     AmbientLight GetAmbientLightSettings() const { return mAmbientLight; }
     void SetAmbientLightSettings(const AmbientLight &ambientLight);
     ShadowMapping *GetShadowMapping() { return &mShadowMapping; }
+    LightManager &GetLightManager() { return mLightManager; }
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -96,53 +89,49 @@ private:
     void OnResize(uvec2 newSize);
     void RebuildRenderGraph();
 
+    void OnSceneChanged(const Application *app,
+                        const std::shared_ptr<Scene> &scene);
+
     SceneResizedEvent *mFramebufferResizedEvent;
     u32 mResizedSubscriptionId;
-
     uvec2 mFramebufferSize;
 
+    RenderGraph::RenderGraph mRenderGraph;
     RenderGraph::ResourceID mSceneColorHandle{0};
     RenderGraph::ResourceID mSceneDepthHandle{0};
     RenderGraph::ResourceID mShadowMapHandle{0};
     RenderGraph::ResourceID mBloomHandle{0};
     RenderGraph::ResourceID mCompositeHandle{0};
 
+    ShadowMapping mShadowMapping;
+    std::vector<std::shared_ptr<Texture>> mShadowMapTextures;
+    std::vector<std::unique_ptr<UniformBuffer<CascadeData>>>
+        mCascadeDataUniformBuffers;
+
+    LightManager mLightManager;
+    std::shared_ptr<ICamera> mCamera{nullptr};
+    AmbientLight mAmbientLight;
+    SkySettings mSkySettings;
+    DirectionalLightComponent *mSkyDirectionalLight{nullptr};
+
     std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
     std::vector<std::unique_ptr<UniformBuffer<CameraVert>>>
         mCameraUniformBuffers;
     std::vector<std::unique_ptr<UniformBuffer<CameraFrag>>>
         mCameraFragUniformBuffers;
-    std::shared_ptr<ICamera> mCamera{nullptr};
-
-    AmbientLight mAmbientLight;
     std::unique_ptr<UniformBuffer<AmbientLight>> mAmbientLightUniformBuffer;
-
-    std::unique_ptr<StorageBuffer<DirectionalLight>>
-        mDirectionalLightStorageBuffer;
-    std::unique_ptr<StorageBuffer<PointLight>> mPointLightStorageBuffer;
-    std::unique_ptr<StorageBuffer<SpotLight>> mSpotLightStorageBuffer;
-
-    SkySettings mSkySettings;
-    DirectionalLightComponent *mSkyDirectionalLight;
-
     std::shared_ptr<Pipeline> mSkyPipeline;
     std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
-
     std::vector<std::shared_ptr<Texture>> mSceneTextures;
-    std::vector<std::shared_ptr<Texture>> mShadowMapTextures;
-    std::vector<std::shared_ptr<Texture>> mBloomTextures;
-
-    ShadowMapping mShadowMapping;
-    std::vector<std::unique_ptr<UniformBuffer<CascadeData>>>
-        mCascadeDataUniformBuffers;
 
     BloomPass mBloomPass;
+    std::vector<std::shared_ptr<Texture>> mBloomTextures;
 
     CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
 
-    RenderGraph::RenderGraph mRenderGraph;
+    std::shared_ptr<Scene> mScene;
 };
 } // namespace SnowEngine

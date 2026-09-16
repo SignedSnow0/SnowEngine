@@ -8,41 +8,21 @@
 #include "Core/Components.h"
 #include "Core/Logger.h"
 #include "Core/Profiler.h"
+#include "Core/Scene.h"
+#include "Core/Window.h"
+#include "Core/ILayer.h"
+#include "Graphics/Graphics.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Surface.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
 Application *Application::sInstance{nullptr};
 
-void OnDirectionalLightRemoved(Entity entity) {
-    DirectionalLightComponent &lightComponent =
-        entity.GetComponent<DirectionalLightComponent>();
-    SnowEngine::Application::Get()->GetGraphicsLayer()->RemoveDirectionalLight(
-        lightComponent);
-}
-
-void OnPointLightRemoved(Entity entity) {
-    PointLightComponent &lightComponent =
-        entity.GetComponent<PointLightComponent>();
-    SnowEngine::Application::Get()->GetGraphicsLayer()->RemovePointLight(
-        lightComponent);
-}
-
-void OnSpotLightRemoved(Entity entity) {
-    SpotLightComponent &lightComponent =
-        entity.GetComponent<SpotLightComponent>();
-    SnowEngine::Application::Get()->GetGraphicsLayer()->RemoveSpotLight(
-        lightComponent);
-}
-
 void Application::SetActiveScene(const std::shared_ptr<Scene> &scene) {
     mScene = scene;
 
-    mScene->GlobalOnRemove<DirectionalLightComponent,
-                           &OnDirectionalLightRemoved>();
-
-    mScene->GlobalOnRemove<PointLightComponent, &OnPointLightRemoved>();
-
-    mScene->GlobalOnRemove<SpotLightComponent, &OnSpotLightRemoved>();
+    mSceneChangedEvent(this, mScene);
 }
 
 void Application::Init(ApplicationSettings settings) {

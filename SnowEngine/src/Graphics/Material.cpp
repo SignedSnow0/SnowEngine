@@ -1,12 +1,16 @@
 #include "Material.h"
 
 #include "Core/Application.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/Surface.h"
 
 namespace SnowEngine {
 Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex, bool isPbr)
     : mPipeline(pipeline), mIsPbr(isPbr), mMaterialSettings(mIsPbr) {
     auto vkCore = Application::Get()->GetGraphicsCore();
     u32 count = Application::Get()->GetSurface()->GetImageCount();
+    mImageCount = count;
 
     mDescriptorSet = std::unique_ptr<DescriptorSet>(
         DescriptorSet::Create(pipeline.Get(), setIndex, count));

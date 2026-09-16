@@ -4,18 +4,23 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
-#include "Graphics/Material.h"
-#include "Graphics/Model.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Shader.h"
 
 class aiNode;
 struct aiScene;
 class aiMesh;
 struct aiMaterial;
+struct aiScene;
 enum aiTextureType;
 
 namespace SnowEngine {
+class Mesh;
+class Material;
+class Model;
+class Shader;
+class Texture;
+class Pipeline;
+enum class ShaderStage;
+
 /**
  *@brief The AssetLoader is a collection of static methods used to import assets
  * that are expensive.
@@ -43,6 +48,7 @@ private:
                                           const std::string &directory);
     static b8 LoadTextureInMaterial(Asset<Material> &materialAsset,
                                     const aiTextureType type,
+                                    const aiScene *scene,
                                     const aiMaterial *material,
                                     const std::string &directory,
                                     const std::string &binding);

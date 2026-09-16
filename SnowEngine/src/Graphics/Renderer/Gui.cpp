@@ -2,6 +2,7 @@
 
 #include "Core/Application.h"
 #include "RHI/VkGui.h"
+#include "RHI/VkSurface.h"
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine {

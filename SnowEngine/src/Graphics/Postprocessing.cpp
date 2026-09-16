@@ -1,6 +1,13 @@
 #include "PostProcessing.h"
 
+#include "Core/Application.h"
 #include "Core/AssetLoader.h"
+#include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/Surface.h"
+#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
 BloomPass::BloomPass(u32 mipLevels) : mBloomMipLevels(mipLevels) {

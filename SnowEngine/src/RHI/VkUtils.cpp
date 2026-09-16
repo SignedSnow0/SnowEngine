@@ -2,6 +2,9 @@
 
 #include <vulkan/vk_enum_string_helper.h>
 
+#include "Graphics/Renderer/Vertex.h"
+#include "RHI/VkCore.h"
+
 namespace SnowEngine::Vulkan {
 VkFormat ConvertVertexAttributeTypeToVkFormat(VertexAttributeType type) {
     switch (type) {

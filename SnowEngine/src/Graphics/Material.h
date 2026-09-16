@@ -4,14 +4,15 @@
 #include <string>
 #include <unordered_map>
 
-#include "Core/Application.h"
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
 #include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
+class Pipeline;
+class Texture;
+class CommandBuffer;
+
 struct PbrMaterialSettings {
     alignas(16) vec3 Color{1.0f, 1.0f, 1.0f};
     f32 _padding0{0.0f};
@@ -63,8 +64,7 @@ public:
     template <typename T>
     void SetUniformBuffer(const std::string &binding,
                           UniformBuffer<T> *buffer) {
-        for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
-             i++) {
+        for (u32 i = 0; i < mImageCount; i++) {
             mDescriptorSet->BindUniformBuffer(binding, buffer, i);
         }
     }
@@ -73,6 +73,7 @@ private:
     Asset<Pipeline> mPipeline;
     std::shared_ptr<DescriptorSet> mDescriptorSet;
     bool mIsPbr;
+    u32 mImageCount{1};
 
     MaterialSettings mMaterialSettings;
     std::unique_ptr<UniformBuffer<DefaultMaterialSettings>>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include <volk.h>
@@ -8,7 +9,10 @@
 
 #include "Core/Logger.h"
 #include "Core/Types.h"
-#include "Core/Window.h"
+
+namespace SnowEngine {
+class Window;
+}
 
 namespace SnowEngine::Vulkan {
 #define VK_CHECK(f)                                                            \

@@ -1,10 +1,11 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
-#include "Core/Logger.h"
 #include "Core/Types.h"
 
 namespace SnowEngine {
@@ -24,7 +25,7 @@ public:
     const TAsset *Get() const { return mAsset.get(); }
     u64 GetId() const { return mId; }
 
-    bool operator==(const Asset<TAsset> &other) const {
+    b8 operator==(const Asset<TAsset> &other) const {
         if (!IsValid() || !other.IsValid()) {
             return false;
         }
@@ -75,7 +76,7 @@ public:
         return Asset<TAsset>();
     }
 
-    bool Contains(const std::string &key) {
+    b8 Contains(const std::string &key) {
         std::lock_guard<std::mutex> lock(mMutex);
         auto it = mAssets.find(key);
         if (it != mAssets.end()) {
