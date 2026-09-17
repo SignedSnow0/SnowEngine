@@ -1,6 +1,8 @@
 #pragma once
 
+#include <entt/entt.hpp>
 #include <memory>
+#include <unordered_map>
 
 #include "Graphics/Lights.h"
 #include "Graphics/Renderer/Buffers.hpp"
@@ -44,13 +46,24 @@ public:
     void RemoveSpotLight(const SpotLightComponent &lightComponent);
 
 private:
+    void OnDirectionalLightCreated(Entity entity);
+    void OnPointLightCreated(Entity entity);
+    void OnSpotLightCreated(Entity entity);
+
     void OnDirectionalLightRemoved(Entity entity);
     void OnPointLightRemoved(Entity entity);
     void OnSpotLightRemoved(Entity entity);
 
+    void OnTransformModified(Entity entity);
     void OnDirectionalLightModified(Entity entity);
     void OnPointLightModified(Entity entity);
     void OnSpotLightModified(Entity entity);
+
+    std::unordered_map<u32, entt::entity> mDirectionalLightEntities;
+    std::unordered_map<u32, entt::entity> mPointLightEntities;
+    std::unordered_map<u32, entt::entity> mSpotLightEntities;
+
+    Scene *mScene{nullptr};
 
     std::unique_ptr<StorageBuffer<DirectionalLight>> mDirectionalLights;
     std::unique_ptr<StorageBuffer<PointLight>> mPointLights;

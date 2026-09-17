@@ -207,6 +207,9 @@ void GuiLayer::OnRender(f32 dt) {
                 transformComponent.Position = translation;
                 transformComponent.Rotation = rotation;
                 transformComponent.Scale = scale;
+
+                selectedEntity
+                    .NotifyComponentModified<SnowEngine::TransformComponent>();
             }
         }
 

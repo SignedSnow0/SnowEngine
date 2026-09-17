@@ -171,6 +171,14 @@ public:
         mImpl->Update(data, index * sizeof(T), count * sizeof(T));
     }
 
+    /**
+     *@brief Removes the element at the given index using swap-with-last
+     * semantics: the last element is copied into the freed slot, keeping the
+     * remaining elements in place.
+     *
+     * Note: The caller is responsible for keeping any external indices in sync
+     * with the element that moved into @param index.
+     */
     void Remove(u32 index) {
         if (index >= mCount) {
             LOG_WARNING(
@@ -179,8 +187,8 @@ public:
         }
 
         if (index < mCount - 1) {
-            mImpl->CopyTo(mImpl.get(), (index + 1) * sizeof(T),
-                          index * sizeof(T), (mCount - index - 1) * sizeof(T));
+            mImpl->CopyTo(mImpl.get(), (mCount - 1) * sizeof(T),
+                          index * sizeof(T), sizeof(T));
         }
 
         mCount--;

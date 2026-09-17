@@ -12,6 +12,12 @@ LightManager::LightManager()
       mSpotLights(StorageBuffer<SpotLight>::Create(1024)) {}
 
 void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
+    mScene = scene.get();
+
+    mDirectionalLightEntities.clear();
+    mPointLightEntities.clear();
+    mSpotLightEntities.clear();
+
     mDirectionalLights = std::unique_ptr<StorageBuffer<DirectionalLight>>(
         StorageBuffer<DirectionalLight>::Create(1024));
     mPointLights = std::unique_ptr<StorageBuffer<PointLight>>(
@@ -19,12 +25,21 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
     mSpotLights = std::unique_ptr<StorageBuffer<SpotLight>>(
         StorageBuffer<SpotLight>::Create(1024));
 
+    scene->GlobalOnUpdate<TransformComponent,
+                          &LightManager::OnTransformModified>(this);
     scene->GlobalOnUpdate<DirectionalLightComponent,
                           &LightManager::OnDirectionalLightModified>(this);
     scene->GlobalOnUpdate<PointLightComponent,
                           &LightManager::OnPointLightModified>(this);
     scene->GlobalOnUpdate<SpotLightComponent,
                           &LightManager::OnSpotLightModified>(this);
+
+    scene->GlobalOnCreate<DirectionalLightComponent,
+                          &LightManager::OnDirectionalLightCreated>(this);
+    scene->GlobalOnCreate<PointLightComponent,
+                          &LightManager::OnPointLightCreated>(this);
+    scene->GlobalOnCreate<SpotLightComponent,
+                          &LightManager::OnSpotLightCreated>(this);
 
     scene->GlobalOnRemove<DirectionalLightComponent,
                           &LightManager::OnDirectionalLightRemoved>(this);
@@ -100,15 +115,91 @@ void LightManager::UpdateSpotLight(const SpotLightComponent &light) {
 
 void LightManager::RemoveDirectionalLight(
     const DirectionalLightComponent &lightComponent) {
-    mDirectionalLights->Remove(lightComponent.Index);
+    u32 removedIndex = lightComponent.Index;
+    u32 lastIndex = mDirectionalLights->GetCount() - 1;
+
+    mDirectionalLights->Remove(removedIndex);
+
+    if (removedIndex == lastIndex) {
+        mDirectionalLightEntities.erase(removedIndex);
+        return;
+    }
+
+    auto it = mDirectionalLightEntities.find(lastIndex);
+    if (it != mDirectionalLightEntities.end()) {
+        entt::entity movedHandle = it->second;
+        mDirectionalLightEntities.erase(it);
+        mDirectionalLightEntities[removedIndex] = movedHandle;
+
+        Entity movedEntity = mScene->GetEntity(movedHandle);
+        movedEntity.GetComponent<DirectionalLightComponent>().Index =
+            removedIndex;
+    }
 }
 
 void LightManager::RemovePointLight(const PointLightComponent &lightComponent) {
-    mPointLights->Remove(lightComponent.Index);
+    u32 removedIndex = lightComponent.Index;
+    u32 lastIndex = mPointLights->GetCount() - 1;
+
+    mPointLights->Remove(removedIndex);
+
+    if (removedIndex == lastIndex) {
+        mPointLightEntities.erase(removedIndex);
+        return;
+    }
+
+    auto it = mPointLightEntities.find(lastIndex);
+    if (it != mPointLightEntities.end()) {
+        entt::entity movedHandle = it->second;
+        mPointLightEntities.erase(it);
+        mPointLightEntities[removedIndex] = movedHandle;
+
+        Entity movedEntity = mScene->GetEntity(movedHandle);
+        movedEntity.GetComponent<PointLightComponent>().Index = removedIndex;
+    }
 }
 
 void LightManager::RemoveSpotLight(const SpotLightComponent &lightComponent) {
-    mSpotLights->Remove(lightComponent.Index);
+    u32 removedIndex = lightComponent.Index;
+    u32 lastIndex = mSpotLights->GetCount() - 1;
+
+    mSpotLights->Remove(removedIndex);
+
+    if (removedIndex == lastIndex) {
+        mSpotLightEntities.erase(removedIndex);
+        return;
+    }
+
+    auto it = mSpotLightEntities.find(lastIndex);
+    if (it != mSpotLightEntities.end()) {
+        entt::entity movedHandle = it->second;
+        mSpotLightEntities.erase(it);
+        mSpotLightEntities[removedIndex] = movedHandle;
+
+        Entity movedEntity = mScene->GetEntity(movedHandle);
+        movedEntity.GetComponent<SpotLightComponent>().Index = removedIndex;
+    }
+}
+
+void LightManager::OnDirectionalLightCreated(Entity entity) {
+    DirectionalLightComponent &lightComponent =
+        entity.GetComponent<DirectionalLightComponent>();
+
+    mDirectionalLightEntities[lightComponent.Index] = entity.GetHandle();
+}
+
+void LightManager::OnPointLightCreated(Entity entity) {
+    PointLightComponent &lightComponent =
+        entity.GetComponent<PointLightComponent>();
+
+    mPointLightEntities[lightComponent.Index] = entity.GetHandle();
+}
+
+void LightManager::OnSpotLightCreated(Entity entity) {
+    SpotLightComponent &lightComponent =
+        entity.GetComponent<SpotLightComponent>();
+
+    mSpotLightEntities[lightComponent.Index] = entity.GetHandle();
 }
 
 void LightManager::OnDirectionalLightRemoved(Entity entity) {
@@ -130,6 +221,37 @@ void LightManager::OnSpotLightRemoved(Entity entity) {
         entity.GetComponent<SpotLightComponent>();
 
     RemoveSpotLight(lightComponent);
+}
+
+void LightManager::OnTransformModified(Entity entity) {
+    if (entity.HasComponent<DirectionalLightComponent>()) {
+        const auto &transform = entity.GetComponent<TransformComponent>();
+        auto &lightComponent = entity.GetComponent<DirectionalLightComponent>();
+        lightComponent.Light.Direction = transform.Direction();
+
+        UpdateDirectionalLight(lightComponent);
+    } else if (entity.HasComponent<PointLightComponent>()) {
+        const auto &transform = entity.GetComponent<TransformComponent>();
+        auto &lightComponent = entity.GetComponent<PointLightComponent>();
+        lightComponent.Light.Position = transform.Position;
+
+        u32 maxScale = std::max(transform.Scale.x,
+                                std::max(transform.Scale.y, transform.Scale.z));
+        lightComponent.Light.Radius = maxScale;
+
+        UpdatePointLight(lightComponent);
+    } else if (entity.HasComponent<SpotLightComponent>()) {
+        const auto &transform = entity.GetComponent<TransformComponent>();
+        auto &lightComponent = entity.GetComponent<SpotLightComponent>();
+        lightComponent.Light.Position = transform.Position;
+        lightComponent.Light.Direction = transform.Direction();
+
+        u32 maxScale = std::max(transform.Scale.x,
+                                std::max(transform.Scale.y, transform.Scale.z));
+        lightComponent.Light.Radius = maxScale;
+
+        UpdateSpotLight(lightComponent);
+    }
 }
 
 void LightManager::OnDirectionalLightModified(Entity entity) {

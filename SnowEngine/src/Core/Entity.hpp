@@ -24,6 +24,10 @@ public:
         return mRegistry.patch<TComponent>(mHandle, std::forward<F>(func));
     }
 
+    template <typename TComponent> void NotifyComponentModified() {
+        mRegistry.patch<TComponent>(mHandle);
+    }
+
     template <typename TComponent> void ModifyComponent() {
         mRegistry.patch<TComponent>(mHandle);
     }
@@ -41,6 +45,8 @@ public:
     void RemoveComponent(TComponent &...components) {
         mRegistry.remove<TComponent...>(mHandle);
     }
+
+    entt::entity GetHandle() const { return mHandle; }
 
     template <typename TComponent, typename F> void OnCreate(F &&callback) {
         mRegistry.on_construct<TComponent>().connect(

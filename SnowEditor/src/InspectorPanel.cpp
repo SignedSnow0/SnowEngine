@@ -31,6 +31,10 @@ b8 DrawComponent(SnowEngine::Entity entity,
         ImGui::PopID();
     }
 
+    if (modified) {
+        entity.NotifyComponentModified<SnowEngine::TagComponent>();
+    }
+
     return modified;
 }
 
@@ -73,6 +77,10 @@ b8 DrawComponent(SnowEngine::Entity entity,
 
             ImGui::EndTable();
         }
+    }
+
+    if (modified) {
+        entity.NotifyComponentModified<SnowEngine::TransformComponent>();
     }
 
     return modified;
@@ -223,6 +231,10 @@ b8 DrawComponent(SnowEngine::Entity entity,
         }
     }
 
+    if (modified) {
+        entity.NotifyComponentModified<SnowEngine::ModelComponent>();
+    }
+
     return modified;
 }
 
@@ -254,6 +266,11 @@ b8 DrawComponent(SnowEngine::Entity entity,
             ImGui::PopID();
 
             ImGui::EndTable();
+
+            if (modified) {
+                entity.NotifyComponentModified<
+                    SnowEngine::DirectionalLightComponent>();
+            }
         }
     }
 
@@ -278,15 +295,6 @@ b8 DrawComponent(SnowEngine::Entity entity,
             modified |= Controls::Color("", component.Light.Color);
             ImGui::PopID();
 
-            ImGui::PushID("Radius");
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::Text("Radius");
-            ImGui::TableNextColumn();
-            modified |=
-                Controls::Scalar("", component.Light.Radius, 10.0f, 1.0f, 0.0f);
-            ImGui::PopID();
-
             ImGui::PushID("Intensity");
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -306,6 +314,11 @@ b8 DrawComponent(SnowEngine::Entity entity,
             ImGui::PopID();
 
             ImGui::EndTable();
+
+            if (modified) {
+                entity
+                    .NotifyComponentModified<SnowEngine::PointLightComponent>();
+            }
         }
     }
 
@@ -347,15 +360,6 @@ b8 DrawComponent(SnowEngine::Entity entity,
                                          0.01f, 0.0f, 1.0f);
             ImGui::PopID();
 
-            ImGui::PushID("Radius");
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::Text("Radius");
-            ImGui::TableNextColumn();
-            modified |=
-                Controls::Scalar("", component.Light.Radius, 15.0f, 1.0f, 0.0f);
-            ImGui::PopID();
-
             ImGui::PushID("Intensity");
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -375,6 +379,11 @@ b8 DrawComponent(SnowEngine::Entity entity,
             ImGui::PopID();
 
             ImGui::EndTable();
+
+            if (modified) {
+                entity
+                    .NotifyComponentModified<SnowEngine::SpotLightComponent>();
+            }
         }
     }
 
@@ -402,22 +411,16 @@ void InspectorPanel::Render(
         if (entity.HasComponent<SnowEngine::DirectionalLightComponent>()) {
             auto &light =
                 entity.GetComponent<SnowEngine::DirectionalLightComponent>();
-            if (DrawComponent(entity, light)) {
-                light.Modified = true;
-            }
+            DrawComponent(entity, light);
         }
         if (entity.HasComponent<SnowEngine::PointLightComponent>()) {
             auto &light =
                 entity.GetComponent<SnowEngine::PointLightComponent>();
-            if (DrawComponent(entity, light)) {
-                light.Modified = true;
-            }
+            DrawComponent(entity, light);
         }
         if (entity.HasComponent<SnowEngine::SpotLightComponent>()) {
             auto &light = entity.GetComponent<SnowEngine::SpotLightComponent>();
-            if (DrawComponent(entity, light)) {
-                light.Modified = true;
-            }
+            DrawComponent(entity, light);
         }
     }
 

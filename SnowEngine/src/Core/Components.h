@@ -34,7 +34,6 @@ struct DirectionalLightComponent {
     DirectionalLightComponent() : Index(static_cast<u32>(-1)) {}
 
     DirectionalLight Light;
-    b8 Modified{false};
 
 private:
     DirectionalLightComponent(u32 index) : Index(index) {}
@@ -48,7 +47,6 @@ struct PointLightComponent {
     PointLightComponent() : Index(static_cast<u32>(-1)) {}
 
     PointLight Light;
-    b8 Modified{false};
 
 private:
     PointLightComponent(u32 index) : Index(index) {}
@@ -62,7 +60,6 @@ struct SpotLightComponent {
     SpotLightComponent() : Index(static_cast<u32>(-1)) {}
 
     SpotLight Light;
-    b8 Modified{false};
 
 private:
     SpotLightComponent(u32 index) : Index(index) {}
