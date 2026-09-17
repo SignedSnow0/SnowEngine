@@ -1,5 +1,12 @@
 #include "VkCore.h"
 
+#define VMA_STATIC_VULKAN_FUNCTIONS 0
+#define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
+#define VMA_VULKAN_VERSION 1004000
+#include <volk.h>
+#define VMA_IMPLEMENTATION
+#include <vk_mem_alloc.h>
+
 #include <iostream>
 #include <set>
 
@@ -42,7 +49,8 @@ debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
 VkCore::VkCore(std::weak_ptr<Window> window) {
     VK_CHECK(volkInitialize());
 
-    CreateInstance();
+    u32 apiVersion = VK_API_VERSION_1_4;
+    CreateInstance(apiVersion);
 
     VkSurfaceKHR surface;
     if (glfwCreateWindowSurface(mInstance, window.lock()->NativeWindow(),
@@ -61,9 +69,13 @@ VkCore::VkCore(std::weak_ptr<Window> window) {
     CreateLogicalDevice(requiredExtensions);
 
     CreateInstantCommandBuffer();
+
+    CreateAllocator(apiVersion);
 }
 
 VkCore::~VkCore() {
+    vmaDestroyAllocator(mAllocator);
+
     vkDestroyCommandPool(mDevice, mInstantCommandPool, nullptr);
 
     vkDestroyDebugUtilsMessengerEXT(mInstance, mDebugMessenger, nullptr);
@@ -97,7 +109,7 @@ void VkCore::SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn) {
     vkQueueWaitIdle(mGraphicsQueue.Queue);
 }
 
-void VkCore::CreateInstance() {
+void VkCore::CreateInstance(u32 apiVersion) {
     std::vector<const char *> requiredLayers = {"VK_LAYER_KHRONOS_validation"};
 
     std::vector<const char *> requiredExtensions = {
@@ -140,7 +152,7 @@ void VkCore::CreateInstance() {
         .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
         .pEngineName = "SnowEngine",
         .engineVersion = VK_MAKE_VERSION(1, 0, 0),
-        .apiVersion = VK_API_VERSION_1_4,
+        .apiVersion = apiVersion,
     };
 
     VkInstanceCreateInfo createInfo{
@@ -289,6 +301,23 @@ void VkCore::CreateInstantCommandBuffer() {
 
     VK_CHECK(
         vkAllocateCommandBuffers(mDevice, &allocInfo, &mInstantCommandBuffer));
+}
+
+void VkCore::CreateAllocator(u32 apiVersion) {
+    VmaVulkanFunctions vulkanFunctions{
+        .vkGetInstanceProcAddr = vkGetInstanceProcAddr,
+        .vkGetDeviceProcAddr = vkGetDeviceProcAddr,
+    };
+
+    VmaAllocatorCreateInfo allocatorInfo{
+        .physicalDevice = mPhysicalDevice,
+        .device = mDevice,
+        .pVulkanFunctions = &vulkanFunctions,
+        .instance = mInstance,
+        .vulkanApiVersion = apiVersion,
+    };
+
+    VK_CHECK(vmaCreateAllocator(&allocatorInfo, &mAllocator));
 }
 
 b8 VkCore::AreInstanceExtensionsSupported(

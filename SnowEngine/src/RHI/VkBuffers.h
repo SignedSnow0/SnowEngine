@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include <vk_mem_alloc.h>
 #include <volk.h>
 
 #include "Core/Types.h"
@@ -13,23 +14,27 @@ class VkCore;
 class VkBuffer {
 public:
     VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
-             VkBufferUsageFlags usage, VkMemoryPropertyFlags properties);
+             VkBufferUsageFlags usage,
+             VmaAllocationCreateFlags allocationFlags = 0,
+             VkMemoryPropertyFlags requiredFlags = 0);
     ~VkBuffer();
 
     inline ::VkBuffer GetBuffer() const { return mBuffer; }
-    inline VkDeviceMemory GetMemory() const { return mBufferMemory; }
-    inline VkDeviceSize GetSize() const { return mSize; }
+    inline VmaAllocation GetAllocation() const { return mAllocation; }
+    inline void *GetMappedData() const { return mMappedData; }
 
 protected:
     std::shared_ptr<VkCore> mCore;
 
-    ::VkBuffer mBuffer;
-    VkDeviceMemory mBufferMemory;
-    VkDeviceSize mSize;
+    VmaAllocation mAllocation;
+    VkDeviceSize mSize{0};
+    ::VkBuffer mBuffer{VK_NULL_HANDLE};
+    void *mMappedData{nullptr};
 
 private:
     void CreateBuffer(VkBufferUsageFlags usage,
-                      VkMemoryPropertyFlags properties);
+                      VmaAllocationCreateFlags allocationFlags,
+                      VkMemoryPropertyFlags requiredFlags);
 };
 
 class VkVertexBuffer : public VkBuffer, public VertexBuffer {

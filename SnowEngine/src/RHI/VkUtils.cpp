@@ -233,39 +233,6 @@ void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
     });
 }
 
-u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 typeFilter,
-                   VkMemoryPropertyFlags properties) {
-    VkPhysicalDeviceMemoryProperties memProperties;
-    vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
-
-    for (u32 i = 0; i < memProperties.memoryTypeCount; i++) {
-        if ((typeFilter & (1 << i)) &&
-            (memProperties.memoryTypes[i].propertyFlags & properties) ==
-                properties) {
-            return i;
-        }
-    }
-
-    LOG_ERROR("Failed to find suitable memory type!");
-    return 0;
-}
-
-VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
-                              VkMemoryPropertyFlags properties,
-                              VkMemoryRequirements memRequirements) {
-    u32 memoryTypeIndex = FindMemoryType(
-        physicalDevice, memRequirements.memoryTypeBits, properties);
-
-    VkMemoryAllocateInfo allocInfo{};
-    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocInfo.allocationSize = memRequirements.size;
-    allocInfo.memoryTypeIndex = memoryTypeIndex;
-
-    VkDeviceMemory deviceMemory;
-    VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &deviceMemory));
-    return deviceMemory;
-}
-
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout, u32 baseMipLevel,

@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include <vk_mem_alloc.h>
 #include <volk.h>
 #include <vulkan/vk_enum_string_helper.h>
 
@@ -43,15 +44,18 @@ public:
     inline Queue GetPresentQueue() const { return mPresentQueue; }
     inline Queue GetComputeQueue() const { return mComputeQueue; }
 
+    inline VmaAllocator GetAllocator() const { return mAllocator; }
+
     void WaitIdle() const;
     void SubmitInstantCommand(std::function<void(::VkCommandBuffer)> fn);
 
 private:
-    void CreateInstance();
+    void CreateInstance(u32 apiVersion);
     void PickPhysicalDevice(VkSurfaceKHR surface,
                             std::vector<const char *> requiredExtensions);
     void CreateLogicalDevice(std::vector<const char *> requiredExtensions);
     void CreateInstantCommandBuffer();
+    void CreateAllocator(u32 apiVersion);
 
     b8 AreInstanceExtensionsSupported(
         const std::vector<const char *> &requiredExtensions);
@@ -74,5 +78,7 @@ private:
     Queue mGraphicsQueue;
     Queue mPresentQueue;
     Queue mComputeQueue;
+
+    VmaAllocator mAllocator;
 };
 } // namespace SnowEngine::Vulkan

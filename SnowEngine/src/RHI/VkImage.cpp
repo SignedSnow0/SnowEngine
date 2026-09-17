@@ -19,7 +19,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     }
     mImageLayouts = std::vector<VkImageLayout>(mMipLevels, layout);
 
-    CreateImage(usage);
+    AllocateImage(usage);
 
     if (mipLevels > 1) {
         TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -46,7 +46,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    CreateImage(usage);
+    AllocateImage(usage);
 
     TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, mMipLevels,
@@ -56,15 +56,17 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
 
     VkDeviceSize imageSize = width * height * 4 * mArrayLayers;
 
-    VkBuffer stagingBuffer(mCore, imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkBuffer stagingBuffer(
+        mCore, imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
-    void *mappedData;
-    VK_CHECK(vkMapMemory(mCore->GetDevice(), stagingBuffer.GetMemory(), 0,
-                         imageSize, 0, &mappedData));
-    memcpy(mappedData, data, static_cast<size_t>(imageSize));
-    vkUnmapMemory(mCore->GetDevice(), stagingBuffer.GetMemory());
+    void *mappedData = stagingBuffer.GetMappedData();
+    if (mappedData) {
+        memcpy(mappedData, data, static_cast<size_t>(imageSize));
+    }
 
     CopyBufferToImage(mCore, stagingBuffer.GetBuffer(), mImage, width, height);
 
@@ -107,9 +109,8 @@ VkImage::~VkImage() {
         }
     }
 
-    if (mImageMemory != VK_NULL_HANDLE) {
-        vkDestroyImage(device, mImage, nullptr);
-        vkFreeMemory(device, mImageMemory, nullptr);
+    if (mAllocation != VK_NULL_HANDLE) {
+        vmaDestroyImage(mCore->GetAllocator(), mImage, mAllocation);
     }
 }
 
@@ -186,7 +187,7 @@ void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           mImageLayouts[0], 0, mMipLevels, mArrayLayers);
 }
 
-void VkImage::CreateImage(VkImageUsageFlags usage) {
+void VkImage::AllocateImage(VkImageUsageFlags usage) {
     VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
@@ -201,17 +202,12 @@ void VkImage::CreateImage(VkImageUsageFlags usage) {
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
 
-    VK_CHECK(vkCreateImage(mCore->GetDevice(), &imageInfo, nullptr, &mImage));
+    VmaAllocationCreateInfo allocInfo{
+        .usage = VMA_MEMORY_USAGE_AUTO,
+    };
 
-    VkMemoryRequirements memRequirements;
-    vkGetImageMemoryRequirements(mCore->GetDevice(), mImage, &memRequirements);
-
-    VkMemoryPropertyFlags properties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-    mImageMemory =
-        AllocateMemory(mCore->GetPhysicalDevice(), mCore->GetDevice(),
-                       properties, memRequirements);
-
-    VK_CHECK(vkBindImageMemory(mCore->GetDevice(), mImage, mImageMemory, 0));
+    VK_CHECK(vmaCreateImage(mCore->GetAllocator(), &imageInfo, &allocInfo,
+                            &mImage, &mAllocation, nullptr));
 }
 
 void VkImage::CreateImageView(VkImageUsageFlags usage, b8 separateViews) {

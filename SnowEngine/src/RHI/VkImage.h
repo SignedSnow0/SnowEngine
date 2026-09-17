@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 
+#include <vk_mem_alloc.h>
 #include <volk.h>
 
 #include "Core/Types.h"
@@ -53,7 +54,7 @@ public:
     inline VkFormat GetFormat() const { return mFormat; }
 
 private:
-    void CreateImage(VkImageUsageFlags usage);
+    void AllocateImage(VkImageUsageFlags usage);
     void CreateImageView(VkImageUsageFlags usage, b8 separateViews);
 
     std::shared_ptr<VkCore> mCore;
@@ -71,6 +72,6 @@ private:
     std::vector<VkImageView> mLayerImageViews;
     std::vector<VkImageView> mMipImageViews;
 
-    VkDeviceMemory mImageMemory{VK_NULL_HANDLE};
+    VmaAllocation mAllocation{VK_NULL_HANDLE};
 };
 } // namespace SnowEngine::Vulkan

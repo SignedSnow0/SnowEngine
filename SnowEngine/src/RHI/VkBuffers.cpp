@@ -8,18 +8,20 @@
 
 namespace SnowEngine::Vulkan {
 VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
-                   VkBufferUsageFlags usage, VkMemoryPropertyFlags properties)
+                   VkBufferUsageFlags usage,
+                   VmaAllocationCreateFlags allocationFlags,
+                   VkMemoryPropertyFlags requiredFlags)
     : mCore(core), mSize(size) {
-    CreateBuffer(usage, properties);
+    CreateBuffer(usage, allocationFlags, requiredFlags);
 }
 
 VkBuffer::~VkBuffer() {
-    vkDestroyBuffer(mCore->GetDevice(), mBuffer, nullptr);
-    vkFreeMemory(mCore->GetDevice(), mBufferMemory, nullptr);
+    vmaDestroyBuffer(mCore->GetAllocator(), mBuffer, mAllocation);
 }
 
 void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
-                            VkMemoryPropertyFlags properties) {
+                            VmaAllocationCreateFlags allocationFlags,
+                            VkMemoryPropertyFlags requiredFlags) {
     VkBufferCreateInfo bufferInfo{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = mSize,
@@ -27,38 +29,37 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
 
-    VK_CHECK(
-        vkCreateBuffer(mCore->GetDevice(), &bufferInfo, nullptr, &mBuffer));
+    VmaAllocationCreateInfo allocInfo{
+        .flags = allocationFlags,
+        .usage = VMA_MEMORY_USAGE_AUTO,
+        .requiredFlags = requiredFlags,
+    };
 
-    VkMemoryRequirements memRequirements;
-    vkGetBufferMemoryRequirements(mCore->GetDevice(), mBuffer,
-                                  &memRequirements);
-
-    mBufferMemory =
-        AllocateMemory(mCore->GetPhysicalDevice(), mCore->GetDevice(),
-                       properties, memRequirements);
-
-    VK_CHECK(vkBindBufferMemory(mCore->GetDevice(), mBuffer, mBufferMemory, 0));
+    VmaAllocationInfo allocInfoOut{};
+    VK_CHECK(vmaCreateBuffer(mCore->GetAllocator(), &bufferInfo, &allocInfo,
+                             &mBuffer, &mAllocation, &allocInfoOut));
+    mMappedData = allocInfoOut.pMappedData;
 }
 
 VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
                                u32 count)
     : VkBuffer(core, sizeof(Vertex) * count,
                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT),
       mCount(count) {
     VkDeviceSize bufferSize = sizeof(Vertex) * count;
 
-    VkBuffer stagingBuffer(core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkBuffer stagingBuffer(
+        core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
-    void *mappedData;
-    vkMapMemory(core->GetDevice(), stagingBuffer.GetMemory(), 0, bufferSize, 0,
-                &mappedData);
-    memcpy(mappedData, data, static_cast<size_t>(bufferSize));
-    vkUnmapMemory(core->GetDevice(), stagingBuffer.GetMemory());
+    void *mappedData = stagingBuffer.GetMappedData();
+    if (mappedData) {
+        memcpy(mappedData, data, static_cast<size_t>(bufferSize));
+    }
 
     CopyBuffer(core, stagingBuffer.GetBuffer(), mBuffer, bufferSize);
 }
@@ -89,20 +90,21 @@ VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const u32 *data,
                              u32 count)
     : VkBuffer(core, sizeof(u32) * count,
                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT),
       mCount(count) {
     VkDeviceSize bufferSize = sizeof(u32) * count;
 
-    VkBuffer stagingBuffer(core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkBuffer stagingBuffer(
+        core, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
-    void *mappedData;
-    vkMapMemory(core->GetDevice(), stagingBuffer.GetMemory(), 0, bufferSize, 0,
-                &mappedData);
-    memcpy(mappedData, data, static_cast<size_t>(bufferSize));
-    vkUnmapMemory(core->GetDevice(), stagingBuffer.GetMemory());
+    void *mappedData = stagingBuffer.GetMappedData();
+    if (mappedData) {
+        memcpy(mappedData, data, static_cast<size_t>(bufferSize));
+    }
 
     CopyBuffer(core, stagingBuffer.GetBuffer(), mBuffer, bufferSize);
 }
@@ -128,43 +130,37 @@ void VkIndexBuffer::DrawIndexed(
 
 VkUniformBuffer::VkUniformBuffer(std::shared_ptr<VkCore> core, u32 size)
     : VkBuffer(core, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                   VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {}
+               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
 
 VkUniformBuffer::VkUniformBuffer(std::shared_ptr<VkCore> core, const void *data,
                                  u32 size)
     : VkBuffer(core, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                   VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {
+               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {
     Update(data, size);
 }
 
 void VkUniformBuffer::Update(const void *data, u32 size) {
-    void *mappedData;
-    vkMapMemory(mCore->GetDevice(), mBufferMemory, 0, mSize, 0, &mappedData);
-    memcpy(mappedData, data, static_cast<size_t>(size));
-    vkUnmapMemory(mCore->GetDevice(), mBufferMemory);
+    memcpy(mMappedData, data, static_cast<size_t>(size));
 }
 
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size)
     : VkBuffer(core, size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                   VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {}
+               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
 
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data,
                                  u32 size)
     : VkBuffer(core, size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                   VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) {
+               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {
     Update(data, 0, size);
 }
 
 void VkStorageBuffer::Update(const void *data, u32 offset, u32 size) {
-    void *mappedData;
-    vkMapMemory(mCore->GetDevice(), mBufferMemory, offset, size, 0,
-                &mappedData);
-    memcpy(mappedData, data, static_cast<size_t>(size));
-    vkUnmapMemory(mCore->GetDevice(), mBufferMemory);
+    memcpy(static_cast<u8 *>(mMappedData) + offset, data,
+           static_cast<size_t>(size));
 }
 
 void VkStorageBuffer::CopyTo(const StorageBufferImpl *dst, u32 srcOffset,

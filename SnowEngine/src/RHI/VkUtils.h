@@ -31,11 +31,6 @@ void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 VkDeviceSize srcOffset = 0, VkDeviceSize dstOffset = 0);
 void CopyBufferToImage(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                        ::VkImage dstImage, u32 width, u32 height);
-u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 typeFilter,
-                   VkMemoryPropertyFlags properties);
-VkDeviceMemory AllocateMemory(VkPhysicalDevice physicalDevice, VkDevice device,
-                              VkMemoryPropertyFlags properties,
-                              VkMemoryRequirements memRequirements);
 void TransitionImageLayout(std::shared_ptr<VkCore> core, ::VkImage image,
                            VkFormat format, VkImageLayout oldLayout,
                            VkImageLayout newLayout, u32 baseMipLevel,

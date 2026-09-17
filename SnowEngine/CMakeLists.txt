@@ -72,6 +72,7 @@ target_include_directories(${PROJECT_NAME}
     "${CMAKE_CURRENT_SOURCE_DIR}/external/meshoptimizer/src"
     "$ENV{VULKAN_SDK}/Include"
     "$ENV{VULKAN_SDK}/Include/Volk"
+    "$ENV{VULKAN_SDK}/Include/vma"
 )
 
 if(MSVC)
