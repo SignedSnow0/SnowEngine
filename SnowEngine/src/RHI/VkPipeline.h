@@ -52,9 +52,16 @@ public:
     inline VkDescriptorSetLayout GetDescriptorSetLayout(u32 setIndex) const {
         return mDescriptorSetLayouts.at(setIndex);
     }
+    b8 IsVariableIndexing(u32 setIndex) const;
+    u32 GetMaxVariableDescriptorCount(u32 setIndex) const;
+    b8 HasUpdateAfterBind(u32 setIndex) const;
     inline const std::map<u32, VkDescriptorSetLayoutBinding> &
     GetDescriptorSetLayoutBindings(u32 setIndex) const {
         return mDescriptorSetLayoutBindings.at(setIndex);
+    }
+    inline const std::map<u32, VkDescriptorBindingFlags> &
+    GetDescriptorSetBindingFlags(u32 setIndex) const {
+        return mDescriptorSetBindingFlags.at(setIndex);
     }
     inline const std::map<std::string, std::pair<u32, u32>> &
     GetBindingMap() const {
@@ -81,6 +88,8 @@ protected:
     std::vector<VkDescriptorSetLayout> mDescriptorSetLayouts;
     std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
+    std::map<u32, std::map<u32, VkDescriptorBindingFlags>>
+        mDescriptorSetBindingFlags;
     std::map<std::string, std::pair<u32, u32>> mBindingMap;
 
     std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>

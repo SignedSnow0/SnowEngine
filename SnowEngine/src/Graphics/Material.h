@@ -6,7 +6,6 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
-#include "Graphics/Renderer/DescriptorSet.h"
 
 namespace SnowEngine {
 class Pipeline;
@@ -15,9 +14,8 @@ class CommandBuffer;
 
 struct PbrMaterialSettings {
     alignas(16) vec3 Color{1.0f, 1.0f, 1.0f};
-    f32 _padding0{0.0f};
-    alignas(16) vec3 EmissiveColor{0.0f, 0.0f, 0.0f};
     f32 MetallicFactor{1.0f};
+    alignas(16) vec3 EmissiveColor{0.0f, 0.0f, 0.0f};
     f32 RoughnessFactor{1.0f};
     f32 EmissiveFactor{0.0f};
 };
@@ -42,9 +40,10 @@ union MaterialSettings {
 
 class Material {
 public:
-    Material(const Asset<Pipeline> &pipeline, u32 setIndex, bool isPbr);
+    Material(const Asset<Pipeline> &pipeline, u32 setIndex, b8 isPbr);
 
     b8 IsPbr() const { return mIsPbr; }
+    u32 GetMaterialIndex() const { return mMaterialIndex; }
     MaterialSettings &GetMaterialSettings() { return mMaterialSettings; }
     void SetMaterialSettings(const PbrMaterialSettings &settings);
     void SetMaterialSettings(const DefaultMaterialSettings &settings);
@@ -61,25 +60,12 @@ public:
 
     void SetTexture(const std::string &binding, Asset<Texture> texture);
 
-    template <typename T>
-    void SetUniformBuffer(const std::string &binding,
-                          UniformBuffer<T> *buffer) {
-        for (u32 i = 0; i < mImageCount; i++) {
-            mDescriptorSet->BindUniformBuffer(binding, buffer, i);
-        }
-    }
-
 private:
     Asset<Pipeline> mPipeline;
-    std::shared_ptr<DescriptorSet> mDescriptorSet;
-    bool mIsPbr;
-    u32 mImageCount{1};
+    b8 mIsPbr;
+    u32 mMaterialIndex{0};
 
     MaterialSettings mMaterialSettings;
-    std::unique_ptr<UniformBuffer<DefaultMaterialSettings>>
-        mDefaultMaterialSettingsBuffer;
-    std::unique_ptr<UniformBuffer<PbrMaterialSettings>>
-        mPbrMaterialSettingsBuffer;
     std::unordered_map<std::string, Asset<Texture>> mBoundTextures;
 };
 } // namespace SnowEngine

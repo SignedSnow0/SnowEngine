@@ -9,6 +9,7 @@
 #include "Core/Profiler.h"
 #include "Core/Scene.h"
 #include "Graphics/Material.h"
+#include "Graphics/MaterialManager.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/Model.h"
 #include "Graphics/Renderer/CommandBuffer.h"
@@ -36,6 +37,7 @@ struct DrawData {
         u32 numDirectionalLights;
         u32 numPointLights;
         u32 numSpotLights;
+        u32 materialIndex;
     } fragmentPushConstants;
 };
 
@@ -50,14 +52,11 @@ void SortDrawData(std::vector<DrawData> &drawData) {
               });
 }
 
-void DrawMinBindings(
-    const std::shared_ptr<CommandBuffer> &commandBuffer,
-    const std::shared_ptr<DescriptorSet> &descriptorSet,
-    const std::vector<DrawData> &drawData,
-    const DrawData::FragmentPushConstants &fragmentPushConstants,
-    const std::shared_ptr<ICamera> &camera) {
+void DrawMinBindings(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                     const std::shared_ptr<DescriptorSet> &descriptorSet,
+                     const std::vector<DrawData> &drawData,
+                     const std::shared_ptr<ICamera> &camera) {
     Asset<Pipeline> currentPipeline;
-    Asset<Material> currentMaterial;
     Asset<Mesh> currentMesh;
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
 
@@ -71,12 +70,13 @@ void DrawMinBindings(
 
             currentPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
                                                frameIndex);
-        }
 
-        if (data.material != currentMaterial) {
-            currentMaterial = data.material;
-
-            currentMaterial->Bind(commandBuffer);
+            const std::shared_ptr<DescriptorSet> &materialDescriptorSet =
+                MaterialManager::Get().GetDescriptorSet(currentPipeline);
+            if (materialDescriptorSet) {
+                currentPipeline->BindDescriptorSet(
+                    commandBuffer, materialDescriptorSet, frameIndex);
+            }
         }
 
         if (data.mesh != currentMesh) {
@@ -90,7 +90,7 @@ void DrawMinBindings(
                                       sizeof(DrawData::VertexPushConstants));
 
         currentPipeline->PushConstant(commandBuffer, "FragmentPushConstants",
-                                      &fragmentPushConstants,
+                                      &data.fragmentPushConstants,
                                       sizeof(DrawData::FragmentPushConstants));
 
         currentMesh->Draw(commandBuffer, currentPipeline.Get());
@@ -112,7 +112,9 @@ void FlattenModel(const Asset<Model> &model, const mat4 &parentTransform,
             pipeline, material, mesh,
             DrawData::VertexPushConstants{
                 parentTransform, glm::transpose(glm::inverse(parentTransform)),
-                mesh->GetMeshletCount()}};
+                mesh->GetMeshletCount()},
+            DrawData::FragmentPushConstants{0, 0, 0,
+                                            material->GetMaterialIndex()}};
 
         drawList.push_back(cmd);
     }
@@ -392,8 +394,16 @@ void Graphics::RebuildRenderGraph() {
                 fragmentPushConstants.numSpotLights =
                     mLightManager.GetSpotLightCount();
 
-                DrawMinBindings(cmd, mGlobalDescriptorSet, drawData,
-                                fragmentPushConstants, mCamera);
+                for (auto &data : drawData) {
+                    data.fragmentPushConstants.numDirectionalLights =
+                        fragmentPushConstants.numDirectionalLights;
+                    data.fragmentPushConstants.numPointLights =
+                        fragmentPushConstants.numPointLights;
+                    data.fragmentPushConstants.numSpotLights =
+                        fragmentPushConstants.numSpotLights;
+                }
+
+                DrawMinBindings(cmd, mGlobalDescriptorSet, drawData, mCamera);
             }
 
             mSkyPipeline->Bind(cmd, passData.extent, {0, 0});

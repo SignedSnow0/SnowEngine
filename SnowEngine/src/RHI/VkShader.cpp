@@ -153,10 +153,24 @@ void VkShader::CreateDescriptorSetLayoutBindings(
 
         std::string resourceName = glslCompiler.get_name(resource.base_type_id);
 
+        auto &type = glslCompiler.get_type(resource.type_id);
+
+        u32 descriptorCount = 1;
+        if (!type.array.empty()) {
+            if (type.array[0] == 0 || !type.array_size_literal[0]) {
+                descriptorCount = MaxBindlessDescriptorCount;
+                mDescriptorBindingFlags[set][binding] =
+                    VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+                    VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+            } else {
+                descriptorCount = type.array[0];
+            }
+        }
+
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
         layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        layoutBinding.descriptorCount = 1;
+        layoutBinding.descriptorCount = descriptorCount;
         layoutBinding.stageFlags = mStage;
         bindings.push_back(layoutBinding);
 
@@ -172,11 +186,25 @@ void VkShader::CreateDescriptorSetLayoutBindings(
 
         std::string resourceName = glslCompiler.get_name(resource.id);
 
+        auto &type = glslCompiler.get_type(resource.type_id);
+
+        u32 descriptorCount = 1;
+        if (!type.array.empty()) {
+            if (type.array[0] == 0 || !type.array_size_literal[0]) {
+                descriptorCount = MaxBindlessDescriptorCount;
+                mDescriptorBindingFlags[set][binding] =
+                    VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+                    VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+            } else {
+                descriptorCount = type.array[0];
+            }
+        }
+
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
         layoutBinding.descriptorType =
             VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        layoutBinding.descriptorCount = 1;
+        layoutBinding.descriptorCount = descriptorCount;
         layoutBinding.stageFlags = mStage;
         bindings.push_back(layoutBinding);
 
@@ -192,10 +220,24 @@ void VkShader::CreateDescriptorSetLayoutBindings(
 
         std::string resourceName = glslCompiler.get_name(resource.base_type_id);
 
+        auto &type = glslCompiler.get_type(resource.type_id);
+
+        u32 descriptorCount = 1;
+        if (!type.array.empty()) {
+            if (type.array[0] == 0 || !type.array_size_literal[0]) {
+                descriptorCount = MaxBindlessDescriptorCount;
+                mDescriptorBindingFlags[set][binding] =
+                    VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+                    VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+            } else {
+                descriptorCount = type.array[0];
+            }
+        }
+
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
         layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        layoutBinding.descriptorCount = 1;
+        layoutBinding.descriptorCount = descriptorCount;
         layoutBinding.stageFlags = mStage;
         bindings.push_back(layoutBinding);
 
@@ -211,10 +253,24 @@ void VkShader::CreateDescriptorSetLayoutBindings(
 
         std::string resourceName = glslCompiler.get_name(resource.id);
 
+        auto &type = glslCompiler.get_type(resource.type_id);
+
+        u32 descriptorCount = 1;
+        if (!type.array.empty()) {
+            if (type.array[0] == 0 || !type.array_size_literal[0]) {
+                descriptorCount = MaxBindlessDescriptorCount;
+                mDescriptorBindingFlags[set][binding] =
+                    VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+                    VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+            } else {
+                descriptorCount = type.array[0];
+            }
+        }
+
         VkDescriptorSetLayoutBinding layoutBinding = {};
         layoutBinding.binding = binding;
         layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-        layoutBinding.descriptorCount = 1;
+        layoutBinding.descriptorCount = descriptorCount;
         layoutBinding.stageFlags = mStage;
         bindings.push_back(layoutBinding);
 

@@ -111,8 +111,10 @@ void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
 
 VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
                                  const VkPipeline *pipeline, u32 setIndex,
-                                 u32 count)
-    : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex) {
+                                 u32 count, u32 maxVariableDescriptorCount)
+    : mVkCore(vkCore), mPipeline(pipeline), mSetIndex(setIndex),
+      mIsVariableDescriptorCount(pipeline->IsVariableIndexing(setIndex)),
+      mMaxVariableDescriptorCount(maxVariableDescriptorCount) {
     CreateDescriptorPool(count);
     CreateDescriptorSets(count);
     CreateBindingMap();
@@ -123,6 +125,13 @@ VkDescriptorSet::~VkDescriptorSet() {
 }
 
 void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
+                                  ImageLayout layout,
+                                  std::optional<u32> mipLevel) const {
+    BindTexture(binding, 0, texture, frameIndex, layout, mipLevel);
+}
+
+void VkDescriptorSet::BindTexture(u32 binding, u32 arrayElement,
+                                  Texture *texture, u32 frameIndex,
                                   ImageLayout layout,
                                   std::optional<u32> mipLevel) const {
     const auto *vkImage =
@@ -144,7 +153,7 @@ void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .dstSet = mDescriptorSets[frameIndex],
         .dstBinding = binding,
-        .dstArrayElement = 0,
+        .dstArrayElement = arrayElement,
         .descriptorCount = 1,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .pImageInfo = &imageInfo,
@@ -152,6 +161,21 @@ void VkDescriptorSet::BindTexture(u32 binding, Texture *texture, u32 frameIndex,
 
     vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
                            nullptr);
+}
+
+void VkDescriptorSet::BindTexture(const std::string &binding, u32 arrayElement,
+                                  Texture *texture, u32 frameIndex,
+                                  ImageLayout layout,
+                                  std::optional<u32> mipLevel) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for texture: {}", binding);
+        return;
+    }
+
+    u32 bindingIndex = it->second;
+    BindTexture(bindingIndex, arrayElement, texture, frameIndex, layout,
+                mipLevel);
 }
 
 void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
@@ -170,6 +194,12 @@ void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
 void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
                                 ImageLayout layout,
                                 std::optional<u32> mipLevel) const {
+    BindImage(binding, 0, image, frameIndex, layout, mipLevel);
+}
+
+void VkDescriptorSet::BindImage(u32 binding, u32 arrayElement, Image *image,
+                                u32 frameIndex, ImageLayout layout,
+                                std::optional<u32> mipLevel) const {
     const auto *vkImage = reinterpret_cast<const VkImage *>(image);
 
     VkDescriptorImageInfo imageInfo{
@@ -186,7 +216,7 @@ void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .dstSet = mDescriptorSets[frameIndex],
         .dstBinding = binding,
-        .dstArrayElement = 0,
+        .dstArrayElement = arrayElement,
         .descriptorCount = 1,
         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
         .pImageInfo = &imageInfo,
@@ -194,6 +224,19 @@ void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
 
     vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
                            nullptr);
+}
+
+void VkDescriptorSet::BindImage(const std::string &binding, u32 arrayElement,
+                                Image *image, u32 frameIndex, ImageLayout layout,
+                                std::optional<u32> mipLevel) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for image: {}", binding);
+        return;
+    }
+
+    u32 bindingIndex = it->second;
+    BindImage(bindingIndex, arrayElement, image, frameIndex, layout, mipLevel);
 }
 
 void VkDescriptorSet::BindImage(const std::string &binding, Image *image,
@@ -313,6 +356,10 @@ void VkDescriptorSet::CreateDescriptorPool(u32 count) {
         .pPoolSizes = poolSizes.data(),
     };
 
+    if (mPipeline->HasUpdateAfterBind(mSetIndex)) {
+        poolInfo.flags |= VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+    }
+
     VK_CHECK(vkCreateDescriptorPool(mVkCore->GetDevice(), &poolInfo, nullptr,
                                     &mDescriptorPool));
 }
@@ -323,8 +370,24 @@ void VkDescriptorSet::CreateDescriptorSets(u32 count) {
         layouts[i] = mPipeline->GetDescriptorSetLayout(mSetIndex);
     }
 
+    u32 variableDescriptorCount = mMaxVariableDescriptorCount;
+    if (mIsVariableDescriptorCount && variableDescriptorCount == 0) {
+        variableDescriptorCount =
+            mPipeline->GetMaxVariableDescriptorCount(mSetIndex);
+    }
+
+    std::vector<u32> descriptorCounts(count, variableDescriptorCount);
+
+    VkDescriptorSetVariableDescriptorCountAllocateInfo variableInfo{
+        .sType =
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO,
+        .descriptorSetCount = count,
+        .pDescriptorCounts = descriptorCounts.data(),
+    };
+
     VkDescriptorSetAllocateInfo allocInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .pNext = mIsVariableDescriptorCount ? &variableInfo : nullptr,
         .descriptorPool = mDescriptorPool,
         .descriptorSetCount = count,
         .pSetLayouts = layouts.data(),

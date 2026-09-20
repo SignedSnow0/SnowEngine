@@ -1,41 +1,15 @@
 #include "Material.h"
 
 #include "Core/Application.h"
+#include "Core/Logger.h"
+#include "Graphics/MaterialManager.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Surface.h"
 
 namespace SnowEngine {
-Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex, bool isPbr)
+Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex, b8 isPbr)
     : mPipeline(pipeline), mIsPbr(isPbr), mMaterialSettings(mIsPbr) {
-    auto vkCore = Application::Get()->GetGraphicsCore();
-    u32 count = Application::Get()->GetSurface()->GetImageCount();
-    mImageCount = count;
-
-    mDescriptorSet = std::unique_ptr<DescriptorSet>(
-        DescriptorSet::Create(pipeline.Get(), setIndex, count));
-
-    if (mIsPbr) {
-        mPbrMaterialSettingsBuffer =
-            std::unique_ptr<UniformBuffer<PbrMaterialSettings>>(
-                UniformBuffer<PbrMaterialSettings>::Create(
-                    &mMaterialSettings.Pbr));
-
-        for (u32 i = 0; i < count; i++) {
-            mDescriptorSet->BindUniformBuffer(
-                "MaterialSettings", mPbrMaterialSettingsBuffer.get(), i);
-        }
-    } else {
-        mDefaultMaterialSettingsBuffer =
-            std::unique_ptr<UniformBuffer<DefaultMaterialSettings>>(
-                UniformBuffer<DefaultMaterialSettings>::Create(
-                    &mMaterialSettings.Default));
-
-        for (u32 i = 0; i < count; i++) {
-            mDescriptorSet->BindUniformBuffer(
-                "MaterialSettings", mDefaultMaterialSettingsBuffer.get(), i);
-        }
-    }
+    mMaterialIndex = MaterialManager::Get().RegisterMaterial(pipeline, isPbr);
 }
 
 void Material::SetMaterialSettings(const PbrMaterialSettings &settings) {
@@ -46,7 +20,7 @@ void Material::SetMaterialSettings(const PbrMaterialSettings &settings) {
     }
 
     mMaterialSettings.Pbr = settings;
-    mPbrMaterialSettingsBuffer->Update(&mMaterialSettings.Pbr);
+    MaterialManager::Get().SetPbrMaterialSettings(mMaterialIndex, settings);
 }
 
 void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
@@ -57,19 +31,21 @@ void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
     }
 
     mMaterialSettings.Default = settings;
-    mDefaultMaterialSettingsBuffer->Update(&mMaterialSettings.Default);
+    MaterialManager::Get().SetDefaultMaterialSettings(mMaterialIndex, settings);
 }
 
 void Material::Bind(std::shared_ptr<CommandBuffer> commandBuffer) const {
-    mPipeline->BindDescriptorSet(commandBuffer, mDescriptorSet,
-                                 commandBuffer->GetCurrentFrameIndex());
+    const std::shared_ptr<DescriptorSet> &descriptorSet =
+        MaterialManager::Get().GetDescriptorSet(mPipeline);
+    if (descriptorSet) {
+        mPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
+                                     commandBuffer->GetCurrentFrameIndex());
+    }
 }
 
 void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {
-    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
-         i++) {
-        mDescriptorSet->BindTexture(binding, texture.Get(), i);
-    }
+    MaterialManager::Get().SetTexture(mPipeline, mMaterialIndex, binding,
+                                      texture.Get());
 
     mBoundTextures[binding] = texture;
 }

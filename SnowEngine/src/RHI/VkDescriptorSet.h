@@ -35,8 +35,8 @@ private:
 class VkDescriptorSet : public DescriptorSet {
 public:
     VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
-                    const Vulkan::VkPipeline *pipeline, u32 setIndex,
-                    u32 count);
+                    const Vulkan::VkPipeline *pipeline, u32 setIndex, u32 count,
+                    u32 maxVariableDescriptorCount);
     ~VkDescriptorSet();
 
     inline ::VkDescriptorSet GetDescriptorSet(u32 index) const {
@@ -53,11 +53,27 @@ public:
                      ImageLayout layout = ImageLayout::Undefined,
                      std::optional<u32> mipLevel = std::nullopt) const override;
 
+    void BindTexture(u32 binding, u32 arrayElement, Texture *texture,
+                     u32 frameIndex,
+                     ImageLayout layout = ImageLayout::Undefined,
+                     std::optional<u32> mipLevel = std::nullopt) const override;
+    void BindTexture(const std::string &binding, u32 arrayElement,
+                     Texture *texture, u32 frameIndex,
+                     ImageLayout layout = ImageLayout::Undefined,
+                     std::optional<u32> mipLevel = std::nullopt) const override;
+
     void BindImage(u32 binding, Image *image, u32 frameIndex,
                    ImageLayout layout = ImageLayout::Undefined,
                    std::optional<u32> mipLevel = std::nullopt) const override;
     void BindImage(const std::string &binding, Image *image, u32 frameIndex,
                    ImageLayout layout = ImageLayout::Undefined,
+                   std::optional<u32> mipLevel = std::nullopt) const override;
+
+    void BindImage(u32 binding, u32 arrayElement, Image *image, u32 frameIndex,
+                   ImageLayout layout = ImageLayout::Undefined,
+                   std::optional<u32> mipLevel = std::nullopt) const override;
+    void BindImage(const std::string &binding, u32 arrayElement, Image *image,
+                   u32 frameIndex, ImageLayout layout = ImageLayout::Undefined,
                    std::optional<u32> mipLevel = std::nullopt) const override;
 
 protected:
@@ -89,5 +105,8 @@ private:
     std::map<std::string, u32> mBindingMap;
     std::vector<::VkDescriptorSet> mDescriptorSets;
     VkDescriptorPool mDescriptorPool;
+
+    b8 mIsVariableDescriptorCount;
+    u32 mMaxVariableDescriptorCount;
 };
 } // namespace SnowEngine::Vulkan

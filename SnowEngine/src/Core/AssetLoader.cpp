@@ -1,7 +1,7 @@
 #include "AssetLoader.h"
 
+#include <array>
 #include <filesystem>
-#include <set>
 
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>
@@ -21,11 +21,7 @@
 namespace SnowEngine {
 struct DefaultTexture {
     std::string binding;
-    u8 defaultValue;
-
-    bool operator<(const DefaultTexture &other) const {
-        return binding < other.binding;
-    }
+    u8 rgba[4];
 };
 
 const char *GetMaterialTextureBindingStr(const aiTextureType type) {
@@ -238,13 +234,6 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
 
         LoadPbrMaterialSettings(materialAsset, material);
 
-        std::set<DefaultTexture> requiredTextures = {
-            {"uAlbedoMap", 255},
-            {"uNormalMap", 255},
-            {"uMetallicRoughnessMap", 255},
-            {"uAmbientOcclusionMap", 255},
-            {"uEmissionMap", 0}};
-
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
             if (material->GetTextureCount(textureType) == 0) {
@@ -258,45 +247,12 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                 continue;
             }
 
-            if (LoadTextureInMaterial(materialAsset, textureType, scene,
-                                      material, directory, binding)) {
-                std::erase_if(requiredTextures,
-                              [binding](const DefaultTexture &it) {
-                                  return it.binding == binding;
-                              });
-            }
-        }
-
-        for (const auto &requiredTexture : requiredTextures) {
-            LOG_INFO("Required texture '{}' not found for PBR material "
-                     "'{}'. Using default texture.",
-                     requiredTexture.binding, materialName.C_Str());
-
-            Asset<Texture> defaultTexture = Asset<Texture>();
-            std::string defaultTexturePath =
-                "default" + requiredTexture.binding;
-
-            if (sTexturePool.Contains(defaultTexturePath)) {
-                defaultTexture = sTexturePool.Get(defaultTexturePath);
-            } else {
-                constexpr u32 width = 32;
-                constexpr u32 height = 32;
-                std::vector<u8> whitePixelData(width * height * 4,
-                                               requiredTexture.defaultValue);
-
-                defaultTexture =
-                    sTexturePool.Add(defaultTexturePath,
-                                     std::make_shared<Texture>(
-                                         whitePixelData.data(), width, height,
-                                         ImageFormat::R8G8B8A8_UNORM));
-            }
-
-            materialAsset->SetTexture(requiredTexture.binding, defaultTexture);
+            LoadTextureInMaterial(materialAsset, textureType, scene, material,
+                                  directory, binding);
         }
     } else {
         materialAsset = CreateBlinnPhongMaterial(materialName.C_Str());
 
-        std::set<DefaultTexture> requiredTextures = {{"uAlbedoMap", 255}};
         for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
             aiTextureType textureType = static_cast<aiTextureType>(i);
             if (material->GetTextureCount(textureType) == 0) {
@@ -311,40 +267,8 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
                 continue;
             }
 
-            if (LoadTextureInMaterial(materialAsset, textureType, scene,
-                                      material, directory, binding)) {
-                std::erase_if(requiredTextures,
-                              [binding](const DefaultTexture &it) {
-                                  return it.binding == binding;
-                              });
-            }
-        }
-
-        for (const auto &requiredTexture : requiredTextures) {
-            LOG_INFO("Required texture '{}' not found for Blinn-Phong material "
-                     "'{}'. Using default texture.",
-                     requiredTexture.binding, materialName.C_Str());
-
-            Asset<Texture> defaultTexture = Asset<Texture>();
-            std::string defaultTexturePath =
-                "default" + requiredTexture.binding;
-
-            if (sTexturePool.Contains(defaultTexturePath)) {
-                defaultTexture = sTexturePool.Get(defaultTexturePath);
-            } else {
-                constexpr u32 width = 32;
-                constexpr u32 height = 32;
-                std::vector<u8> whitePixelData(width * height * 4,
-                                               requiredTexture.defaultValue);
-
-                defaultTexture =
-                    sTexturePool.Add(defaultTexturePath,
-                                     std::make_shared<Texture>(
-                                         whitePixelData.data(), width, height,
-                                         ImageFormat::R8G8B8A8_UNORM));
-            }
-
-            materialAsset->SetTexture(requiredTexture.binding, defaultTexture);
+            LoadTextureInMaterial(materialAsset, textureType, scene, material,
+                                  directory, binding);
         }
     }
 
@@ -476,6 +400,8 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
 
         materialAsset = sMaterialPool.Add(
             materialName, std::make_shared<Material>(pipeline, 1, true));
+
+        SetDefaultTextures(materialAsset);
     }
 
     return materialAsset;
@@ -541,8 +467,50 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
 
         materialAsset = sMaterialPool.Add(
             materialName, std::make_shared<Material>(pipeline, 1, false));
+
+        SetDefaultTextures(materialAsset);
     }
     return materialAsset;
+}
+
+void AssetLoader::SetDefaultTextures(Asset<Material> &materialAsset) {
+    const std::array<DefaultTexture, 5> defaultTextures = {{
+        {"uAlbedoMap", {255, 255, 255, 255}},
+        {"uNormalMap", {128, 128, 255, 255}},
+        {"uMetallicRoughnessMap", {255, 255, 255, 255}},
+        {"uAmbientOcclusionMap", {255, 255, 255, 255}},
+        {"uEmissionMap", {0, 0, 0, 255}},
+    }};
+
+    for (const auto &defaultTexture : defaultTextures) {
+        if (!materialAsset->IsPbr() &&
+            defaultTexture.binding != "uAlbedoMap") {
+            continue;
+        }
+
+        std::string texturePath = "default" + defaultTexture.binding;
+
+        Asset<Texture> texture = Asset<Texture>();
+        if (sTexturePool.Contains(texturePath)) {
+            texture = sTexturePool.Get(texturePath);
+        } else {
+            constexpr u32 width = 32;
+            constexpr u32 height = 32;
+            std::vector<u8> pixelData(width * height * 4);
+            for (u32 i = 0; i < width * height; i++) {
+                for (u32 c = 0; c < 4; c++) {
+                    pixelData[i * 4 + c] = defaultTexture.rgba[c];
+                }
+            }
+
+            texture = sTexturePool.Add(
+                texturePath,
+                std::make_shared<Texture>(pixelData.data(), width, height,
+                                          ImageFormat::R8G8B8A8_UNORM));
+        }
+
+        materialAsset->SetTexture(defaultTexture.binding, texture);
+    }
 }
 
 void AssetLoader::LoadPbrMaterialSettings(Asset<Material> &materialAsset,

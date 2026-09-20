@@ -6,20 +6,22 @@
 
 namespace SnowEngine {
 DescriptorSet *DescriptorSet::Create(const Pipeline *pipeline, u32 setIndex,
-                                     u32 count) {
+                                     u32 count,
+                                     u32 maxVariableDescriptorCount) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
     return new Vulkan::VkDescriptorSet(
         vkCore, dynamic_cast<const Vulkan::VkPipeline *>(pipeline), setIndex,
-        count);
+        count, maxVariableDescriptorCount);
 }
 
 DescriptorSet *DescriptorSet::Create(const ComputePipeline *pipeline,
-                                     u32 setIndex, u32 count) {
+                                     u32 setIndex, u32 count,
+                                     u32 maxVariableDescriptorCount) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
     return new Vulkan::VkDescriptorSet(
         vkCore, dynamic_cast<const Vulkan::VkPipeline *>(pipeline), setIndex,
-        count);
+        count, maxVariableDescriptorCount);
 }
 } // namespace SnowEngine

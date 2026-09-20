@@ -190,6 +190,56 @@ void VkPipeline::PushConstant(
                        stageFlags, range.offset, size, data);
 }
 
+b8 VkPipeline::IsVariableIndexing(u32 setIndex) const {
+    auto it = mDescriptorSetBindingFlags.find(setIndex);
+    if (it == mDescriptorSetBindingFlags.end()) {
+        return false;
+    }
+
+    for (const auto &[binding, flags] : it->second) {
+        if (flags & VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+u32 VkPipeline::GetMaxVariableDescriptorCount(u32 setIndex) const {
+    const auto &bindingsIt = mDescriptorSetLayoutBindings.find(setIndex);
+    const auto &flagsIt = mDescriptorSetBindingFlags.find(setIndex);
+    if (bindingsIt == mDescriptorSetLayoutBindings.end() ||
+        flagsIt == mDescriptorSetBindingFlags.end()) {
+        return 0;
+    }
+
+    for (const auto &[binding, flags] : flagsIt->second) {
+        if (flags & VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) {
+            auto layoutBinding = bindingsIt->second.find(binding);
+            if (layoutBinding != bindingsIt->second.end()) {
+                return layoutBinding->second.descriptorCount;
+            }
+        }
+    }
+
+    return 0;
+}
+
+b8 VkPipeline::HasUpdateAfterBind(u32 setIndex) const {
+    auto it = mDescriptorSetBindingFlags.find(setIndex);
+    if (it == mDescriptorSetBindingFlags.end()) {
+        return false;
+    }
+
+    for (const auto &[binding, flags] : it->second) {
+        if (flags & VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void VkPipeline::CreatePipelineLayout() {
     std::vector<VkPushConstantRange> pushConstantRanges;
     for (const auto &[name, range] : mPushConstantRanges) {
@@ -376,11 +426,18 @@ void VkPipeline::MergeDescriptorSetLayoutBindings(
 
     for (const auto &shader : shaders) {
         const auto &shaderBindings = shader->GetDescriptorSetLayoutBindings();
+        const auto &setBindingFlags = shader->GetDescriptorSetBindingFlags();
+
         for (const auto &[set, bindings] : shaderBindings) {
             for (const auto &[binding, layoutBinding] : bindings) {
-                if (mDescriptorSetLayoutBindings[set].find(binding) ==
-                    mDescriptorSetLayoutBindings[set].end()) {
+                if (!mDescriptorSetLayoutBindings[set].contains(binding)) {
                     mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+
+                    if (setBindingFlags.contains(set) &&
+                        setBindingFlags.at(set).contains(binding)) {
+                        mDescriptorSetBindingFlags[set][binding] =
+                            setBindingFlags.at(set).at(binding);
+                    }
                 } else {
                     if (mDescriptorSetLayoutBindings[set][binding]
                             .descriptorType != layoutBinding.descriptorType) {
@@ -394,6 +451,12 @@ void VkPipeline::MergeDescriptorSetLayoutBindings(
 
                     mDescriptorSetLayoutBindings[set][binding].stageFlags |=
                         layoutBinding.stageFlags;
+
+                    if (setBindingFlags.contains(set) &&
+                        setBindingFlags.at(set).contains(binding)) {
+                        mDescriptorSetBindingFlags[set][binding] |=
+                            setBindingFlags.at(set).at(binding);
+                    }
                 }
             }
         }
@@ -410,12 +473,67 @@ void VkPipeline::CreateDescriptorSetLayouts() {
 
     for (const auto &[set, bindings] : mDescriptorSetLayoutBindings) {
         std::vector<VkDescriptorSetLayoutBinding> layoutBindings;
+        std::vector<VkDescriptorBindingFlags> bindingFlags;
+        layoutBindings.reserve(bindings.size());
+        bindingFlags.reserve(bindings.size());
+
+        const auto &setFlagsIt = mDescriptorSetBindingFlags.find(set);
+        const auto *setFlags = setFlagsIt == mDescriptorSetBindingFlags.end()
+                                   ? nullptr
+                                   : &setFlagsIt->second;
+
+        b8 hasUpdateAfterBind = false;
         for (const auto &[binding, layoutBinding] : bindings) {
             layoutBindings.push_back(layoutBinding);
+
+            VkDescriptorBindingFlags flags = 0;
+            if (setFlags != nullptr) {
+                auto flagsIt = setFlags->find(binding);
+                if (flagsIt != setFlags->end()) {
+                    flags = flagsIt->second;
+                }
+            }
+            bindingFlags.push_back(flags);
+
+            if (flags & VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT) {
+                hasUpdateAfterBind = true;
+            }
         }
+
+        if (!bindingFlags.empty()) {
+            b8 variableBindingFound = false;
+            for (auto it = bindingFlags.rbegin(); it != bindingFlags.rend();
+                 ++it) {
+                if (*it & VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) {
+                    if (variableBindingFound) {
+                        *it &=
+                            ~VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+                    }
+                    variableBindingFound = true;
+                }
+            }
+
+            u32 bindingIndex = 0;
+            for (const auto &[binding, layoutBinding] : bindings) {
+                mDescriptorSetBindingFlags[set][binding] =
+                    bindingFlags[bindingIndex++];
+            }
+        }
+
+        VkDescriptorSetLayoutBindingFlagsCreateInfo bindingFlagsInfo{
+            .sType =
+                VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
+            .bindingCount = static_cast<u32>(layoutBindings.size()),
+            .pBindingFlags = bindingFlags.data(),
+        };
 
         VkDescriptorSetLayoutCreateInfo layoutInfo{
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+            .pNext = &bindingFlagsInfo,
+            .flags =
+                hasUpdateAfterBind
+                    ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT
+                    : VkDescriptorSetLayoutCreateFlags(0),
             .bindingCount = static_cast<u32>(layoutBindings.size()),
             .pBindings = layoutBindings.data(),
         };

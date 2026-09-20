@@ -14,9 +14,9 @@ class Texture;
 class DescriptorSet {
 public:
     static DescriptorSet *Create(const Pipeline *pipeline, u32 setIndex,
-                                 u32 count);
+                                 u32 count, u32 maxVariableDescriptorCount = 0);
     static DescriptorSet *Create(const ComputePipeline *pipeline, u32 setIndex,
-                                 u32 count);
+                                 u32 count, u32 maxVariableDescriptorCount = 0);
     virtual ~DescriptorSet() = default;
 
     template <typename T>
@@ -57,12 +57,31 @@ public:
                 std::optional<u32> mipLevel = std::nullopt) const = 0;
 
     virtual void
+    BindTexture(u32 binding, u32 descriptorIndex, Texture *texture,
+                u32 frameIndex, ImageLayout layout = ImageLayout::Undefined,
+                std::optional<u32> mipLevel = std::nullopt) const = 0;
+    virtual void
+    BindTexture(const std::string &binding, u32 descriptorIndex,
+                Texture *texture, u32 frameIndex,
+                ImageLayout layout = ImageLayout::Undefined,
+                std::optional<u32> mipLevel = std::nullopt) const = 0;
+
+    virtual void
     BindImage(u32 binding, Image *image, u32 frameIndex,
               ImageLayout layout = ImageLayout::Undefined,
               std::optional<u32> mipLevel = std::nullopt) const = 0;
     virtual void
     BindImage(const std::string &binding, Image *image, u32 frameIndex,
               ImageLayout layout = ImageLayout::Undefined,
+              std::optional<u32> mipLevel = std::nullopt) const = 0;
+
+    virtual void
+    BindImage(u32 binding, u32 descriptorIndex, Image *image, u32 frameIndex,
+              ImageLayout layout = ImageLayout::Undefined,
+              std::optional<u32> mipLevel = std::nullopt) const = 0;
+    virtual void
+    BindImage(const std::string &binding, u32 descriptorIndex, Image *image,
+              u32 frameIndex, ImageLayout layout = ImageLayout::Undefined,
               std::optional<u32> mipLevel = std::nullopt) const = 0;
 
 protected:

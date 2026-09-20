@@ -1,4 +1,5 @@
 #version 460
+#extension GL_EXT_nonuniform_qualifier:require
 
 #define CASCADE_COUNT 4
 
@@ -26,6 +27,11 @@ struct SpotLight {
     float Intensity;
     float Radius;
     float Falloff;
+};
+
+struct Material {
+    vec3 SpecularColor;
+    float Shininess;
 };
 
 const mat4 BIAS_MAT = mat4(
@@ -72,17 +78,17 @@ layout(set = 0, binding = 7) uniform CascadeData {
     vec4 SplitDepths[CASCADE_COUNT];
 } uCascades;
 
-layout(set = 1, binding = 0) uniform MaterialSettings {
-    vec3 SpecularColor;
-    float Shininess;
-} uMaterial;
+layout(std430, set = 1, binding = 0) readonly buffer Materials {
+    Material materials[];
+};
 
-layout(set = 1, binding = 1) uniform sampler2D uAlbedoMap;
+layout(set = 1, binding = 1) uniform sampler2D uAlbedoMap[];
 
 layout(push_constant) uniform FragmentPushConstants {
     layout(offset = 132) uint NumDirectionalLights;
     uint NumPointLights;
     uint NumSpotLights;
+    uint MaterialIndex;
 } pcFragment;
 
 float textureProj(vec4 shadowCoord, vec2 offset, uint cascadeIndex) {
@@ -121,11 +127,14 @@ float filterPCF(vec4 sc, uint cascadeIndex) {
 }
 
 void main() {
-    if (texture(uAlbedoMap, inUV).a < 0.1) {
+    uint materialIndex = nonuniformEXT(pcFragment.MaterialIndex);
+    Material material = materials[materialIndex];
+
+    if (texture(uAlbedoMap[materialIndex], inUV).a < 0.1) {
         discard;
     }
 
-    vec3 albedoColor = texture(uAlbedoMap, inUV).rgb;
+    vec3 albedoColor = texture(uAlbedoMap[materialIndex], inUV).rgb;
     vec3 normal = normalize(inNormal);
     vec3 viewDir = normalize(uCamera.Position - inPosition);
 
@@ -140,10 +149,10 @@ void main() {
         float diff = max(dot(normal, lightDir), 0.0);
 
         vec3 halfwayDir = normalize(lightDir + viewDir);
-        float spec = pow(max(dot(normal, halfwayDir), 0.0), uMaterial.Shininess);
+        float spec = pow(max(dot(normal, halfwayDir), 0.0), material.Shininess);
 
         vec3 diffuse = diff * albedoColor;
-        vec3 specular = spec * uMaterial.SpecularColor;
+        vec3 specular = spec * material.SpecularColor;
 
         float shadowFactor = 1.0;
         if (light.ShadowMapIndex >= 0) {
@@ -178,10 +187,10 @@ void main() {
         float diff = max(dot(normal, lightDir), 0.0);
 
         vec3 halfwayDir = normalize(lightDir + viewDir);
-        float spec = pow(max(dot(normal, halfwayDir), 0.0), uMaterial.Shininess);
+        float spec = pow(max(dot(normal, halfwayDir), 0.0), material.Shininess);
 
         vec3 diffuse = diff * albedoColor;
-        vec3 specular = spec * uMaterial.SpecularColor;
+        vec3 specular = spec * material.SpecularColor;
 
         Lo += (diffuse + specular) * light.Color * light.Intensity * attenuation;
     }
@@ -206,10 +215,10 @@ void main() {
         float diff = max(dot(normal, lightDir), 0.0);
 
         vec3 halfwayDir = normalize(lightDir + viewDir);
-        float spec = pow(max(dot(normal, halfwayDir), 0.0), uMaterial.Shininess);
+        float spec = pow(max(dot(normal, halfwayDir), 0.0), material.Shininess);
 
         vec3 diffuse = diff * albedoColor;
-        vec3 specular = spec * uMaterial.SpecularColor;
+        vec3 specular = spec * material.SpecularColor;
 
         Lo += (diffuse + specular) * light.Color * light.Intensity * attenuation * spotIntensity;
     }

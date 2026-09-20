@@ -101,3 +101,11 @@ private:
     std::mutex mMutex;
 };
 } // namespace SnowEngine
+
+namespace std {
+template <typename TAsset> struct hash<SnowEngine::Asset<TAsset>> {
+    size_t operator()(const SnowEngine::Asset<TAsset> &asset) const {
+        return std::hash<u64>{}(asset.GetId());
+    }
+};
+} // namespace std

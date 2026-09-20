@@ -15,6 +15,8 @@ class VkCore;
 
 class VkShader : public Shader {
 public:
+    static constexpr u32 MaxBindlessDescriptorCount = 256;
+
     static VkShader *Create(std::shared_ptr<VkCore> vkCore,
                             const std::string &filePath,
                             VkShaderStageFlagBits stage,
@@ -26,6 +28,10 @@ public:
     inline const std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>> &
     GetDescriptorSetLayoutBindings() const {
         return mDescriptorSetLayoutBindings;
+    }
+    inline const std::map<u32, std::map<u32, VkDescriptorBindingFlags>> &
+    GetDescriptorSetBindingFlags() const {
+        return mDescriptorBindingFlags;
     }
     inline const std::map<std::string, std::pair<u32, u32>> &
     GetBindingMap() const {
@@ -53,6 +59,8 @@ private:
 
     std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
         mDescriptorSetLayoutBindings;
+    std::map<u32, std::map<u32, VkDescriptorBindingFlags>>
+        mDescriptorBindingFlags;
     std::map<std::string, std::pair<u32, u32>> mBindingMap;
     std::map<std::string, VkPushConstantRange> mPushConstantRanges;
 };

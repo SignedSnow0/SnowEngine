@@ -1,4 +1,5 @@
 #version 460
+#extension GL_EXT_nonuniform_qualifier : require
 
 #define CASCADE_COUNT 4
 
@@ -26,6 +27,14 @@ struct SpotLight {
     float Intensity;
     float Radius;
     float Falloff;
+};
+
+struct MaterialData {
+    vec3 Color;
+    float MetallicFactor;
+    vec3 EmissiveColor;
+    float RoughnessFactor;
+    float EmissiveFactor;
 };
 
 const mat4 BIAS_MAT = mat4(
@@ -72,24 +81,21 @@ layout(set = 0, binding = 7) uniform CascadeData {
     vec4 SplitDepths[CASCADE_COUNT];
 } uCascades;
 
-layout(set = 1, binding = 0) uniform MaterialSettings {
-    vec3 Color;
-    vec3 EmissiveColor;
-    float MetallicFactor;
-    float RoughnessFactor;
-    float EmissiveFactor;
-} uMaterial;
+layout(std430, set = 1, binding = 0) readonly buffer Materials {
+    MaterialData materials[];
+};
 
-layout(set = 1, binding = 1) uniform sampler2D uAlbedoMap;
-layout(set = 1, binding = 2) uniform sampler2D uNormalMap;
-layout(set = 1, binding = 3) uniform sampler2D uMetallicRoughnessMap;
-layout(set = 1, binding = 4) uniform sampler2D uAmbientOcclusionMap;
-layout(set = 1, binding = 5) uniform sampler2D uEmissionMap;
+layout(set = 1, binding = 1) uniform sampler2D uAlbedoMap[];
+layout(set = 1, binding = 2) uniform sampler2D uNormalMap[];
+layout(set = 1, binding = 3) uniform sampler2D uMetallicRoughnessMap[];
+layout(set = 1, binding = 4) uniform sampler2D uAmbientOcclusionMap[];
+layout(set = 1, binding = 5) uniform sampler2D uEmissionMap[];
 
 layout(push_constant) uniform FragmentPushConstants {
     layout(offset = 132) uint NumDirectionalLights;
     uint NumPointLights;
     uint NumSpotLights;
+    uint MaterialIndex;
 } pcFragment;
 
 const float PI = 3.14159265359;
@@ -178,18 +184,30 @@ float filterPCF(vec4 sc, uint cascadeIndex)
 }
 
 void main() {
-    if (texture(uAlbedoMap, inUV).a < 0.1) {
+    uint materialIndex = nonuniformEXT(pcFragment.MaterialIndex);
+    MaterialData material = materials[materialIndex];
+
+    vec4 albedoTex = texture(uAlbedoMap[materialIndex], inUV);
+    if (albedoTex.a < 0.1) {
         discard;
     }
 
-    vec3 albedoColor = texture(uAlbedoMap, inUV).rgb * uMaterial.Color;
-    float metallic = texture(uMetallicRoughnessMap, inUV).b * uMaterial.MetallicFactor;
-    float roughness = texture(uMetallicRoughnessMap, inUV).g * uMaterial.RoughnessFactor;
-    float ao = texture(uAmbientOcclusionMap, inUV).r;
-    vec3 emissionLight = texture(uEmissionMap, inUV).rgb * uMaterial.EmissiveColor * uMaterial.EmissiveFactor;
+    vec3 albedoColor = albedoTex.rgb * material.Color;
 
-    vec3 N = texture(uNormalMap, inUV).rgb * 2.0 - 1.0;
-    N = normalize(mat3(inTangent, inBitangent, inNormal) * N);
+    float metallic = material.MetallicFactor
+            * texture(uMetallicRoughnessMap[materialIndex], inUV).b;
+    float roughness = material.RoughnessFactor
+            * texture(uMetallicRoughnessMap[materialIndex], inUV).g;
+
+    float ao = texture(uAmbientOcclusionMap[materialIndex], inUV).r;
+
+    vec3 emissionLight = texture(uEmissionMap[materialIndex], inUV).rgb
+            * material.EmissiveColor
+            * material.EmissiveFactor;
+
+    vec3 textureNormal =
+            texture(uNormalMap[materialIndex], inUV).rgb * 2.0 - 1.0;
+    vec3 N = normalize(mat3(inTangent, inBitangent, inNormal) * textureNormal);
 
     vec3 V = normalize(uCamera.Position - inPosition);
 
