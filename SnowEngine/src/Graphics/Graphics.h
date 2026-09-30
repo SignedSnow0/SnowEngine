@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "Core/IEvent.hpp"
@@ -9,6 +10,7 @@
 #include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Postprocessing.h"
+#include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
 #include "Graphics/ShadowMapping.h"
 
@@ -77,11 +79,11 @@ public:
     virtual void OnRender(f32 dt) override;
 
 private:
-    struct CameraVert {
+    struct VertexCameraData {
         mat4 ViewProj;
     };
 
-    struct CameraFrag {
+    struct FragmentCameraData {
         mat4 View;
         vec3 Position;
     };
@@ -103,6 +105,11 @@ private:
     RenderGraph::ResourceID mBloomHandle{0};
     RenderGraph::ResourceID mCompositeHandle{0};
 
+    std::vector<std::unique_ptr<UniformBuffer<VertexCameraData>>>
+        mCameraUniformBuffers;
+    std::vector<std::unique_ptr<UniformBuffer<FragmentCameraData>>>
+        mCameraFragUniformBuffers;
+
     ShadowMapping mShadowMapping;
     std::vector<std::shared_ptr<Texture>> mShadowMapTextures;
     std::vector<std::unique_ptr<UniformBuffer<CascadeData>>>
@@ -114,11 +121,6 @@ private:
     SkySettings mSkySettings;
     DirectionalLightComponent *mSkyDirectionalLight{nullptr};
 
-    std::shared_ptr<DescriptorSet> mGlobalDescriptorSet{nullptr};
-    std::vector<std::unique_ptr<UniformBuffer<CameraVert>>>
-        mCameraUniformBuffers;
-    std::vector<std::unique_ptr<UniformBuffer<CameraFrag>>>
-        mCameraFragUniformBuffers;
     std::unique_ptr<UniformBuffer<AmbientLight>> mAmbientLightUniformBuffer;
     std::shared_ptr<Pipeline> mSkyPipeline;
     std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
@@ -127,6 +129,8 @@ private:
 
     BloomPass mBloomPass;
     std::vector<std::shared_ptr<Texture>> mBloomTextures;
+
+    RayTracing mRayTracing;
 
     CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;

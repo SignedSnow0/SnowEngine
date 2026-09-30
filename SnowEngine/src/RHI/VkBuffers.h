@@ -16,12 +16,15 @@ public:
     VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
              VkBufferUsageFlags usage,
              VmaAllocationCreateFlags allocationFlags = 0,
-             VkMemoryPropertyFlags requiredFlags = 0);
+             VkMemoryPropertyFlags requiredFlags = 0,
+             VkDeviceSize alignment = 0);
     ~VkBuffer();
 
     inline ::VkBuffer GetBuffer() const { return mBuffer; }
     inline VmaAllocation GetAllocation() const { return mAllocation; }
     inline void *GetMappedData() const { return mMappedData; }
+
+    VkDeviceAddress GetDeviceAddress() const;
 
 protected:
     std::shared_ptr<VkCore> mCore;
@@ -34,7 +37,10 @@ protected:
 private:
     void CreateBuffer(VkBufferUsageFlags usage,
                       VmaAllocationCreateFlags allocationFlags,
-                      VkMemoryPropertyFlags requiredFlags);
+                      VkMemoryPropertyFlags requiredFlags,
+                      VkDeviceSize alignment);
+
+    b8 mDeviceAddress{false};
 };
 
 class VkVertexBuffer : public VkBuffer, public VertexBuffer {

@@ -16,16 +16,16 @@ struct Meshlet {
     uint triangleCount;
 };
 
-layout(set = 2, binding = 0) readonly buffer VertexBuffer {
+layout(set = 1, binding = 0) readonly buffer VertexBuffer {
     Vertex vertices[];
 };
-layout(set = 2, binding = 1) readonly buffer MeshletBuffer {
+layout(set = 1, binding = 1) readonly buffer MeshletBuffer {
     Meshlet meshlets[];
 };
-layout(set = 2, binding = 2) readonly buffer MeshletVertices {
+layout(set = 1, binding = 2) readonly buffer MeshletVertices {
     uint meshletVertices[];
 };
-layout(set = 2, binding = 3) readonly buffer MeshletTriangles {
+layout(set = 1, binding = 3) readonly buffer MeshletTriangles {
     uint8_t meshletTriangles[];
 };
 

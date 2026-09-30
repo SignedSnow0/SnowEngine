@@ -54,24 +54,6 @@ ImageSampler *ShadowMapping::GetShadowSampler() const {
                                 CompareOp::LessOrEqual);
 }
 
-void FlattenModel(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                  const Pipeline *pipeline, const Asset<Model> &model,
-                  PushConstants pushConstants, mat4 viewProj) {
-    for (const auto &mesh : model->Meshes()) {
-        pushConstants.TotalMeshlets = mesh->GetMeshletCount();
-
-        mesh->Bind(commandBuffer, pipeline, viewProj);
-
-        pipeline->PushConstant(commandBuffer, "PushConstants", &pushConstants,
-                               sizeof(PushConstants));
-        pipeline->DrawMeshTasks(commandBuffer, {mesh->GetMeshletCount(), 1, 1});
-    }
-
-    for (const auto &child : model->Children()) {
-        FlattenModel(commandBuffer, pipeline, child, pushConstants, viewProj);
-    }
-}
-
 void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const std::shared_ptr<Scene> &scene,
                            const std::shared_ptr<ICamera> &camera,
@@ -101,9 +83,25 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 pushConstants.LightSpaceMatrix =
                     mCascadeData.lightSpaceMatrices[cascadeIndex];
 
-                FlattenModel(commandBuffer, mShadowPipeline.get(), model.Model,
-                             pushConstants,
-                             mCascadeData.lightSpaceMatrices[cascadeIndex]);
+                mat4 viewProj = mCascadeData.lightSpaceMatrices[cascadeIndex];
+                auto meshes =
+                    ModelVisitor::TraverseModel<Asset<Mesh>>(
+                        model.Model,
+                        [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
+                            return m->Meshes();
+                        });
+
+                for (const auto &mesh : meshes) {
+                    pushConstants.TotalMeshlets = mesh->GetMeshletCount();
+
+                    mesh->Bind(commandBuffer, mShadowPipeline.get(), viewProj);
+
+                    mShadowPipeline->PushConstant(commandBuffer, "PushConstants",
+                                                  &pushConstants,
+                                                  sizeof(PushConstants));
+                    mShadowPipeline->DrawMeshTasks(
+                        commandBuffer, {mesh->GetMeshletCount(), 1, 1});
+                }
             });
 
         commandBuffer->EndRendering();

@@ -40,6 +40,8 @@ public:
     void Draw(u32 vertexCount, u32 instanceCount = 1, u32 firstVertex = 0,
               u32 firstInstance = 0) const override;
 
+    void ClearColorImage(Image *image, vec4 color) override;
+
 private:
     void CreateCommandPool(VkDevice device, u32 queueFamilyIndex);
     void CreateCommandBuffers(VkDevice device, u32 commandBufferCount);

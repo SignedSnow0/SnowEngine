@@ -81,15 +81,15 @@ layout(set = 0, binding = 7) uniform CascadeData {
     vec4 SplitDepths[CASCADE_COUNT];
 } uCascades;
 
-layout(std430, set = 1, binding = 0) readonly buffer Materials {
+layout(std430, set = 0, binding = 8) readonly buffer Materials {
     MaterialData materials[];
 };
 
-layout(set = 1, binding = 1) uniform sampler2D uAlbedoMap[];
-layout(set = 1, binding = 2) uniform sampler2D uNormalMap[];
-layout(set = 1, binding = 3) uniform sampler2D uMetallicRoughnessMap[];
-layout(set = 1, binding = 4) uniform sampler2D uAmbientOcclusionMap[];
-layout(set = 1, binding = 5) uniform sampler2D uEmissionMap[];
+layout(set = 0, binding = 9) uniform sampler2D uAlbedoMap[];
+layout(set = 0, binding = 10) uniform sampler2D uNormalMap[];
+layout(set = 0, binding = 11) uniform sampler2D uMetallicRoughnessMap[];
+layout(set = 0, binding = 12) uniform sampler2D uAmbientOcclusionMap[];
+layout(set = 0, binding = 13) uniform sampler2D uEmissionMap[];
 
 layout(push_constant) uniform FragmentPushConstants {
     layout(offset = 132) uint NumDirectionalLights;
@@ -206,7 +206,7 @@ void main() {
             * material.EmissiveFactor;
 
     vec3 textureNormal =
-            texture(uNormalMap[materialIndex], inUV).rgb * 2.0 - 1.0;
+        texture(uNormalMap[materialIndex], inUV).rgb * 2.0 - 1.0;
     vec3 N = normalize(mat3(inTangent, inBitangent, inNormal) * textureNormal);
 
     vec3 V = normalize(uCamera.Position - inPosition);

@@ -365,12 +365,19 @@ void VkPipeline::CreateGraphicsPipeline(
                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
 
+    u32 blendAttachmentCount = 1;
+    if (!renderPass && !formats.ColorFormats.empty()) {
+        blendAttachmentCount = static_cast<u32>(formats.ColorFormats.size());
+    }
+    std::vector<VkPipelineColorBlendAttachmentState> colorBlendAttachments(
+        blendAttachmentCount, colorBlendAttachment);
+
     VkPipelineColorBlendStateCreateInfo colorBlending{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .logicOpEnable = VK_FALSE,
         .logicOp = VK_LOGIC_OP_COPY,
-        .attachmentCount = 1,
-        .pAttachments = &colorBlendAttachment,
+        .attachmentCount = static_cast<u32>(colorBlendAttachments.size()),
+        .pAttachments = colorBlendAttachments.data(),
         .blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
     };
 
@@ -657,5 +664,245 @@ void VkComputePipeline::CreateComputePipeline(const VkShader *shader) {
 
     VK_CHECK(vkCreateComputePipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
                                       &pipelineInfo, nullptr, &mPipeline));
+}
+
+VkRayTracingPipeline::VkRayTracingPipeline(
+    std::shared_ptr<VkCore> vkCore,
+    const std::vector<const VkShader *> &shaders, u32 maxRecursionDepth)
+    : VkPipeline(vkCore, {}, {}) {
+    MergeDescriptorSetLayoutBindings(shaders);
+    MergeBindingMaps(shaders);
+    MergePushConstantRanges(shaders);
+
+    CreateDescriptorSetLayouts();
+    CreatePipelineLayout();
+
+    CreateRayTracingPipeline(shaders, maxRecursionDepth);
+}
+
+VkRayTracingPipeline::~VkRayTracingPipeline() = default;
+
+void VkRayTracingPipeline::Bind(
+    const std::shared_ptr<CommandBuffer> &commandBuffer) const {
+    ::VkCommandBuffer vkCommandBuffer =
+        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
+            ->GetCommandBuffer();
+
+    vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
+                      mPipeline);
+}
+
+void VkRayTracingPipeline::BindDescriptorSet(
+    const std::shared_ptr<CommandBuffer> &commandBuffer,
+    const std::shared_ptr<DescriptorSet> &descriptorSet) const {
+    const auto &vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    const auto &vkDescriptorSet =
+        std::dynamic_pointer_cast<VkDescriptorSet>(descriptorSet);
+
+    ::VkDescriptorSet descriptorSetHandle = vkDescriptorSet->GetDescriptorSet(
+        vkCommandBuffer->GetCurrentCommandBufferIndex());
+
+    vkCmdBindDescriptorSets(vkCommandBuffer->GetCommandBuffer(),
+                            VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
+                            mPipelineLayout, vkDescriptorSet->SetIndex(), 1,
+                            &descriptorSetHandle, 0, nullptr);
+}
+
+void VkRayTracingPipeline::TraceRays(
+    const std::shared_ptr<CommandBuffer> &commandBuffer, u32 width, u32 height,
+    u32 depth) const {
+    ::VkCommandBuffer vkCommandBuffer =
+        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
+            ->GetCommandBuffer();
+
+    vkCmdTraceRaysKHR(vkCommandBuffer, &mRaygenRegion, &mMissRegion,
+                      &mHitRegion, &mCallableRegion, width, height, depth);
+}
+
+static VkDeviceSize AlignUp(VkDeviceSize size, VkDeviceSize alignment) {
+    return (size + alignment - 1) & ~(alignment - 1);
+}
+
+void VkRayTracingPipeline::CreateRayTracingPipeline(
+    const std::vector<const VkShader *> &shaders, u32 maxRecursionDepth) {
+    std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
+    std::vector<VkRayTracingShaderGroupCreateInfoKHR> raygenGroups;
+    std::vector<VkRayTracingShaderGroupCreateInfoKHR> missGroups;
+    std::vector<VkRayTracingShaderGroupCreateInfoKHR> hitGroups;
+    std::vector<VkRayTracingShaderGroupCreateInfoKHR> callableGroups;
+
+    for (const auto &shader : shaders) {
+        u32 shaderIndex = static_cast<u32>(shaderStages.size());
+        shaderStages.push_back(shader->GetPipelineShaderStageCreateInfo());
+
+        VkRayTracingShaderGroupCreateInfoKHR group{
+            .sType = VK_STRUCTURE_TYPE_RAY_TRACING_SHADER_GROUP_CREATE_INFO_KHR,
+            .generalShader = VK_SHADER_UNUSED_KHR,
+            .closestHitShader = VK_SHADER_UNUSED_KHR,
+            .anyHitShader = VK_SHADER_UNUSED_KHR,
+            .intersectionShader = VK_SHADER_UNUSED_KHR,
+        };
+
+        switch (shader->GetStage()) {
+        case VK_SHADER_STAGE_RAYGEN_BIT_KHR:
+            group.type = VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR;
+            group.generalShader = shaderIndex;
+            raygenGroups.push_back(group);
+            break;
+        case VK_SHADER_STAGE_MISS_BIT_KHR:
+            group.type = VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR;
+            group.generalShader = shaderIndex;
+            missGroups.push_back(group);
+            break;
+        case VK_SHADER_STAGE_CALLABLE_BIT_KHR:
+            group.type = VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR;
+            group.generalShader = shaderIndex;
+            callableGroups.push_back(group);
+            break;
+        case VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR:
+        case VK_SHADER_STAGE_ANY_HIT_BIT_KHR:
+            group.type =
+                VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR;
+            if (shader->GetStage() == VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR) {
+                group.closestHitShader = shaderIndex;
+            } else {
+                group.anyHitShader = shaderIndex;
+            }
+            hitGroups.push_back(group);
+            break;
+        case VK_SHADER_STAGE_INTERSECTION_BIT_KHR:
+            group.type =
+                VK_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP_KHR;
+            group.intersectionShader = shaderIndex;
+            hitGroups.push_back(group);
+            break;
+        default:
+            LOG_ERROR("Unsupported shader stage for ray tracing pipeline");
+            break;
+        }
+    }
+
+    std::vector<VkRayTracingShaderGroupCreateInfoKHR> groups;
+    groups.insert(groups.end(), raygenGroups.begin(), raygenGroups.end());
+    groups.insert(groups.end(), missGroups.begin(), missGroups.end());
+    groups.insert(groups.end(), hitGroups.begin(), hitGroups.end());
+    groups.insert(groups.end(), callableGroups.begin(), callableGroups.end());
+
+    if (shaderStages.empty() || groups.empty()) {
+        LOG_ERROR("Ray tracing pipeline requires at least one shader");
+        return;
+    }
+
+    VkRayTracingPipelineCreateInfoKHR pipelineInfo{
+        .sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CREATE_INFO_KHR,
+        .stageCount = static_cast<u32>(shaderStages.size()),
+        .pStages = shaderStages.data(),
+        .groupCount = static_cast<u32>(groups.size()),
+        .pGroups = groups.data(),
+        .maxPipelineRayRecursionDepth = std::max(maxRecursionDepth, 1u),
+        .layout = mPipelineLayout,
+        .basePipelineHandle = VK_NULL_HANDLE,
+        .basePipelineIndex = -1,
+    };
+
+    VK_CHECK(vkCreateRayTracingPipelinesKHR(
+        mVkCore->GetDevice(), VK_NULL_HANDLE, VK_NULL_HANDLE, 1, &pipelineInfo,
+        nullptr, &mPipeline));
+
+    CreateShaderBindingTable(groups, raygenGroups.size(), missGroups.size(),
+                             hitGroups.size(), callableGroups.size());
+}
+
+void VkRayTracingPipeline::CreateShaderBindingTable(
+    const std::vector<VkRayTracingShaderGroupCreateInfoKHR> &groups,
+    u32 raygenGroupCount, u32 missGroupCount, u32 hitGroupCount,
+    u32 callableGroupCount) {
+    VkPhysicalDeviceRayTracingPipelinePropertiesKHR rayTracingProperties{
+        .sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR,
+    };
+
+    VkPhysicalDeviceProperties2 deviceProperties{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+        .pNext = &rayTracingProperties,
+    };
+
+    vkGetPhysicalDeviceProperties2(mVkCore->GetPhysicalDevice(),
+                                   &deviceProperties);
+
+    const VkDeviceSize handleSize = rayTracingProperties.shaderGroupHandleSize;
+    const VkDeviceSize groupSize =
+        AlignUp(handleSize, rayTracingProperties.shaderGroupHandleAlignment);
+    const VkDeviceSize baseAlignment =
+        rayTracingProperties.shaderGroupBaseAlignment;
+
+    const VkDeviceSize entryStride = AlignUp(groupSize, baseAlignment);
+
+    const VkDeviceSize raygenSize = entryStride * raygenGroupCount;
+    const VkDeviceSize missSize = entryStride * missGroupCount;
+    const VkDeviceSize hitSize = entryStride * hitGroupCount;
+    const VkDeviceSize callableSize = entryStride * callableGroupCount;
+
+    const VkDeviceSize sbtSize = raygenSize + missSize + hitSize + callableSize;
+
+    mShaderBindingTableBuffer = std::make_unique<VkBuffer>(
+        mVkCore, sbtSize,
+        VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+            VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        0, baseAlignment);
+
+    std::vector<u8> shaderGroupHandles(groups.size() * handleSize);
+    VK_CHECK(vkGetRayTracingShaderGroupHandlesKHR(
+        mVkCore->GetDevice(), mPipeline, 0, static_cast<u32>(groups.size()),
+        shaderGroupHandles.size(), shaderGroupHandles.data()));
+
+    void *mappedData = mShaderBindingTableBuffer->GetMappedData();
+
+    auto copyGroupHandles = [&](u32 groupOffset, VkDeviceSize sbtOffset,
+                                VkDeviceSize stride, u32 groupCount) {
+        for (u32 i = 0; i < groupCount; i++) {
+            memcpy(static_cast<u8 *>(mappedData) + sbtOffset + i * stride,
+                   shaderGroupHandles.data() + (groupOffset + i) * handleSize,
+                   handleSize);
+        }
+    };
+
+    copyGroupHandles(0, 0, entryStride, raygenGroupCount);
+    copyGroupHandles(raygenGroupCount, raygenSize, entryStride, missGroupCount);
+    copyGroupHandles(raygenGroupCount + missGroupCount, raygenSize + missSize,
+                     entryStride, hitGroupCount);
+    copyGroupHandles(raygenGroupCount + missGroupCount + hitGroupCount,
+                     raygenSize + missSize + hitSize, entryStride,
+                     callableGroupCount);
+
+    VkDeviceAddress deviceAddress =
+        mShaderBindingTableBuffer->GetDeviceAddress();
+
+    mRaygenRegion = {
+        .deviceAddress = deviceAddress,
+        .stride = raygenSize,
+        .size = raygenSize,
+    };
+
+    mMissRegion = {
+        .deviceAddress = deviceAddress + raygenSize,
+        .stride = entryStride,
+        .size = missSize,
+    };
+
+    mHitRegion = {
+        .deviceAddress = deviceAddress + raygenSize + missSize,
+        .stride = entryStride,
+        .size = hitSize,
+    };
+
+    mCallableRegion = {
+        .deviceAddress = deviceAddress + raygenSize + missSize + hitSize,
+        .stride = entryStride,
+        .size = callableSize,
+    };
 }
 } // namespace SnowEngine::Vulkan

@@ -11,6 +11,12 @@ enum class ShaderStage {
     Compute,
     Task,
     Mesh,
+    RayGen,
+    RayClosestHit,
+    RayMiss,
+    RayAnyHit,
+    RayIntersection,
+    RayCallable,
 };
 
 class Shader {

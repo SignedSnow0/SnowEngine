@@ -60,7 +60,14 @@ VkCore::VkCore(std::weak_ptr<Window> window) {
     }
 
     const std::vector<const char *> requiredExtensions = {
-        VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_EXT_MESH_SHADER_EXTENSION_NAME};
+        VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+        VK_EXT_MESH_SHADER_EXTENSION_NAME,
+        VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+        VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME,
+        VK_KHR_RAY_QUERY_EXTENSION_NAME,
+        VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME,
+        VK_KHR_RAY_TRACING_POSITION_FETCH_EXTENSION_NAME,
+    };
 
     PickPhysicalDevice(surface, requiredExtensions);
 
@@ -266,6 +273,7 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
         .descriptorBindingVariableDescriptorCount = VK_TRUE,
         .runtimeDescriptorArray = VK_TRUE,
         .scalarBlockLayout = VK_TRUE,
+        .bufferDeviceAddress = VK_TRUE,
     };
 
     VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
@@ -275,9 +283,36 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
         .meshShader = VK_TRUE,
     };
 
+    VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR,
+        .pNext = &meshShaderFeatures,
+        .rayQuery = VK_TRUE,
+    };
+
+    VkPhysicalDeviceRayTracingPipelineFeaturesKHR rayTracingPipelineFeatures{
+        .sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR,
+        .pNext = &rayQueryFeatures,
+        .rayTracingPipeline = VK_TRUE,
+    };
+
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures{
+        .sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
+        .pNext = &rayTracingPipelineFeatures,
+        .accelerationStructure = VK_TRUE,
+    };
+
+    VkPhysicalDeviceRayTracingPositionFetchFeaturesKHR
+        rayTracingPositionFetchFeatures{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR,
+            .pNext = &accelerationStructureFeatures,
+            .rayTracingPositionFetch = VK_TRUE,
+        };
+
     VkDeviceCreateInfo createInfo{
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-        .pNext = &meshShaderFeatures,
+        .pNext = &rayTracingPositionFetchFeatures,
         .queueCreateInfoCount = static_cast<u32>(queueCreateInfos.size()),
         .pQueueCreateInfos = queueCreateInfos.data(),
         .enabledExtensionCount = static_cast<u32>(requiredExtensions.size()),
@@ -324,6 +359,7 @@ void VkCore::CreateAllocator(u32 apiVersion) {
     };
 
     VmaAllocatorCreateInfo allocatorInfo{
+        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
         .physicalDevice = mPhysicalDevice,
         .device = mDevice,
         .pVulkanFunctions = &vulkanFunctions,
@@ -385,8 +421,13 @@ b8 VkCore::AreExtensionsSupported(
 }
 
 b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
+    VkPhysicalDeviceVulkan12Features features12{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+    };
+
     VkPhysicalDeviceVulkan13Features features13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = &features12,
     };
 
     VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
@@ -394,9 +435,32 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
         .pNext = &features13,
     };
 
+    VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR,
+        .pNext = &meshShaderFeatures,
+    };
+
+    VkPhysicalDeviceRayTracingPipelineFeaturesKHR rayTracingPipelineFeatures{
+        .sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR,
+        .pNext = &rayQueryFeatures,
+    };
+
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures{
+        .sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
+        .pNext = &rayTracingPipelineFeatures,
+    };
+
+    VkPhysicalDeviceRayTracingPositionFetchFeaturesKHR
+        rayTracingPositionFetchFeatures{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR,
+            .pNext = &accelerationStructureFeatures,
+        };
+
     VkPhysicalDeviceFeatures2 requiredFeatures{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-        .pNext = &meshShaderFeatures,
+        .pNext = &rayTracingPositionFetchFeatures,
     };
 
     vkGetPhysicalDeviceFeatures2(device, &requiredFeatures);
@@ -405,6 +469,11 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
     valid &= meshShaderFeatures.taskShader == VK_TRUE;
     valid &= meshShaderFeatures.meshShader == VK_TRUE;
     valid &= features13.shaderDemoteToHelperInvocation == VK_TRUE;
+    valid &= features12.bufferDeviceAddress == VK_TRUE;
+    valid &= accelerationStructureFeatures.accelerationStructure == VK_TRUE;
+    valid &= rayTracingPipelineFeatures.rayTracingPipeline == VK_TRUE;
+    valid &= rayQueryFeatures.rayQuery == VK_TRUE;
+    valid &= rayTracingPositionFetchFeatures.rayTracingPositionFetch == VK_TRUE;
 
     return valid;
 }

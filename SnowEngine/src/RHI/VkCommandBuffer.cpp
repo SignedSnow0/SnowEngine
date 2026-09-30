@@ -1,5 +1,6 @@
 #include "VkCommandBuffer.h"
 
+#include "Core/Logger.h"
 #include "Graphics/Renderer/Types.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
@@ -146,6 +147,32 @@ void VkCommandBuffer::Draw(u32 vertexCount, u32 instanceCount, u32 firstVertex,
                            u32 firstInstance) const {
     vkCmdDraw(mCommandBuffers[mCurrentCommandBufferIndex], vertexCount,
               instanceCount, firstVertex, firstInstance);
+}
+
+void VkCommandBuffer::ClearColorImage(Image *image, vec4 color) {
+    const auto *vkImage = reinterpret_cast<VkImage *>(image);
+    if (!vkImage) {
+        return;
+    }
+
+    VkImageLayout layout = vkImage->GetLayout();
+    if (layout != VK_IMAGE_LAYOUT_GENERAL &&
+        layout != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+        LOG_ERROR("ClearColorImage: image is not in a clearable layout.");
+        return;
+    }
+
+    VkClearColorValue clearValue{{color.r, color.g, color.b, color.a}};
+    VkImageSubresourceRange range{
+        .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+        .baseMipLevel = 0,
+        .levelCount = vkImage->GetMipLevels(),
+        .baseArrayLayer = 0,
+        .layerCount = vkImage->GetArrayLayers(),
+    };
+
+    vkCmdClearColorImage(mCommandBuffers[mCurrentCommandBufferIndex],
+                         vkImage->GetImage(), layout, &clearValue, 1, &range);
 }
 
 void VkCommandBuffer::CreateCommandPool(VkDevice device, u32 queueFamilyIndex) {

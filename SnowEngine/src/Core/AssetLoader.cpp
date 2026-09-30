@@ -399,7 +399,7 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
         }
 
         materialAsset = sMaterialPool.Add(
-            materialName, std::make_shared<Material>(pipeline, 1, true));
+            materialName, std::make_shared<Material>(pipeline, 0, true));
 
         SetDefaultTextures(materialAsset);
     }
@@ -466,7 +466,7 @@ AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
         }
 
         materialAsset = sMaterialPool.Add(
-            materialName, std::make_shared<Material>(pipeline, 1, false));
+            materialName, std::make_shared<Material>(pipeline, 0, false));
 
         SetDefaultTextures(materialAsset);
     }

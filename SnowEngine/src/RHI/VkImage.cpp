@@ -6,6 +6,107 @@
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
+VkSamplerAddressMode ConvertAddressMode(AddressMode addressMode) {
+    switch (addressMode) {
+    case AddressMode::Repeat:
+        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    case AddressMode::MirroredRepeat:
+        return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    case AddressMode::ClampToEdge:
+        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    case AddressMode::ClampToBorder:
+        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    default:
+        LOG_ERROR("Unsupported address mode!");
+        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    }
+}
+
+VkFilter ConvertFilterMode(FilterMode filterMode) {
+    switch (filterMode) {
+    case FilterMode::Nearest:
+        return VK_FILTER_NEAREST;
+    case FilterMode::Linear:
+        return VK_FILTER_LINEAR;
+    default:
+        LOG_ERROR("Unsupported filter mode!");
+        return VK_FILTER_LINEAR;
+    }
+}
+
+VkBorderColor ConvertBorderColor(BorderColor borderColor) {
+    switch (borderColor) {
+    case BorderColor::TransparentBlack:
+        return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    case BorderColor::OpaqueBlack:
+        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    case BorderColor::OpaqueWhite:
+        return VK_BORDER_COLOR_INT_OPAQUE_WHITE;
+    default:
+        LOG_ERROR("Unsupported border color!");
+        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    }
+}
+
+VkCompareOp ConvertCompareOp(CompareOp compareOp) {
+    switch (compareOp) {
+    case CompareOp::Never:
+        return VK_COMPARE_OP_NEVER;
+    case CompareOp::Less:
+        return VK_COMPARE_OP_LESS;
+    case CompareOp::Equal:
+        return VK_COMPARE_OP_EQUAL;
+    case CompareOp::LessOrEqual:
+        return VK_COMPARE_OP_LESS_OR_EQUAL;
+    case CompareOp::Greater:
+        return VK_COMPARE_OP_GREATER;
+    case CompareOp::NotEqual:
+        return VK_COMPARE_OP_NOT_EQUAL;
+    case CompareOp::GreaterOrEqual:
+        return VK_COMPARE_OP_GREATER_OR_EQUAL;
+    case CompareOp::Always:
+        return VK_COMPARE_OP_ALWAYS;
+    default:
+        LOG_ERROR("Unsupported compare operation!");
+        return VK_COMPARE_OP_ALWAYS;
+    }
+}
+
+VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore,
+                               AddressMode addressMode, FilterMode filterMode,
+                               BorderColor borderColor, CompareOp compareOp)
+    : mVkCore(vkCore) {
+    CreateSampler(ConvertAddressMode(addressMode),
+                  ConvertFilterMode(filterMode),
+                  ConvertBorderColor(borderColor), ConvertCompareOp(compareOp));
+}
+
+VkImageSampler::~VkImageSampler() {
+    vkDestroySampler(mVkCore->GetDevice(), mSampler, nullptr);
+}
+
+void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
+                                   VkFilter filterMode,
+                                   VkBorderColor borderColor,
+                                   VkCompareOp compareOp) {
+    VkSamplerCreateInfo samplerInfo{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = filterMode,
+        .minFilter = filterMode,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+        .addressModeU = addressMode,
+        .addressModeV = addressMode,
+        .addressModeW = addressMode,
+        .anisotropyEnable = VK_FALSE,
+        .compareEnable = compareOp == VK_COMPARE_OP_NEVER ? VK_FALSE : VK_TRUE,
+        .compareOp = compareOp,
+        .borderColor = borderColor,
+        .unnormalizedCoordinates = VK_FALSE,
+    };
+
+    VK_CHECK(vkCreateSampler(mVkCore->GetDevice(), &samplerInfo, nullptr,
+                             &mSampler));
+}
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,

@@ -39,7 +39,7 @@ void SettingsPanel::Render() {
                              compositeSettings.BloomIntensity, 1.0f, 0.1f,
                              0.0f);
             Controls::Scalar("Exposure", compositeSettings.Exposure, 1.0f,
-                             0.01f, 0.0, FLT_MAX, 0, "%.3f");
+                              0.01f, 0.0, FLT_MAX, 0, "%.3f");
             graphics->SetCompositeSettings(compositeSettings);
         }
 

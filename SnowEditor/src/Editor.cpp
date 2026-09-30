@@ -155,13 +155,15 @@ void GuiLayer::OnRender(f32 dt) {
 
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
         ImVec2 viewportMinRegion = ImGui::GetCursorScreenPos();
-        ImVec2 framebufferSize =
-            ImVec2(static_cast<f32>(graphics->GetFramebufferSize().x),
-                   static_cast<f32>(graphics->GetFramebufferSize().y));
+        // Compare truncated integer sizes: the rendergraph works in whole
+        // pixels, and comparing raw floats here would rebuild it on
+        // sub-pixel fluctuations.
+        uvec2 viewportSizeU = uvec2(static_cast<u32>(viewportSize.x),
+                                    static_cast<u32>(viewportSize.y));
+        uvec2 framebufferSize = graphics->GetFramebufferSize();
 
-        if (viewportSize.x != framebufferSize.x ||
-            viewportSize.y != framebufferSize.y) {
-            mViewportResizedEvent->Invoke({viewportSize.x, viewportSize.y});
+        if (viewportSizeU != framebufferSize) {
+            mViewportResizedEvent->Invoke(viewportSizeU);
 
             mSceneTextureIds.resize(imageCount);
             for (u32 i = 0; i < imageCount; i++) {

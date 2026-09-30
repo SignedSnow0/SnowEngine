@@ -4,7 +4,6 @@
 #include "Graphics/Mesh.h"
 
 namespace SnowEngine {
-
 void Model::Draw(std::shared_ptr<CommandBuffer> commandBuffer,
                  const Pipeline *pipeline,
                  const std::shared_ptr<ICamera> &camera, b8 bindMeshes,

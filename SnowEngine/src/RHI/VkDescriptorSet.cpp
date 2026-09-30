@@ -1,5 +1,6 @@
 #include "VkDescriptorSet.h"
 
+#include "RHI/VkAccelerationStructure.h"
 #include "RHI/VkBuffers.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
@@ -7,108 +8,6 @@
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
-VkSamplerAddressMode ConvertAddressMode(AddressMode addressMode) {
-    switch (addressMode) {
-    case AddressMode::Repeat:
-        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    case AddressMode::MirroredRepeat:
-        return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-    case AddressMode::ClampToEdge:
-        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    case AddressMode::ClampToBorder:
-        return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-    default:
-        LOG_ERROR("Unsupported address mode!");
-        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    }
-}
-
-VkFilter ConvertFilterMode(FilterMode filterMode) {
-    switch (filterMode) {
-    case FilterMode::Nearest:
-        return VK_FILTER_NEAREST;
-    case FilterMode::Linear:
-        return VK_FILTER_LINEAR;
-    default:
-        LOG_ERROR("Unsupported filter mode!");
-        return VK_FILTER_LINEAR;
-    }
-}
-
-VkBorderColor ConvertBorderColor(BorderColor borderColor) {
-    switch (borderColor) {
-    case BorderColor::TransparentBlack:
-        return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
-    case BorderColor::OpaqueBlack:
-        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
-    case BorderColor::OpaqueWhite:
-        return VK_BORDER_COLOR_INT_OPAQUE_WHITE;
-    default:
-        LOG_ERROR("Unsupported border color!");
-        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
-    }
-}
-
-VkCompareOp ConvertCompareOp(CompareOp compareOp) {
-    switch (compareOp) {
-    case CompareOp::Never:
-        return VK_COMPARE_OP_NEVER;
-    case CompareOp::Less:
-        return VK_COMPARE_OP_LESS;
-    case CompareOp::Equal:
-        return VK_COMPARE_OP_EQUAL;
-    case CompareOp::LessOrEqual:
-        return VK_COMPARE_OP_LESS_OR_EQUAL;
-    case CompareOp::Greater:
-        return VK_COMPARE_OP_GREATER;
-    case CompareOp::NotEqual:
-        return VK_COMPARE_OP_NOT_EQUAL;
-    case CompareOp::GreaterOrEqual:
-        return VK_COMPARE_OP_GREATER_OR_EQUAL;
-    case CompareOp::Always:
-        return VK_COMPARE_OP_ALWAYS;
-    default:
-        LOG_ERROR("Unsupported compare operation!");
-        return VK_COMPARE_OP_ALWAYS;
-    }
-}
-
-VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore,
-                               AddressMode addressMode, FilterMode filterMode,
-                               BorderColor borderColor, CompareOp compareOp)
-    : mVkCore(vkCore) {
-    CreateSampler(ConvertAddressMode(addressMode),
-                  ConvertFilterMode(filterMode),
-                  ConvertBorderColor(borderColor), ConvertCompareOp(compareOp));
-}
-
-VkImageSampler::~VkImageSampler() {
-    vkDestroySampler(mVkCore->GetDevice(), mSampler, nullptr);
-}
-
-void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
-                                   VkFilter filterMode,
-                                   VkBorderColor borderColor,
-                                   VkCompareOp compareOp) {
-    VkSamplerCreateInfo samplerInfo{
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = filterMode,
-        .minFilter = filterMode,
-        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
-        .addressModeU = addressMode,
-        .addressModeV = addressMode,
-        .addressModeW = addressMode,
-        .anisotropyEnable = VK_FALSE,
-        .compareEnable = compareOp == VK_COMPARE_OP_NEVER ? VK_FALSE : VK_TRUE,
-        .compareOp = compareOp,
-        .borderColor = borderColor,
-        .unnormalizedCoordinates = VK_FALSE,
-    };
-
-    VK_CHECK(vkCreateSampler(mVkCore->GetDevice(), &samplerInfo, nullptr,
-                             &mSampler));
-}
-
 VkDescriptorSet::VkDescriptorSet(std::shared_ptr<VkCore> vkCore,
                                  const VkPipeline *pipeline, u32 setIndex,
                                  u32 count, u32 maxVariableDescriptorCount)
@@ -227,7 +126,8 @@ void VkDescriptorSet::BindImage(u32 binding, u32 arrayElement, Image *image,
 }
 
 void VkDescriptorSet::BindImage(const std::string &binding, u32 arrayElement,
-                                Image *image, u32 frameIndex, ImageLayout layout,
+                                Image *image, u32 frameIndex,
+                                ImageLayout layout,
                                 std::optional<u32> mipLevel) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
@@ -250,6 +150,67 @@ void VkDescriptorSet::BindImage(const std::string &binding, Image *image,
 
     u32 bindingIndex = it->second;
     BindImage(bindingIndex, image, frameIndex, layout, mipLevel);
+}
+
+void VkDescriptorSet::BindAccelerationStructure(
+    u32 binding, const TopLevelAccelerationStructure *accelerationStructure,
+    u32 frameIndex) const {
+    BindAccelerationStructure(binding, 0, accelerationStructure, frameIndex);
+}
+
+void VkDescriptorSet::BindAccelerationStructure(
+    const std::string &binding,
+    const TopLevelAccelerationStructure *accelerationStructure,
+    u32 frameIndex) const {
+    BindAccelerationStructure(binding, 0, accelerationStructure, frameIndex);
+}
+
+void VkDescriptorSet::BindAccelerationStructure(
+    const std::string &binding, u32 arrayElement,
+    const TopLevelAccelerationStructure *accelerationStructure,
+    u32 frameIndex) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for acceleration structure: {}",
+                    binding);
+        return;
+    }
+
+    u32 bindingIndex = it->second;
+    BindAccelerationStructure(bindingIndex, arrayElement, accelerationStructure,
+                              frameIndex);
+}
+
+void VkDescriptorSet::BindAccelerationStructure(
+    u32 binding, u32 arrayElement,
+    const TopLevelAccelerationStructure *accelerationStructure,
+    u32 frameIndex) const {
+    const auto *vkTopLevelAccelerationStructure =
+        reinterpret_cast<const VkTopLevelAccelerationStructure *>(
+            accelerationStructure);
+
+    VkAccelerationStructureKHR handle =
+        vkTopLevelAccelerationStructure->GetAccelerationStructure();
+
+    VkWriteDescriptorSetAccelerationStructureKHR accelerationStructureInfo{
+        .sType =
+            VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+        .accelerationStructureCount = 1,
+        .pAccelerationStructures = &handle,
+    };
+
+    VkWriteDescriptorSet descriptorWrite{
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = &accelerationStructureInfo,
+        .dstSet = mDescriptorSets[frameIndex],
+        .dstBinding = binding,
+        .dstArrayElement = arrayElement,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+    };
+
+    vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
+                           nullptr);
 }
 
 void VkDescriptorSet::BindUniformBuffer(const std::string &binding,
@@ -310,6 +271,29 @@ void VkDescriptorSet::BindStorageBuffer(u32 binding,
                                         const StorageBufferImpl *buffer,
                                         u32 frameIndex, VkDeviceSize offset,
                                         VkDeviceSize range) const {
+    BindStorageBuffer(binding, 0, buffer, frameIndex, offset, range);
+}
+
+void VkDescriptorSet::BindStorageBuffer(const std::string &binding,
+                                        u32 descriptorIndex,
+                                        const StorageBufferImpl *buffer,
+                                        u32 frameIndex, VkDeviceSize offset,
+                                        VkDeviceSize range) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for storage buffer: {}", binding);
+        return;
+    }
+
+    u32 bindingIndex = it->second;
+    BindStorageBuffer(bindingIndex, descriptorIndex, buffer, frameIndex, offset,
+                      range);
+}
+
+void VkDescriptorSet::BindStorageBuffer(u32 binding, u32 descriptorIndex,
+                                        const StorageBufferImpl *buffer,
+                                        u32 frameIndex, VkDeviceSize offset,
+                                        VkDeviceSize range) const {
     const auto *vkBuffer = reinterpret_cast<const VkStorageBuffer *>(buffer);
 
     VkDescriptorBufferInfo bufferInfo{
@@ -322,7 +306,7 @@ void VkDescriptorSet::BindStorageBuffer(u32 binding,
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .dstSet = mDescriptorSets[frameIndex],
         .dstBinding = binding,
-        .dstArrayElement = 0,
+        .dstArrayElement = descriptorIndex,
         .descriptorCount = 1,
         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         .pBufferInfo = &bufferInfo,

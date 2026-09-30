@@ -36,4 +36,19 @@ private:
 
     friend class AssetLoader;
 };
+
+class ModelVisitor {
+public:
+    template <typename T, typename Func>
+    static std::vector<T> TraverseModel(const Asset<Model> &model,
+                                        Func &&func) {
+        std::vector<T> result = func(model);
+
+        for (const auto &child : model->Children()) {
+            auto childResult = TraverseModel<T>(child, func);
+            result.insert(result.end(), childResult.begin(), childResult.end());
+        }
+        return result;
+    }
+};
 } // namespace SnowEngine

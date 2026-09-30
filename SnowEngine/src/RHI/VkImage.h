@@ -12,6 +12,23 @@
 namespace SnowEngine::Vulkan {
 class VkCore;
 
+class VkImageSampler : public ImageSampler {
+public:
+    VkImageSampler(std::shared_ptr<VkCore> vkCore, AddressMode addressMode,
+                   FilterMode filterMode, BorderColor borderColor,
+                   CompareOp compareOp);
+    ~VkImageSampler();
+
+    inline VkSampler GetSampler() const { return mSampler; }
+
+private:
+    void CreateSampler(VkSamplerAddressMode addressMode, VkFilter filterMode,
+                       VkBorderColor borderColor, VkCompareOp compareOp);
+
+    std::shared_ptr<VkCore> mVkCore;
+    VkSampler mSampler;
+};
+
 class VkImage : public Image {
 public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
@@ -52,6 +69,8 @@ public:
         return mImageLayouts[mipLevel];
     }
     inline VkFormat GetFormat() const { return mFormat; }
+    inline u32 GetMipLevels() const { return mMipLevels; }
+    inline u32 GetArrayLayers() const { return mArrayLayers; }
 
 private:
     void AllocateImage(VkImageUsageFlags usage);

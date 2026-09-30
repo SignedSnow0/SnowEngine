@@ -279,6 +279,27 @@ void VkShader::CreateDescriptorSetLayoutBindings(
     }
 
     for (const spirv_cross::Resource &resource :
+         resources.acceleration_structures) {
+        u32 binding =
+            glslCompiler.get_decoration(resource.id, spv::DecorationBinding);
+        u32 set = glslCompiler.get_decoration(resource.id,
+                                              spv::DecorationDescriptorSet);
+
+        std::string resourceName = glslCompiler.get_name(resource.id);
+
+        VkDescriptorSetLayoutBinding layoutBinding = {};
+        layoutBinding.binding = binding;
+        layoutBinding.descriptorType =
+            VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+        layoutBinding.descriptorCount = 1;
+        layoutBinding.stageFlags = mStage;
+        bindings.push_back(layoutBinding);
+
+        mDescriptorSetLayoutBindings[set][binding] = layoutBinding;
+        mBindingMap[resourceName] = {set, binding};
+    }
+
+    for (const spirv_cross::Resource &resource :
          resources.push_constant_buffers) {
         const spirv_cross::SPIRType &resourceType =
             glslCompiler.get_type(resource.base_type_id);

@@ -115,6 +115,9 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
     mVertexBuffer = std::shared_ptr<StorageBuffer<Vertex>>(
         StorageBuffer<Vertex>::Create(vertices, vertexCount));
 
+    mIndexBuffer = std::shared_ptr<StorageBuffer<u32>>(
+        StorageBuffer<u32>::Create(indices, indexCount));
+
     mMeshletBuffer =
         std::shared_ptr<StorageBuffer<Meshlet>>(StorageBuffer<Meshlet>::Create(
             meshletData.meshlets.data(),
@@ -138,7 +141,7 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
     mMeshDescriptorSet = std::shared_ptr<DescriptorSet>(
-        DescriptorSet::Create(pipeline, 2, imageCount));
+        DescriptorSet::Create(pipeline, 1, imageCount));
 
     mTaskCameraUniforms.resize(imageCount);
     for (u32 i = 0; i < imageCount; i++) {

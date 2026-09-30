@@ -9,28 +9,10 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine::Vulkan {
 class VkCore;
 class VkPipeline;
-
-class VkImageSampler : public ImageSampler {
-public:
-    VkImageSampler(std::shared_ptr<VkCore> vkCore, AddressMode addressMode,
-                   FilterMode filterMode, BorderColor borderColor,
-                   CompareOp compareOp);
-    ~VkImageSampler();
-
-    inline VkSampler GetSampler() const { return mSampler; }
-
-private:
-    void CreateSampler(VkSamplerAddressMode addressMode, VkFilter filterMode,
-                       VkBorderColor borderColor, VkCompareOp compareOp);
-
-    std::shared_ptr<VkCore> mVkCore;
-    VkSampler mSampler;
-};
 
 class VkDescriptorSet : public DescriptorSet {
 public:
@@ -76,6 +58,22 @@ public:
                    u32 frameIndex, ImageLayout layout = ImageLayout::Undefined,
                    std::optional<u32> mipLevel = std::nullopt) const override;
 
+    void BindAccelerationStructure(
+        u32 binding, const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const override;
+    void BindAccelerationStructure(
+        const std::string &binding,
+        const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const override;
+    void BindAccelerationStructure(
+        u32 binding, u32 arrayElement,
+        const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const override;
+    void BindAccelerationStructure(
+        const std::string &binding, u32 arrayElement,
+        const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const override;
+
 protected:
     void BindUniformBuffer(const std::string &binding,
                            const UniformBufferImpl *buffer, u32 frameIndex,
@@ -91,6 +89,14 @@ protected:
                            VkDeviceSize range) const override;
     void BindStorageBuffer(u32 binding, const StorageBufferImpl *buffer,
                            u32 frameIndex, VkDeviceSize offset,
+                           VkDeviceSize range) const override;
+    void BindStorageBuffer(const std::string &binding, u32 descriptorIndex,
+                           const StorageBufferImpl *buffer, u32 frameIndex,
+                           VkDeviceSize offset,
+                           VkDeviceSize range) const override;
+    void BindStorageBuffer(u32 binding, u32 descriptorIndex,
+                           const StorageBufferImpl *buffer, u32 frameIndex,
+                           VkDeviceSize offset,
                            VkDeviceSize range) const override;
 
 private:

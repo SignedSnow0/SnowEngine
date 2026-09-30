@@ -7,6 +7,7 @@
 
 namespace SnowEngine {
 struct RenderingTargets;
+class Image;
 
 class CommandBuffer {
 public:
@@ -24,6 +25,12 @@ public:
 
     virtual void Draw(u32 vertexCount, u32 instanceCount = 1,
                       u32 firstVertex = 0, u32 firstInstance = 0) const = 0;
+
+    // Clears a storage image to a solid color. The image must be in
+    // General or TransferDst layout (e.g. a compute-write rendergraph
+    // resource at execute time). Used to guarantee defined contents for
+    // downstream passes when a compute pass has nothing to write.
+    virtual void ClearColorImage(Image *image, vec4 color) = 0;
 
 protected:
     CommandBuffer() = default;

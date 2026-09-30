@@ -15,12 +15,12 @@ layout(push_constant) uniform PushConstants {
     uint totalMeshlets;
 } pc;
 
-layout(set = 2, binding = 4) uniform CameraTask {
+layout(set = 1, binding = 4) uniform CameraTask {
     mat4 ViewProj;
     vec4 FrustumPlanes[6];
 } uCamera;
 
-layout(std430, set = 2, binding = 5) readonly buffer MeshletBoundsBuffer {
+layout(std430, set = 1, binding = 5) readonly buffer MeshletBoundsBuffer {
     MeshletBounds bounds[];
 };
 

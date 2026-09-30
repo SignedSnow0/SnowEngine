@@ -30,12 +30,12 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
     auto descriptorSet = std::shared_ptr<DescriptorSet>(
-        DescriptorSet::Create(pipeline.Get(), 1, imageCount));
+        DescriptorSet::Create(pipeline.Get(), 0, imageCount, MaxMaterials));
 
     if (isPbr) {
         if (!mPbrMaterialsBuffer) {
             mPbrMaterialsBuffer =
-                std::unique_ptr<StorageBuffer<PbrMaterialSettings>>(
+                std::shared_ptr<StorageBuffer<PbrMaterialSettings>>(
                     StorageBuffer<PbrMaterialSettings>::Create(MaxMaterials));
         }
 
@@ -46,7 +46,7 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
     } else {
         if (!mDefaultMaterialsBuffer) {
             mDefaultMaterialsBuffer =
-                std::unique_ptr<StorageBuffer<DefaultMaterialSettings>>(
+                std::shared_ptr<StorageBuffer<DefaultMaterialSettings>>(
                     StorageBuffer<DefaultMaterialSettings>::Create(
                         MaxMaterials));
         }

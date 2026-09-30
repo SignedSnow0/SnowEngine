@@ -7,21 +7,50 @@
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
+b8 IsDeviceLocal(VmaAllocationCreateFlags allocationFlags,
+                 VkMemoryPropertyFlags requiredFlags) {
+    return (allocationFlags &
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT) == 0 &&
+           (requiredFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0;
+}
+
 VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
                    VkBufferUsageFlags usage,
                    VmaAllocationCreateFlags allocationFlags,
-                   VkMemoryPropertyFlags requiredFlags)
+                   VkMemoryPropertyFlags requiredFlags, VkDeviceSize alignment)
     : mCore(core), mSize(size) {
-    CreateBuffer(usage, allocationFlags, requiredFlags);
+    if (IsDeviceLocal(allocationFlags, requiredFlags)) {
+        usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    }
+
+    mDeviceAddress = usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+
+    CreateBuffer(usage, allocationFlags, requiredFlags, alignment);
 }
 
 VkBuffer::~VkBuffer() {
     vmaDestroyBuffer(mCore->GetAllocator(), mBuffer, mAllocation);
 }
 
+VkDeviceAddress VkBuffer::GetDeviceAddress() const {
+    if (!mDeviceAddress) {
+        LOG_ERROR("Trying to get device address of a buffer that was not "
+                  "created with the flag set");
+        return 0;
+    }
+
+    VkBufferDeviceAddressInfo bufferAddressInfo{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+        .buffer = mBuffer,
+    };
+
+    return vkGetBufferDeviceAddress(mCore->GetDevice(), &bufferAddressInfo);
+}
+
 void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
                             VmaAllocationCreateFlags allocationFlags,
-                            VkMemoryPropertyFlags requiredFlags) {
+                            VkMemoryPropertyFlags requiredFlags,
+                            VkDeviceSize alignment) {
     VkBufferCreateInfo bufferInfo{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = mSize,
@@ -33,6 +62,7 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
         .flags = allocationFlags,
         .usage = VMA_MEMORY_USAGE_AUTO,
         .requiredFlags = requiredFlags,
+        .minAlignment = alignment,
     };
 
     VmaAllocationInfo allocInfoOut{};
@@ -146,13 +176,19 @@ void VkUniformBuffer::Update(const void *data, u32 size) {
 }
 
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size)
-    : VkBuffer(core, size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    : VkBuffer(core, size,
+               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                    VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
 
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data,
                                  u32 size)
-    : VkBuffer(core, size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+    : VkBuffer(core, size,
+               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                    VMA_ALLOCATION_CREATE_MAPPED_BIT) {
     Update(data, 0, size);

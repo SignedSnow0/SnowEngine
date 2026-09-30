@@ -9,6 +9,7 @@ namespace SnowEngine {
 class CommandBuffer;
 struct Vertex;
 class DescriptorSet;
+class BottomLevelAccelerationStructure;
 
 class VertexBuffer {
 public:
@@ -215,5 +216,6 @@ private:
     u32 mCapacity;
 
     friend class DescriptorSet;
+    friend class BottomLevelAccelerationStructure;
 };
 } // namespace SnowEngine

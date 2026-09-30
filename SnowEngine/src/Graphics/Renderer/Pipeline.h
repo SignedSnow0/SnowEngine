@@ -72,4 +72,26 @@ public:
 protected:
     ComputePipeline() = default;
 };
+
+class RayTracingPipeline {
+public:
+    static RayTracingPipeline *
+    Create(const std::vector<Asset<Shader>> &shaders, u32 maxRecursionDepth = 1);
+    virtual ~RayTracingPipeline() = default;
+
+    virtual void
+    Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const = 0;
+    virtual void BindDescriptorSet(
+        const std::shared_ptr<CommandBuffer> &commandBuffer,
+        const std::shared_ptr<DescriptorSet> &descriptorSet) const = 0;
+    virtual void
+    PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                 const std::string &name, const void *data, u32 size) const = 0;
+
+    virtual void TraceRays(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                           u32 width, u32 height, u32 depth) const = 0;
+
+protected:
+    RayTracingPipeline() = default;
+};
 } // namespace SnowEngine

@@ -78,11 +78,11 @@ layout(set = 0, binding = 7) uniform CascadeData {
     vec4 SplitDepths[CASCADE_COUNT];
 } uCascades;
 
-layout(std430, set = 1, binding = 0) readonly buffer Materials {
+layout(std430, set = 0, binding = 8) readonly buffer Materials {
     Material materials[];
 };
 
-layout(set = 1, binding = 1) uniform sampler2D uAlbedoMap[];
+layout(set = 0, binding = 9) uniform sampler2D uAlbedoMap[];
 
 layout(push_constant) uniform FragmentPushConstants {
     layout(offset = 132) uint NumDirectionalLights;

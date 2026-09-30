@@ -32,6 +32,15 @@ public:
          u32 indexCount, const Pipeline *pipeline);
 
     u32 GetMeshletCount() const { return mMeshletBuffer->GetCount(); }
+    u32 GetVertexCount() const { return mVertexBuffer->GetCount(); }
+    u32 GetIndexCount() const { return mIndexBuffer->GetCount(); }
+
+    std::shared_ptr<StorageBuffer<Vertex>> GetVertexBuffer() const {
+        return mVertexBuffer;
+    }
+    std::shared_ptr<StorageBuffer<u32>> GetIndexBuffer() const {
+        return mIndexBuffer;
+    }
 
     void Bind(std::shared_ptr<CommandBuffer> commandBuffer,
               const Pipeline *pipeline,
@@ -51,6 +60,7 @@ private:
     };
 
     std::shared_ptr<StorageBuffer<Vertex>> mVertexBuffer;
+    std::shared_ptr<StorageBuffer<u32>> mIndexBuffer;
     std::shared_ptr<StorageBuffer<Meshlet>> mMeshletBuffer;
     std::shared_ptr<StorageBuffer<u32>> mMeshletVertexBuffer;
     std::shared_ptr<StorageBuffer<u8>> mMeshletTriangleBuffer;

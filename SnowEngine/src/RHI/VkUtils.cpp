@@ -86,6 +86,8 @@ VkFormat ConvertImageFormat(ImageFormat format) {
         return VK_FORMAT_R8G8B8A8_UNORM;
     case ImageFormat::R16G16B16A16_UNORM:
         return VK_FORMAT_R16G16B16A16_UNORM;
+    case ImageFormat::R16G16B16_SFLOAT:
+        return VK_FORMAT_R16G16B16_SFLOAT;
     case ImageFormat::R16G16B16A16_SFLOAT:
         return VK_FORMAT_R16G16B16A16_SFLOAT;
     case ImageFormat::R8G8B8A8_SRGB:
@@ -189,6 +191,18 @@ VkShaderStageFlagBits GetShaderStage(ShaderStage stage) {
         return VK_SHADER_STAGE_TASK_BIT_NV;
     case ShaderStage::Mesh:
         return VK_SHADER_STAGE_MESH_BIT_NV;
+    case ShaderStage::RayGen:
+        return VK_SHADER_STAGE_RAYGEN_BIT_KHR;
+    case ShaderStage::RayClosestHit:
+        return VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR;
+    case ShaderStage::RayMiss:
+        return VK_SHADER_STAGE_MISS_BIT_KHR;
+    case ShaderStage::RayAnyHit:
+        return VK_SHADER_STAGE_ANY_HIT_BIT_KHR;
+    case ShaderStage::RayIntersection:
+        return VK_SHADER_STAGE_INTERSECTION_BIT_KHR;
+    case ShaderStage::RayCallable:
+        return VK_SHADER_STAGE_CALLABLE_BIT_KHR;
     default:
         LOG_ERROR("Unsupported shader stage");
         return VK_SHADER_STAGE_VERTEX_BIT;
@@ -365,7 +379,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
     if (mipLevels == 0)
         return;
 
-std::vector<VkImageMemoryBarrier2> barriers;
+    std::vector<VkImageMemoryBarrier2> barriers;
 
     for (u32 i = 0; i < mipLevels; i++) {
         u32 currentMip = baseMipLevel + i;

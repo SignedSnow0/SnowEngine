@@ -33,19 +33,19 @@ public:
     const std::shared_ptr<DescriptorSet> &
     GetDescriptorSet(const Asset<Pipeline> &spipeline) const;
 
-private:
-    MaterialManager() = default;
-
     std::shared_ptr<DescriptorSet>
     GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline, b8 isPbr);
+
+private:
+    MaterialManager() = default;
 
     std::unordered_map<Asset<Pipeline>, std::shared_ptr<DescriptorSet>>
         mDescriptorSets;
 
-    std::unique_ptr<StorageBuffer<PbrMaterialSettings>> mPbrMaterialsBuffer;
+    std::shared_ptr<StorageBuffer<PbrMaterialSettings>> mPbrMaterialsBuffer;
     u32 mPbrMaterialCount{0};
 
-    std::unique_ptr<StorageBuffer<DefaultMaterialSettings>>
+    std::shared_ptr<StorageBuffer<DefaultMaterialSettings>>
         mDefaultMaterialsBuffer;
     u32 mDefaultMaterialCount{0};
 

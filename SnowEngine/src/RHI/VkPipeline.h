@@ -11,6 +11,7 @@
 #include "Graphics/Renderer/Pipeline.h"
 
 namespace SnowEngine::Vulkan {
+class VkBuffer;
 class VkCore;
 class VkDescriptorSet;
 class VkRenderPass;
@@ -79,6 +80,10 @@ protected:
 
     void CreateDescriptorSetLayouts();
     void CreatePipelineLayout();
+    void MergeDescriptorSetLayoutBindings(
+        const std::vector<const VkShader *> &shaders);
+    void MergeBindingMaps(const std::vector<const VkShader *> &shaders);
+    void MergePushConstantRanges(const std::vector<const VkShader *> &shaders);
 
     std::shared_ptr<VkCore> mVkCore;
 
@@ -101,11 +106,6 @@ private:
                                 const VkRenderPass *renderPass,
                                 const DynamicRenderingInfo &formats,
                                 const PipelineSettings &settings);
-
-    void MergeDescriptorSetLayoutBindings(
-        const std::vector<const VkShader *> &shaders);
-    void MergeBindingMaps(const std::vector<const VkShader *> &shaders);
-    void MergePushConstantRanges(const std::vector<const VkShader *> &shaders);
 };
 
 class VkComputePipeline : public ComputePipeline, public VkPipeline {
@@ -127,5 +127,42 @@ public:
 
 private:
     void CreateComputePipeline(const VkShader *shader);
+};
+
+class VkRayTracingPipeline : public RayTracingPipeline, public VkPipeline {
+public:
+    VkRayTracingPipeline(std::shared_ptr<VkCore> vkCore,
+                         const std::vector<const VkShader *> &shaders,
+                         u32 maxRecursionDepth = 1);
+    ~VkRayTracingPipeline();
+
+    void
+    Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
+    void BindDescriptorSet(
+        const std::shared_ptr<CommandBuffer> &commandBuffer,
+        const std::shared_ptr<DescriptorSet> &descriptorSet) const override;
+    void PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      const std::string &name, const void *data,
+                      u32 size) const override {
+        VkPipeline::PushConstant(commandBuffer, name, data, size);
+    }
+
+    void TraceRays(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                   u32 width, u32 height, u32 depth) const override;
+
+private:
+    void CreateRayTracingPipeline(const std::vector<const VkShader *> &shaders,
+                                  u32 maxRecursionDepth);
+    void CreateShaderBindingTable(
+        const std::vector<VkRayTracingShaderGroupCreateInfoKHR> &groups,
+        u32 raygenGroupCount, u32 missGroupCount, u32 hitGroupCount,
+        u32 callableGroupCount);
+
+    std::unique_ptr<VkBuffer> mShaderBindingTableBuffer;
+
+    VkStridedDeviceAddressRegionKHR mRaygenRegion;
+    VkStridedDeviceAddressRegionKHR mMissRegion;
+    VkStridedDeviceAddressRegionKHR mHitRegion;
+    VkStridedDeviceAddressRegionKHR mCallableRegion;
 };
 } // namespace SnowEngine::Vulkan
