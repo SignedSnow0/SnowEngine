@@ -9,9 +9,13 @@
 #include "Core/Types.h"
 #include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
+#include "Graphics/Mesh.h"
+#include "Graphics/MeshManager.h"
 #include "Graphics/Postprocessing.h"
 #include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
+#include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/Types.h"
 #include "Graphics/ShadowMapping.h"
 
 namespace SnowEngine {
@@ -35,6 +39,12 @@ struct SkySettings {
 struct CompositeSettings {
     f32 BloomIntensity{1.0f};
     f32 Exposure{1.0f};
+};
+
+struct LightCounts {
+    u32 NumDirectionalLights{0};
+    u32 NumPointLights{0};
+    u32 NumSpotLights{0};
 };
 
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
@@ -109,6 +119,11 @@ private:
         mCameraUniformBuffers;
     std::vector<std::unique_ptr<UniformBuffer<FragmentCameraData>>>
         mCameraFragUniformBuffers;
+
+    std::vector<std::unique_ptr<UniformBuffer<TaskCameraData>>>
+        mTaskCameraBuffers;
+    std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
+        mLightCountsBuffers;
 
     ShadowMapping mShadowMapping;
     std::vector<std::shared_ptr<Texture>> mShadowMapTextures;

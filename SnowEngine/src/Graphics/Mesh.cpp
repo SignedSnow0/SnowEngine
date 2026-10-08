@@ -2,18 +2,11 @@
 
 #include <meshoptimizer.h>
 
-#include "Core/Application.h"
-#include "Core/ICamera.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/DescriptorSet.h"
-#include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/Surface.h"
+#include "Graphics/MeshManager.h"
 #include "Graphics/Renderer/Vertex.h"
 
-#include "RHI/VkBuffers.h"
-#include "RHI/VkCore.h"
-
 namespace SnowEngine {
+
 struct MeshletData {
     std::vector<Meshlet> meshlets;
     std::vector<MeshletBound> bounds;
@@ -82,119 +75,64 @@ MeshletData OptimizeMesh(Vertex *vertices, u32 vertexCount, u32 *indices,
     return result;
 }
 
-std::array<vec4, 6> GetFrustumPlanes(const mat4 &viewProjection) {
-    std::array<vec4, 6> planes;
-
-    mat4 transposed = glm::transpose(viewProjection);
-
-    planes[0] = transposed[3] + transposed[0]; // Left
-    planes[1] = transposed[3] - transposed[0]; // Right
-    planes[2] = transposed[3] + transposed[1]; // Bottom
-    planes[3] = transposed[3] - transposed[1]; // Top
-    planes[4] = transposed[2];                 // Near
-    planes[5] = transposed[3] - transposed[2]; // Far
-
-    for (u32 i = 0; i < 6; i++) {
-        f32 length = glm::length(vec3(planes[i]));
-        if (length > 0.0f) {
-            planes[i] /= length;
-        }
-    }
-
-    return planes;
-}
-
 Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
            u32 indexCount, const Pipeline *pipeline) {
-    auto vkCore = Application::Get()->GetGraphicsCore();
+    (void)pipeline;
 
     MeshletData meshletData =
         OptimizeMesh(const_cast<Vertex *>(vertices), vertexCount,
                      const_cast<u32 *>(indices), indexCount);
 
-    mVertexBuffer = std::shared_ptr<StorageBuffer<Vertex>>(
+    auto vertexBuffer = std::shared_ptr<StorageBuffer<Vertex>>(
         StorageBuffer<Vertex>::Create(vertices, vertexCount));
 
-    mIndexBuffer = std::shared_ptr<StorageBuffer<u32>>(
+    auto indexBuffer = std::shared_ptr<StorageBuffer<u32>>(
         StorageBuffer<u32>::Create(indices, indexCount));
 
-    mMeshletBuffer =
+    auto meshletBuffer =
         std::shared_ptr<StorageBuffer<Meshlet>>(StorageBuffer<Meshlet>::Create(
             meshletData.meshlets.data(),
             static_cast<u32>(meshletData.meshlets.size())));
 
-    mMeshletVertexBuffer =
+    auto meshletVertexBuffer =
         std::shared_ptr<StorageBuffer<u32>>(StorageBuffer<u32>::Create(
             meshletData.vertices.data(),
             static_cast<u32>(meshletData.vertices.size())));
 
-    mMeshletTriangleBuffer =
+    auto meshletTriangleBuffer =
         std::shared_ptr<StorageBuffer<u8>>(StorageBuffer<u8>::Create(
             meshletData.triangles.data(),
             static_cast<u32>(meshletData.triangles.size())));
 
-    mMeshletBoundsBuffer = std::shared_ptr<StorageBuffer<MeshletBound>>(
+    auto meshletBoundsBuffer = std::shared_ptr<StorageBuffer<MeshletBound>>(
         StorageBuffer<MeshletBound>::Create(
             meshletData.bounds.data(),
             static_cast<u32>(meshletData.bounds.size())));
 
-    u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
-
-    mMeshDescriptorSet = std::shared_ptr<DescriptorSet>(
-        DescriptorSet::Create(pipeline, 1, imageCount));
-
-    mTaskCameraUniforms.resize(imageCount);
-    for (u32 i = 0; i < imageCount; i++) {
-        mMeshDescriptorSet->BindStorageBuffer("VertexBuffer",
-                                              mVertexBuffer.get(), i);
-        mMeshDescriptorSet->BindStorageBuffer("MeshletBuffer",
-                                              mMeshletBuffer.get(), i);
-        mMeshDescriptorSet->BindStorageBuffer("MeshletVertices",
-                                              mMeshletVertexBuffer.get(), i);
-        mMeshDescriptorSet->BindStorageBuffer("MeshletTriangles",
-                                              mMeshletTriangleBuffer.get(), i);
-
-        mMeshDescriptorSet->BindStorageBuffer("MeshletBoundsBuffer",
-                                              mMeshletBoundsBuffer.get(), i);
-
-        mTaskCameraUniforms[i] = std::shared_ptr<UniformBuffer<TaskCameraData>>(
-            UniformBuffer<TaskCameraData>::Create());
-
-        mMeshDescriptorSet->BindUniformBuffer("CameraTask",
-                                              mTaskCameraUniforms[i].get(), i);
-    }
+    mMeshIndex = MeshManager::Get().RegisterMesh(
+        vertexBuffer, indexBuffer, meshletBuffer, meshletVertexBuffer,
+        meshletTriangleBuffer, meshletBoundsBuffer);
 }
 
-void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer,
-                const Pipeline *pipeline,
-                const std::shared_ptr<ICamera> &camera) const {
-    Bind(commandBuffer, pipeline, camera->GetViewMatrix(),
-         camera->GetProjectionMatrix());
+u32 Mesh::GetMeshletCount() const {
+    return MeshManager::Get().GetMeshletCount(mMeshIndex);
 }
 
-void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer,
-                const Pipeline *pipeline, const mat4 &view,
-                const mat4 &projection) const {
-    Bind(commandBuffer, pipeline, projection * view);
+u32 Mesh::GetVertexCount() const {
+    return MeshManager::Get().GetVertexCount(mMeshIndex);
 }
 
-void Mesh::Bind(std::shared_ptr<CommandBuffer> commandBuffer,
-                const Pipeline *pipeline, const mat4 &viewProj) const {
-    std::array<vec4, 6> frustumPlanes = GetFrustumPlanes(viewProj);
-    TaskCameraData data = {
-        .viewProj = viewProj,
-        .frustumPlanes = frustumPlanes,
-    };
-
-    mTaskCameraUniforms[commandBuffer->GetCurrentFrameIndex()]->Update(&data);
-
-    pipeline->BindDescriptorSet(commandBuffer, mMeshDescriptorSet,
-                                commandBuffer->GetCurrentFrameIndex());
+u32 Mesh::GetIndexCount() const {
+    return MeshManager::Get().GetIndexCount(mMeshIndex);
 }
 
-void Mesh::Draw(std::shared_ptr<CommandBuffer> commandBuffer,
-                const Pipeline *pipeline) const {
-    pipeline->DrawMeshTasks(commandBuffer,
-                            uvec3(mMeshletBuffer->GetCapacity(), 1, 1));
+std::shared_ptr<StorageBuffer<Vertex>> Mesh::GetVertexBuffer() const {
+    const MeshBuffers *buffers = MeshManager::Get().GetMeshBuffers(mMeshIndex);
+    return buffers ? buffers->VertexBuffer : nullptr;
+}
+
+std::shared_ptr<StorageBuffer<u32>> Mesh::GetIndexBuffer() const {
+    const MeshBuffers *buffers = MeshManager::Get().GetMeshBuffers(mMeshIndex);
+    return buffers ? buffers->IndexBuffer : nullptr;
 }
 } // namespace SnowEngine

@@ -9,16 +9,9 @@
 namespace SnowEngine {
 class Mesh;
 class Material;
-class CommandBuffer;
-class Pipeline;
-class ICamera;
 
 class Model {
 public:
-    void Draw(std::shared_ptr<CommandBuffer> commandBuffer,
-              const Pipeline *pipeline, const std::shared_ptr<ICamera> &camera,
-              b8 bindMeshes = true, b8 bindMaterials = true) const;
-
     std::vector<Asset<Mesh>> &Meshes() { return mMeshes; }
     const std::vector<Asset<Mesh>> &Meshes() const { return mMeshes; }
     std::vector<Asset<Material>> &Materials() { return mMaterials; }

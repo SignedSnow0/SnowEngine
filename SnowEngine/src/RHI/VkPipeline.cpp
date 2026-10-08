@@ -136,17 +136,6 @@ void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
     vkCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);
 }
 
-void VkPipeline::DrawMeshTasks(
-    const std::shared_ptr<CommandBuffer> &commandBuffer,
-    uvec3 groupCount) const {
-    ::VkCommandBuffer vkCommandBuffer =
-        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
-            ->GetCommandBuffer();
-
-    vkCmdDrawMeshTasksEXT(vkCommandBuffer, groupCount.x, groupCount.y,
-                          groupCount.z);
-}
-
 void VkPipeline::BindDescriptorSet(
     const std::shared_ptr<CommandBuffer> &commandBuffer,
     const std::shared_ptr<DescriptorSet> &descriptorSet, u32 frameIndex) const {
@@ -508,15 +497,19 @@ void VkPipeline::CreateDescriptorSetLayouts() {
         }
 
         if (!bindingFlags.empty()) {
+            const b8 highestIsVariable =
+                (bindingFlags.back() &
+                 VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) != 0;
             b8 variableBindingFound = false;
             for (auto it = bindingFlags.rbegin(); it != bindingFlags.rend();
                  ++it) {
                 if (*it & VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) {
-                    if (variableBindingFound) {
+                    if (variableBindingFound || !highestIsVariable) {
                         *it &=
                             ~VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+                    } else {
+                        variableBindingFound = true;
                     }
-                    variableBindingFound = true;
                 }
             }
 

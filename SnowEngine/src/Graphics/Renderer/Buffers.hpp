@@ -84,9 +84,24 @@ public:
     virtual void Update(const void *data, u32 offset, u32 size) = 0;
     virtual void CopyTo(const StorageBufferImpl *dst, u32 srcOffset,
                         u32 dstOffset, u32 size) const = 0;
+    virtual u64 GetDeviceAddress() const = 0;
 
 protected:
     StorageBufferImpl() = default;
+};
+
+class IndirectBufferImpl {
+public:
+    static std::unique_ptr<IndirectBufferImpl> Create(u32 size);
+    static std::unique_ptr<IndirectBufferImpl> Create(const void *data,
+                                                      u32 size);
+    virtual ~IndirectBufferImpl() = default;
+
+    virtual void Update(const void *data, u32 offset, u32 size) = 0;
+    virtual u32 GetSize() const = 0;
+
+protected:
+    IndirectBufferImpl() = default;
 };
 
 template <typename T> class StorageBuffer {
@@ -195,9 +210,11 @@ public:
         mCount--;
     }
 
+    u64 GetDeviceAddress() const { return mImpl->GetDeviceAddress(); }
+
     /**
      *@brief Returns the number of elements in the storage buffer.
-     */
+      */
     u32 GetCount() const { return mCount; }
     /**
      *@brief Returns the capacity of the storage buffer, which is the maximum
@@ -217,5 +234,65 @@ private:
 
     friend class DescriptorSet;
     friend class BottomLevelAccelerationStructure;
+};
+
+template <typename T> class IndirectBuffer {
+public:
+    static IndirectBuffer<T> *Create(u32 capacity) {
+        auto impl = IndirectBufferImpl::Create(capacity * sizeof(T));
+
+        return new IndirectBuffer<T>(std::move(impl), 0, capacity);
+    }
+    static IndirectBuffer<T> *Create(const T *data, u32 count) {
+        auto impl = IndirectBufferImpl::Create(data, count * sizeof(T));
+
+        return new IndirectBuffer<T>(std::move(impl), count, count);
+    }
+
+    virtual ~IndirectBuffer() = default;
+
+    void Resize(u32 capacity) {
+        if (capacity == mCapacity) {
+            return;
+        }
+
+        auto newImpl =
+            std::unique_ptr<IndirectBufferImpl>(
+                IndirectBufferImpl::Create(capacity * sizeof(T)));
+        mImpl = std::move(newImpl);
+        mCount = mCount < capacity ? mCount : capacity;
+        mCapacity = capacity;
+    }
+
+    void Update(const T *data, u32 index, u32 count) {
+        if (index + count > mCapacity) {
+            LOG_WARNING("Trying to access indirect buffer out of bounds.");
+            return;
+        }
+
+        mImpl->Update(data, index * sizeof(T), count * sizeof(T));
+        if (index + count > mCount) {
+            mCount = index + count;
+        }
+    }
+
+    void Update(const T *data, u32 index) { Update(data, index, 1); }
+
+    u32 GetCount() const { return mCount; }
+    u32 GetCapacity() const { return mCapacity; }
+    u32 GetSizeBytes() const { return mCapacity * sizeof(T); }
+
+private:
+    explicit IndirectBuffer(std::unique_ptr<IndirectBufferImpl> impl, u32 count,
+                            u32 capacity)
+        : mImpl(std::move(impl)), mCount(count), mCapacity(capacity) {}
+
+    std::unique_ptr<IndirectBufferImpl> mImpl;
+
+    u32 mCount;
+    u32 mCapacity;
+
+    friend class CommandBuffer;
+    friend class DescriptorSet;
 };
 } // namespace SnowEngine

@@ -43,4 +43,18 @@ std::unique_ptr<StorageBufferImpl> StorageBufferImpl::Create(const void *data,
         core, data, static_cast<uint32_t>(size));
 }
 
+std::unique_ptr<IndirectBufferImpl> IndirectBufferImpl::Create(u32 size) {
+    auto core = Application::Get()->GetGraphicsCore();
+
+    return std::make_unique<Vulkan::VkIndirectBuffer>(core, size);
+}
+
+std::unique_ptr<IndirectBufferImpl> IndirectBufferImpl::Create(const void *data,
+                                                               u32 size) {
+    auto core = Application::Get()->GetGraphicsCore();
+
+    return std::make_unique<Vulkan::VkIndirectBuffer>(
+        core, data, static_cast<uint32_t>(size));
+}
+
 } // namespace SnowEngine

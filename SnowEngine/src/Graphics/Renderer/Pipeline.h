@@ -29,10 +29,6 @@ public:
                       const uvec2 &extent, const uvec2 &offset) const = 0;
 
     virtual void
-    DrawMeshTasks(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                  uvec3 groupCount) const = 0;
-
-    virtual void
     BindDescriptorSet(const std::shared_ptr<CommandBuffer> &commandBuffer,
                       const std::shared_ptr<DescriptorSet> &descriptorSet,
                       u32 frameIndex) const = 0;
@@ -75,8 +71,8 @@ protected:
 
 class RayTracingPipeline {
 public:
-    static RayTracingPipeline *
-    Create(const std::vector<Asset<Shader>> &shaders, u32 maxRecursionDepth = 1);
+    static RayTracingPipeline *Create(const std::vector<Asset<Shader>> &shaders,
+                                      u32 maxRecursionDepth = 1);
     virtual ~RayTracingPipeline() = default;
 
     virtual void

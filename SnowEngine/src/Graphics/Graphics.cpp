@@ -11,6 +11,7 @@
 #include "Graphics/Material.h"
 #include "Graphics/MaterialManager.h"
 #include "Graphics/Mesh.h"
+#include "Graphics/MeshManager.h"
 #include "Graphics/Model.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
@@ -27,17 +28,8 @@ struct DrawData {
     Asset<Material> material;
     Asset<Mesh> mesh;
 
-    struct VertexPushConstants {
-        mat4 model;
-        mat4 transposeInverseModel;
-        u32 totalMeshlets;
-    } vertexPushConstants;
-    struct FragmentPushConstants {
-        u32 numDirectionalLights;
-        u32 numPointLights;
-        u32 numSpotLights;
-        u32 materialIndex;
-    } fragmentPushConstants;
+    mat4 model;
+    mat4 transposeInverseModel;
 };
 
 void SortDrawData(std::vector<DrawData> &drawData) {
@@ -51,43 +43,46 @@ void SortDrawData(std::vector<DrawData> &drawData) {
               });
 }
 
-void DrawMinBindings(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                     const std::vector<DrawData> &drawData,
-                     const std::shared_ptr<ICamera> &camera,
-                     const uvec2 &extent) {
-    Asset<Pipeline> currentPipeline;
-    Asset<Mesh> currentMesh;
-    u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
+struct PipelineBatch {
+    Asset<Pipeline> pipeline;
+    u32 start{0};
+    u32 count{0};
+    b8 isPbr{false};
+};
 
-    for (const DrawData &data : drawData) {
-        if (data.pipeline != currentPipeline) {
-            currentPipeline = data.pipeline;
+void FillIndirectBuffers(
+    const std::vector<DrawData> &drawData,
+    StorageBuffer<MeshDrawInstance> *instanceBuffer,
+    IndirectBuffer<MeshTasksIndirectCommand> *indirectBuffer,
+    std::vector<PipelineBatch> &outBatches) {
+    u32 drawCount = static_cast<u32>(drawData.size());
 
-            currentPipeline->Bind(commandBuffer, extent, {0, 0});
+    std::vector<MeshDrawInstance> instances(drawCount);
+    std::vector<MeshTasksIndirectCommand> commands(drawCount);
+    for (u32 i = 0; i < drawCount; i++) {
+        const DrawData &data = drawData[i];
+        instances[i].Model = data.model;
+        instances[i].TransposeInverseModel = data.transposeInverseModel;
+        instances[i].MeshletCount = data.mesh->GetMeshletCount();
+        instances[i].MaterialIndex = data.material->GetMaterialIndex();
+        instances[i].MeshIndex = data.mesh->GetMeshIndex();
+        instances[i]._padding = 0;
+        commands[i].GroupCountX = data.mesh->GetMeshletCount();
+        commands[i].GroupCountY = 1;
+        commands[i].GroupCountZ = 1;
+    }
+    instanceBuffer->Update(instances.data(), 0, drawCount);
+    indirectBuffer->Update(commands.data(), 0, drawCount);
 
-            const std::shared_ptr<DescriptorSet> &unifiedDescriptorSet =
-                MaterialManager::Get().GetDescriptorSet(currentPipeline);
-            if (unifiedDescriptorSet) {
-                currentPipeline->BindDescriptorSet(
-                    commandBuffer, unifiedDescriptorSet, frameIndex);
-            }
+    outBatches.clear();
+    for (u32 i = 0; i < drawCount;) {
+        u32 j = i + 1;
+        while (j < drawCount && drawData[j].pipeline == drawData[i].pipeline) {
+            j++;
         }
-
-        if (data.mesh != currentMesh) {
-            currentMesh = data.mesh;
-
-            currentMesh->Bind(commandBuffer, currentPipeline.Get(), camera);
-        }
-
-        currentPipeline->PushConstant(commandBuffer, "PushConstants",
-                                      &data.vertexPushConstants,
-                                      sizeof(DrawData::VertexPushConstants));
-
-        currentPipeline->PushConstant(commandBuffer, "FragmentPushConstants",
-                                      &data.fragmentPushConstants,
-                                      sizeof(DrawData::FragmentPushConstants));
-
-        currentMesh->Draw(commandBuffer, currentPipeline.Get());
+        outBatches.push_back(
+            {drawData[i].pipeline, i, j - i, drawData[i].material->IsPbr()});
+        i = j;
     }
 }
 
@@ -130,6 +125,14 @@ void Graphics::OnAttach() {
         mCameraFragUniformBuffers.push_back(
             std::unique_ptr<UniformBuffer<FragmentCameraData>>(
                 UniformBuffer<FragmentCameraData>::Create()));
+
+        mTaskCameraBuffers.push_back(
+            std::unique_ptr<UniformBuffer<TaskCameraData>>(
+                UniformBuffer<TaskCameraData>::Create()));
+
+        mLightCountsBuffers.push_back(
+            std::unique_ptr<UniformBuffer<LightCounts>>(
+                UniformBuffer<LightCounts>::Create()));
     }
 
     mAmbientLightUniformBuffer = std::unique_ptr<UniformBuffer<AmbientLight>>(
@@ -212,6 +215,23 @@ void Graphics::OnUpdate(f32 dt) {
     mSkySettings.InverseViewProjection = glm::inverse(cameraData.ViewProj);
 
     mSkyUniformBuffer->Update(&mSkySettings);
+
+    if (frameIndex < mTaskCameraBuffers.size()) {
+        TaskCameraData taskCamera{
+            .ViewProj = currentViewProj,
+            .FrustumPlanes = mCamera->GetFrustumPlanes(),
+        };
+        mTaskCameraBuffers[frameIndex]->Update(&taskCamera);
+    }
+
+    if (frameIndex < mLightCountsBuffers.size()) {
+        LightCounts lightCounts{
+            .NumDirectionalLights = mLightManager.GetDirectionalLightCount(),
+            .NumPointLights = mLightManager.GetPointLightCount(),
+            .NumSpotLights = mLightManager.GetSpotLightCount(),
+        };
+        mLightCountsBuffers[frameIndex]->Update(&lightCounts);
+    }
 }
 
 void Graphics::OnRender(f32 dt) {
@@ -322,6 +342,8 @@ void Graphics::RebuildRenderGraph() {
                 [&](Entity entity, const TransformComponent &transform,
                     const ModelComponent &model) {
                     const mat4 currentModel = transform.Model();
+                    const mat4 transposeInverse =
+                        glm::transpose(glm::inverse(currentModel));
                     auto modelDrawData = ModelVisitor::TraverseModel<DrawData>(
                         model.Model, [&](const Asset<Model> &model) {
                             std::vector<DrawData> result;
@@ -334,15 +356,8 @@ void Graphics::RebuildRenderGraph() {
                                     .pipeline = pipeline,
                                     .material = material,
                                     .mesh = mesh,
-                                    .vertexPushConstants =
-                                        {
-                                            .model = currentModel,
-                                            .transposeInverseModel =
-                                                glm::transpose(
-                                                    glm::inverse(currentModel)),
-                                            .totalMeshlets =
-                                                mesh->GetMeshletCount(),
-                                        },
+                                    .model = currentModel,
+                                    .transposeInverseModel = transposeInverse,
                                 };
                                 result.push_back(data);
                             }
@@ -356,67 +371,83 @@ void Graphics::RebuildRenderGraph() {
             if (!drawData.empty()) {
                 SortDrawData(drawData);
 
-                {
-                    std::unordered_map<u64, b8> pipelineIsPbr;
-                    for (const auto &data : drawData) {
-                        if (!pipelineIsPbr.contains(data.pipeline.GetId())) {
-                            pipelineIsPbr[data.pipeline.GetId()] =
-                                data.material->IsPbr();
-                        }
+                u32 drawCount = static_cast<u32>(drawData.size());
+                u32 imageCount =
+                    Application::Get()->GetSurface()->GetImageCount();
+                MeshManager::Get().EnsureIndirectCapacity(
+                    frameIndex, imageCount, drawCount);
+
+                std::vector<PipelineBatch> batches;
+                FillIndirectBuffers(
+                    drawData, MeshManager::Get().GetInstanceBuffer(frameIndex),
+                    MeshManager::Get().GetIndirectBuffer(frameIndex), batches);
+
+                StorageBuffer<MeshBufferAddresses> *meshAddresses =
+                    MeshManager::Get().GetAddressBuffer();
+
+                for (const PipelineBatch &batch : batches) {
+                    std::shared_ptr<DescriptorSet> unified =
+                        MaterialManager::Get().GetOrCreateDescriptorSet(
+                            batch.pipeline, batch.isPbr);
+
+                    batch.pipeline->Bind(cmd, passData.extent, {0, 0});
+
+                    unified->BindUniformBuffer(
+                        "Camera", mCameraUniformBuffers[frameIndex].get(),
+                        frameIndex);
+
+                    unified->BindUniformBuffer(
+                        "CameraFrag",
+                        mCameraFragUniformBuffers[frameIndex].get(),
+                        frameIndex);
+
+                    unified->BindUniformBuffer("AmbientLight",
+                                               mAmbientLightUniformBuffer.get(),
+                                               frameIndex);
+
+                    mLightManager.BindToDescriptorSet(
+                        unified, frameIndex, "DirectionalLights", "PointLights",
+                        "SpotLights");
+
+                    unified->BindUniformBuffer(
+                        "CascadeData",
+                        mCascadeDataUniformBuffers[frameIndex].get(),
+                        frameIndex);
+
+                    unified->BindTexture(
+                        "uShadowMap", mShadowMapTextures[frameIndex].get(),
+                        frameIndex, ImageLayout::ShaderReadOnly);
+
+                    unified->BindStorageBuffer(
+                        "DrawInstances", 0,
+                        MeshManager::Get().GetInstanceBuffer(frameIndex),
+                        frameIndex, batch.start, batch.count);
+
+                    if (meshAddresses) {
+                        unified->BindStorageBuffer("MeshAddresses",
+                                                   meshAddresses, frameIndex);
                     }
 
-                    std::unordered_map<u64, std::shared_ptr<DescriptorSet>>
-                        unifiedSets;
-                    for (const auto &data : drawData) {
-                        u64 pipelineId = data.pipeline.GetId();
-                        if (unifiedSets.contains(pipelineId)) {
-                            continue;
-                        }
-
-                        std::shared_ptr<DescriptorSet> unified =
-                            MaterialManager::Get().GetOrCreateDescriptorSet(
-                                data.pipeline, pipelineIsPbr[pipelineId]);
-                        unifiedSets[pipelineId] = unified;
-
+                    if (frameIndex < mTaskCameraBuffers.size()) {
                         unified->BindUniformBuffer(
-                            "Camera", mCameraUniformBuffers[frameIndex].get(),
+                            "TaskCamera", mTaskCameraBuffers[frameIndex].get(),
                             frameIndex);
-
-                        unified->BindUniformBuffer(
-                            "CameraFrag",
-                            mCameraFragUniformBuffers[frameIndex].get(),
-                            frameIndex);
-
-                        unified->BindUniformBuffer(
-                            "AmbientLight", mAmbientLightUniformBuffer.get(),
-                            frameIndex);
-
-                        mLightManager.BindToDescriptorSet(
-                            unified, frameIndex, "DirectionalLights",
-                            "PointLights", "SpotLights");
-
-                        unified->BindUniformBuffer(
-                            "CascadeData",
-                            mCascadeDataUniformBuffers[frameIndex].get(),
-                            frameIndex);
-
-                        unified->BindTexture(
-                            "uShadowMap", mShadowMapTextures[frameIndex].get(),
-                            frameIndex, ImageLayout::ShaderReadOnly);
                     }
-                }
 
-                for (auto &data : drawData) {
-                    data.fragmentPushConstants = {
-                        .numDirectionalLights =
-                            mLightManager.GetDirectionalLightCount(),
-                        .numPointLights = mLightManager.GetPointLightCount(),
-                        .numSpotLights = mLightManager.GetSpotLightCount(),
-                        .materialIndex = data.material->GetMaterialIndex(),
-                    };
-                }
+                    if (frameIndex < mLightCountsBuffers.size()) {
+                        unified->BindUniformBuffer(
+                            "LightCounts",
+                            mLightCountsBuffers[frameIndex].get(), frameIndex);
+                    }
 
-                DrawMinBindings(cmd, drawData, mCamera, passData.extent);
+                    batch.pipeline->BindDescriptorSet(cmd, unified, frameIndex);
+
+                    cmd->DrawMeshTasksIndirect(
+                        *MeshManager::Get().GetIndirectBuffer(frameIndex),
+                        batch.count,
+                        static_cast<u64>(batch.start) *
+                            sizeof(MeshTasksIndirectCommand));
+                }
             }
 
             mSkyPipeline->Bind(cmd, passData.extent, {0, 0});

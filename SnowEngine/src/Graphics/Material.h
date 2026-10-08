@@ -10,7 +10,6 @@
 namespace SnowEngine {
 class Pipeline;
 class Texture;
-class CommandBuffer;
 
 struct PbrMaterialSettings {
     alignas(16) vec3 Color{1.0f, 1.0f, 1.0f};
@@ -55,8 +54,6 @@ public:
     std::unordered_map<std::string, Asset<Texture>> &GetBoundTextures() {
         return mBoundTextures;
     }
-
-    void Bind(std::shared_ptr<CommandBuffer> commandBuffer) const;
 
     void SetTexture(const std::string &binding, Asset<Texture> texture);
 

@@ -231,7 +231,7 @@ void VkDescriptorSet::BindUniformBuffer(u32 binding,
                                         const UniformBufferImpl *buffer,
                                         u32 frameIndex, VkDeviceSize offset,
                                         VkDeviceSize range) const {
-    const auto *vkBuffer = reinterpret_cast<const VkUniformBuffer *>(buffer);
+    const auto *vkBuffer = static_cast<const VkUniformBuffer *>(buffer);
 
     VkDescriptorBufferInfo bufferInfo{
         .buffer = vkBuffer->GetBuffer(),
@@ -294,7 +294,7 @@ void VkDescriptorSet::BindStorageBuffer(u32 binding, u32 descriptorIndex,
                                         const StorageBufferImpl *buffer,
                                         u32 frameIndex, VkDeviceSize offset,
                                         VkDeviceSize range) const {
-    const auto *vkBuffer = reinterpret_cast<const VkStorageBuffer *>(buffer);
+    const auto *vkBuffer = static_cast<const VkStorageBuffer *>(buffer);
 
     VkDescriptorBufferInfo bufferInfo{
         .buffer = vkBuffer->GetBuffer(),
@@ -307,6 +307,45 @@ void VkDescriptorSet::BindStorageBuffer(u32 binding, u32 descriptorIndex,
         .dstSet = mDescriptorSets[frameIndex],
         .dstBinding = binding,
         .dstArrayElement = descriptorIndex,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .pBufferInfo = &bufferInfo,
+    };
+
+    vkUpdateDescriptorSets(mVkCore->GetDevice(), 1, &descriptorWrite, 0,
+                           nullptr);
+}
+
+void VkDescriptorSet::BindIndirectBuffer(const std::string &binding,
+                                           const IndirectBufferImpl *buffer,
+                                           u32 frameIndex, VkDeviceSize offset,
+                                           VkDeviceSize range) const {
+    auto it = mBindingMap.find(binding);
+    if (it == mBindingMap.end()) {
+        LOG_WARNING("Binding not found for indirect buffer: {}", binding);
+        return;
+    }
+
+    BindIndirectBuffer(it->second, buffer, frameIndex, offset, range);
+}
+
+void VkDescriptorSet::BindIndirectBuffer(u32 binding,
+                                          const IndirectBufferImpl *buffer,
+                                          u32 frameIndex, VkDeviceSize offset,
+                                          VkDeviceSize range) const {
+    const auto *vkBuffer = static_cast<const VkIndirectBuffer *>(buffer);
+
+    VkDescriptorBufferInfo bufferInfo{
+        .buffer = vkBuffer->GetBuffer(),
+        .offset = offset,
+        .range = range,
+    };
+
+    VkWriteDescriptorSet descriptorWrite{
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = mDescriptorSets[frameIndex],
+        .dstBinding = binding,
+        .dstArrayElement = 0,
         .descriptorCount = 1,
         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         .pBufferInfo = &bufferInfo,

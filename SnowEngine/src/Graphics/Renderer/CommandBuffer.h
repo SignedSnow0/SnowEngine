@@ -4,6 +4,8 @@
 #include <memory>
 
 #include "Core/Types.h"
+#include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 struct RenderingTargets;
@@ -25,14 +27,84 @@ public:
 
     virtual void Draw(u32 vertexCount, u32 instanceCount = 1,
                       u32 firstVertex = 0, u32 firstInstance = 0) const = 0;
+    virtual void DrawIndexed(u32 indexCount, u32 instanceCount = 1,
+                             u32 firstIndex = 0, i32 vertexOffset = 0,
+                             u32 firstInstance = 0) const = 0;
+    virtual void DrawMeshTasks(u32 groupCountX, u32 groupCountY = 1,
+                               u32 groupCountZ = 1) const = 0;
 
-    // Clears a storage image to a solid color. The image must be in
-    // General or TransferDst layout (e.g. a compute-write rendergraph
-    // resource at execute time). Used to guarantee defined contents for
-    // downstream passes when a compute pass has nothing to write.
-    virtual void ClearColorImage(Image *image, vec4 color) = 0;
+    template <typename T>
+    void DrawIndirect(const IndirectBuffer<T> &buffer, u32 drawCount,
+                      u64 offset = 0) const {
+        DrawIndirect(buffer.mImpl.get(), offset, drawCount, sizeof(T));
+    }
+    template <typename T>
+    void DrawIndexedIndirect(const IndirectBuffer<T> &buffer, u32 drawCount,
+                             u64 offset = 0) const {
+        DrawIndexedIndirect(buffer.mImpl.get(), offset, drawCount, sizeof(T));
+    }
+
+    template <typename T>
+    void DrawIndirectCount(const IndirectBuffer<T> &buffer, u32 maxDrawCount,
+                           const IndirectBuffer<u32> &countBuffer,
+                           u64 offset = 0, u64 countOffset = 0) const {
+        DrawIndirectCount(buffer.mImpl.get(), offset, countBuffer.mImpl.get(),
+                          countOffset, maxDrawCount, sizeof(T));
+    }
+
+    template <typename T>
+    void DrawIndexedIndirectCount(const IndirectBuffer<T> &buffer,
+                                  u32 maxDrawCount,
+                                  const IndirectBuffer<u32> &countBuffer,
+                                  u64 offset = 0, u64 countOffset = 0) const {
+        DrawIndexedIndirectCount(buffer.mImpl.get(), offset,
+                                 countBuffer.mImpl.get(), countOffset,
+                                 maxDrawCount, sizeof(T));
+    }
+
+    virtual void MemoryBarrierIndirect() const = 0;
+
+    template <typename T>
+    void DrawMeshTasksIndirect(const IndirectBuffer<T> &buffer, u32 drawCount,
+                               u64 offset = 0) const {
+        DrawMeshTasksIndirect(buffer.mImpl.get(), offset, drawCount,
+                              sizeof(T));
+    }
+
+    template <typename T>
+    void DrawMeshTasksIndirectCount(const IndirectBuffer<T> &buffer,
+                                    u32 maxDrawCount,
+                                    const IndirectBuffer<u32> &countBuffer,
+                                    u64 offset = 0,
+                                    u64 countOffset = 0) const {
+        DrawMeshTasksIndirectCount(buffer.mImpl.get(), offset,
+                                   countBuffer.mImpl.get(), countOffset,
+                                   maxDrawCount, sizeof(T));
+    }
 
 protected:
     CommandBuffer() = default;
+
+    virtual void DrawIndirect(const IndirectBufferImpl *buffer, u64 offset,
+                              u32 drawCount, u32 stride) const = 0;
+    virtual void DrawIndexedIndirect(const IndirectBufferImpl *buffer,
+                                     u64 offset, u32 drawCount,
+                                     u32 stride) const = 0;
+    virtual void DrawIndirectCount(const IndirectBufferImpl *buffer, u64 offset,
+                                   const IndirectBufferImpl *countBuffer,
+                                   u64 countOffset, u32 maxDrawCount,
+                                   u32 stride) const = 0;
+    virtual void DrawIndexedIndirectCount(const IndirectBufferImpl *buffer,
+                                          u64 offset,
+                                          const IndirectBufferImpl *countBuffer,
+                                          u64 countOffset, u32 maxDrawCount,
+                                          u32 stride) const = 0;
+    virtual void DrawMeshTasksIndirect(const IndirectBufferImpl *buffer,
+                                       u64 offset, u32 drawCount,
+                                       u32 stride) const = 0;
+    virtual void DrawMeshTasksIndirectCount(
+        const IndirectBufferImpl *buffer, u64 offset,
+        const IndirectBufferImpl *countBuffer, u64 countOffset,
+        u32 maxDrawCount, u32 stride) const = 0;
 };
 } // namespace SnowEngine

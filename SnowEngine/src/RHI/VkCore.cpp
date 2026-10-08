@@ -275,10 +275,19 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
         .scalarBlockLayout = VK_TRUE,
         .bufferDeviceAddress = VK_TRUE,
     };
+    // NOTE: drawIndirectCount must be assigned (not designated) to keep
+    // MSVC designated-initializer member ordering valid.
+    features12.drawIndirectCount = VK_TRUE;
+
+    VkPhysicalDeviceVulkan11Features features11{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        .pNext = &features12,
+        .shaderDrawParameters = VK_TRUE,
+    };
 
     VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT,
-        .pNext = &features12,
+        .pNext = &features11,
         .taskShader = VK_TRUE,
         .meshShader = VK_TRUE,
     };
@@ -305,14 +314,25 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
 
     VkPhysicalDeviceRayTracingPositionFetchFeaturesKHR
         rayTracingPositionFetchFeatures{
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR,
+            .sType =
+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR,
             .pNext = &accelerationStructureFeatures,
             .rayTracingPositionFetch = VK_TRUE,
         };
 
+    VkPhysicalDeviceFeatures2 features2{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &rayTracingPositionFetchFeatures,
+        .features =
+            {
+                .multiDrawIndirect = VK_TRUE,
+                .drawIndirectFirstInstance = VK_TRUE,
+            },
+    };
+
     VkDeviceCreateInfo createInfo{
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-        .pNext = &rayTracingPositionFetchFeatures,
+        .pNext = &features2,
         .queueCreateInfoCount = static_cast<u32>(queueCreateInfos.size()),
         .pQueueCreateInfos = queueCreateInfos.data(),
         .enabledExtensionCount = static_cast<u32>(requiredExtensions.size()),
@@ -425,9 +445,14 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
     };
 
+    VkPhysicalDeviceVulkan11Features features11{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        .pNext = &features12,
+    };
+
     VkPhysicalDeviceVulkan13Features features13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
-        .pNext = &features12,
+        .pNext = &features11,
     };
 
     VkPhysicalDeviceMeshShaderFeaturesEXT meshShaderFeatures{
@@ -454,7 +479,8 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
 
     VkPhysicalDeviceRayTracingPositionFetchFeaturesKHR
         rayTracingPositionFetchFeatures{
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR,
+            .sType =
+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_POSITION_FETCH_FEATURES_KHR,
             .pNext = &accelerationStructureFeatures,
         };
 
@@ -470,10 +496,14 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
     valid &= meshShaderFeatures.meshShader == VK_TRUE;
     valid &= features13.shaderDemoteToHelperInvocation == VK_TRUE;
     valid &= features12.bufferDeviceAddress == VK_TRUE;
+    valid &= features12.drawIndirectCount == VK_TRUE;
+    valid &= features11.shaderDrawParameters == VK_TRUE;
     valid &= accelerationStructureFeatures.accelerationStructure == VK_TRUE;
     valid &= rayTracingPipelineFeatures.rayTracingPipeline == VK_TRUE;
     valid &= rayQueryFeatures.rayQuery == VK_TRUE;
     valid &= rayTracingPositionFetchFeatures.rayTracingPositionFetch == VK_TRUE;
+    valid &= requiredFeatures.features.multiDrawIndirect == VK_TRUE;
+    valid &= requiredFeatures.features.drawIndirectFirstInstance == VK_TRUE;
 
     return valid;
 }

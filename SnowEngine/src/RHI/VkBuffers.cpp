@@ -205,4 +205,36 @@ void VkStorageBuffer::CopyTo(const StorageBufferImpl *dst, u32 srcOffset,
 
     CopyBuffer(mCore, mBuffer, vkDst->GetBuffer(), size, srcOffset, dstOffset);
 }
+
+VkIndirectBuffer::VkIndirectBuffer(std::shared_ptr<VkCore> core, u32 size)
+    : VkBuffer(core, size,
+               VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+                   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
+
+VkIndirectBuffer::VkIndirectBuffer(std::shared_ptr<VkCore> core,
+                                   const void *data, u32 size)
+    : VkBuffer(core, size,
+               VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+                   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {
+    Update(data, 0, size);
+}
+
+void VkIndirectBuffer::Update(const void *data, u32 offset, u32 size) {
+    if (offset + size > mSize) {
+        LOG_ERROR("Indirect buffer update out of bounds (offset {}, size {}, "
+                  "capacity {})",
+                  offset, size, mSize);
+        return;
+    }
+    memcpy(static_cast<u8 *>(mMappedData) + offset, data,
+           static_cast<size_t>(size));
+}
 } // namespace SnowEngine::Vulkan

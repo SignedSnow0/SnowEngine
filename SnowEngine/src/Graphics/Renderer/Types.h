@@ -157,4 +157,25 @@ struct RenderingTargets {
     RenderImage DepthTarget{};
     RenderImage StencilTarget{};
 };
+
+struct DrawIndirectCommand {
+    u32 VertexCount{0};
+    u32 InstanceCount{1};
+    u32 FirstVertex{0};
+    u32 FirstInstance{0};
+};
+
+struct DrawIndexedIndirectCommand {
+    u32 IndexCount{0};
+    u32 InstanceCount{1};
+    u32 FirstIndex{0};
+    i32 VertexOffset{0};
+    u32 FirstInstance{0};
+};
+
+struct MeshTasksIndirectCommand {
+    u32 GroupCountX{1};
+    u32 GroupCountY{1};
+    u32 GroupCountZ{1};
+};
 } // namespace SnowEngine

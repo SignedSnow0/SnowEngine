@@ -46,6 +46,7 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 layout(location = 3) in vec3 inTangent;
 layout(location = 4) in vec3 inBitangent;
+layout(location = 5) in flat uint inMaterialIndex;
 
 layout(location = 0) out vec4 outColor;
 
@@ -84,12 +85,11 @@ layout(std430, set = 0, binding = 8) readonly buffer Materials {
 
 layout(set = 0, binding = 9) uniform sampler2D uAlbedoMap[];
 
-layout(push_constant) uniform FragmentPushConstants {
-    layout(offset = 132) uint NumDirectionalLights;
+layout(set = 0, binding = 17) uniform LightCounts {
+    uint NumDirectionalLights;
     uint NumPointLights;
     uint NumSpotLights;
-    uint MaterialIndex;
-} pcFragment;
+} uLightCounts;
 
 float textureProj(vec4 shadowCoord, vec2 offset, uint cascadeIndex) {
     float shadow = 1.0;
@@ -127,7 +127,7 @@ float filterPCF(vec4 sc, uint cascadeIndex) {
 }
 
 void main() {
-    uint materialIndex = nonuniformEXT(pcFragment.MaterialIndex);
+    uint materialIndex = nonuniformEXT(inMaterialIndex);
     Material material = materials[materialIndex];
 
     if (texture(uAlbedoMap[materialIndex], inUV).a < 0.1) {
@@ -142,7 +142,7 @@ void main() {
 
     vec3 Lo = vec3(0.0);
 
-    for (uint i = 0u; i < pcFragment.NumDirectionalLights; ++i) {
+    for (uint i = 0u; i < uLightCounts.NumDirectionalLights; ++i) {
         DirectionalLight light = directionalLights[i];
 
         vec3 lightDir = normalize(-light.Direction);
@@ -173,7 +173,7 @@ void main() {
         Lo += (diffuse + specular) * light.Color * light.Intensity * shadowFactor;
     }
 
-    for (uint i = 0u; i < pcFragment.NumPointLights; ++i) {
+    for (uint i = 0u; i < uLightCounts.NumPointLights; ++i) {
         PointLight light = pointLights[i];
 
         float distance = length(light.Position - inPosition);
@@ -195,7 +195,7 @@ void main() {
         Lo += (diffuse + specular) * light.Color * light.Intensity * attenuation;
     }
 
-    for (uint i = 0u; i < pcFragment.NumSpotLights; ++i) {
+    for (uint i = 0u; i < uLightCounts.NumSpotLights; ++i) {
         SpotLight light = spotLights[i];
 
         float distance = length(light.Position - inPosition);

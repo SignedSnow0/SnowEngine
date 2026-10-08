@@ -5,26 +5,56 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/ICamera.h"
 #include "Core/Scene.h"
 #include "Graphics/Mesh.h"
+#include "Graphics/MeshManager.h"
 #include "Graphics/Model.h"
 #include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Pipeline.h"
 #include "Graphics/Renderer/RenderPass.h"
 #include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/Surface.h"
 #include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
-struct PushConstants {
-    mat4 Model;
-    mat4 TransposeInverseModel;
-    u32 TotalMeshlets;
-    vec3 _padding;
+struct ShadowMeshPush {
     mat4 LightSpaceMatrix;
 };
+
+void ShadowMapping::EnsureCapacity(u32 frameIndex, u32 imageCount,
+                                   u32 drawCount) {
+    MeshManager::Get().EnsureIndirectCapacity(frameIndex, imageCount,
+                                                 drawCount);
+    if (mTaskCameraBuffers.size() < imageCount) {
+        mTaskCameraBuffers.resize(imageCount);
+    }
+    for (u32 f = 0; f < imageCount; f++) {
+        if (mTaskCameraBuffers[f].size() < mCascadeCount) {
+            mTaskCameraBuffers[f].resize(mCascadeCount);
+        }
+        for (u32 c = 0; c < mCascadeCount; c++) {
+            if (!mTaskCameraBuffers[f][c]) {
+                mTaskCameraBuffers[f][c] =
+                    std::unique_ptr<UniformBuffer<TaskCameraData>>(
+                        UniformBuffer<TaskCameraData>::Create());
+            }
+        }
+    }
+    if (mDescriptorSets.size() != mCascadeCount ||
+        mInstanceDescriptorImageCount != imageCount) {
+        mDescriptorSets.clear();
+        for (u32 c = 0; c < mCascadeCount; c++) {
+            mDescriptorSets.push_back(std::shared_ptr<DescriptorSet>(
+                DescriptorSet::Create(mShadowPipeline.get(), 0, imageCount)));
+        }
+        mInstanceDescriptorImageCount = imageCount;
+    }
+}
 
 ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
     : mResolution(resolution), mCascadeCount(cascadeCount) {
@@ -58,11 +88,94 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const std::shared_ptr<Scene> &scene,
                            const std::shared_ptr<ICamera> &camera,
                            const DirectionalLight &light, Image *shadowMap) {
-    mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
+    u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
+    u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
+
+    struct ShadowDrawItem {
+        Asset<Mesh> mesh;
+        mat4 model;
+        mat4 transposeInverse;
+    };
+    std::vector<ShadowDrawItem> draws;
+    scene->ForEach<TransformComponent, ModelComponent>(
+        [&](Entity entity, const TransformComponent &transform,
+            const ModelComponent &model) {
+            const mat4 currentModel = transform.Model();
+            const mat4 transposeInverse =
+                glm::transpose(glm::inverse(currentModel));
+            auto meshes = ModelVisitor::TraverseModel<Asset<Mesh>>(
+                model.Model,
+                [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
+                    return m->Meshes();
+                });
+            for (const auto &mesh : meshes) {
+                draws.push_back({mesh, currentModel, transposeInverse});
+            }
+        });
+
+    if (draws.empty()) {
+        mCascadeData = GetCascadeData(camera, light);
+        return;
+    }
+
+    u32 drawCount = static_cast<u32>(draws.size());
+    EnsureCapacity(frameIndex, imageCount, drawCount);
+
+    std::vector<MeshDrawInstance> instances(drawCount);
+    std::vector<MeshTasksIndirectCommand> commands(drawCount);
+    for (u32 i = 0; i < drawCount; i++) {
+        instances[i].Model = draws[i].model;
+        instances[i].TransposeInverseModel = draws[i].transposeInverse;
+        instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
+        instances[i].MaterialIndex = 0;
+        instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
+        instances[i]._padding = 0;
+        commands[i].GroupCountX = draws[i].mesh->GetMeshletCount();
+        commands[i].GroupCountY = 1;
+        commands[i].GroupCountZ = 1;
+    }
+    MeshManager::Get().GetInstanceBuffer(frameIndex)->Update(instances.data(),
+                                                              0, drawCount);
+    MeshManager::Get().GetIndirectBuffer(frameIndex)->Update(commands.data(),
+                                                             0, drawCount);
 
     mCascadeData = GetCascadeData(camera, light);
 
+    StorageBuffer<MeshBufferAddresses> *meshAddresses =
+        MeshManager::Get().GetAddressBuffer();
+
+    mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
+
     for (u32 cascadeIndex = 0; cascadeIndex < mCascadeCount; cascadeIndex++) {
+        mat4 lightSpaceMatrix = mCascadeData.lightSpaceMatrices[cascadeIndex];
+
+        TaskCameraData taskCamera{
+            .ViewProj = lightSpaceMatrix,
+            .FrustumPlanes =
+                ICamera::ComputeFrustumPlanes(lightSpaceMatrix),
+        };
+        mTaskCameraBuffers[frameIndex][cascadeIndex]->Update(&taskCamera);
+
+        const std::shared_ptr<DescriptorSet> &descriptorSet =
+            mDescriptorSets[cascadeIndex];
+        descriptorSet->BindStorageBuffer(
+            "DrawInstances", MeshManager::Get().GetInstanceBuffer(frameIndex),
+            frameIndex);
+        if (meshAddresses) {
+            descriptorSet->BindStorageBuffer("MeshAddresses", meshAddresses,
+                                             frameIndex);
+        }
+        descriptorSet->BindUniformBuffer(
+            "TaskCamera", mTaskCameraBuffers[frameIndex][cascadeIndex].get(),
+            frameIndex);
+
+        mShadowPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
+                                           frameIndex);
+
+        ShadowMeshPush meshPush{.LightSpaceMatrix = lightSpaceMatrix};
+        mShadowPipeline->PushConstant(commandBuffer, "PushConstants", &meshPush,
+                                      sizeof(ShadowMeshPush));
+
         commandBuffer->BeginRendering(
             {
                 .DepthTarget{
@@ -73,36 +186,8 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
             },
             {mResolution, mResolution});
 
-        scene->ForEach<TransformComponent, ModelComponent>(
-            [&](Entity entity, const TransformComponent &transform,
-                const ModelComponent &model) {
-                PushConstants pushConstants;
-                pushConstants.Model = transform.Model();
-                pushConstants.TransposeInverseModel =
-                    glm::transpose(glm::inverse(transform.Model()));
-                pushConstants.LightSpaceMatrix =
-                    mCascadeData.lightSpaceMatrices[cascadeIndex];
-
-                mat4 viewProj = mCascadeData.lightSpaceMatrices[cascadeIndex];
-                auto meshes =
-                    ModelVisitor::TraverseModel<Asset<Mesh>>(
-                        model.Model,
-                        [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
-                            return m->Meshes();
-                        });
-
-                for (const auto &mesh : meshes) {
-                    pushConstants.TotalMeshlets = mesh->GetMeshletCount();
-
-                    mesh->Bind(commandBuffer, mShadowPipeline.get(), viewProj);
-
-                    mShadowPipeline->PushConstant(commandBuffer, "PushConstants",
-                                                  &pushConstants,
-                                                  sizeof(PushConstants));
-                    mShadowPipeline->DrawMeshTasks(
-                        commandBuffer, {mesh->GetMeshletCount(), 1, 1});
-                }
-            });
+        commandBuffer->DrawMeshTasksIndirect(
+            *MeshManager::Get().GetIndirectBuffer(frameIndex), drawCount, 0);
 
         commandBuffer->EndRendering();
     }

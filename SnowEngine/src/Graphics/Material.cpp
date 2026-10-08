@@ -1,10 +1,7 @@
 #include "Material.h"
 
-#include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/MaterialManager.h"
-#include "Graphics/Renderer/CommandBuffer.h"
-#include "Graphics/Renderer/Pipeline.h"
 
 namespace SnowEngine {
 Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex, b8 isPbr)
@@ -32,15 +29,6 @@ void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
 
     mMaterialSettings.Default = settings;
     MaterialManager::Get().SetDefaultMaterialSettings(mMaterialIndex, settings);
-}
-
-void Material::Bind(std::shared_ptr<CommandBuffer> commandBuffer) const {
-    const std::shared_ptr<DescriptorSet> &descriptorSet =
-        MaterialManager::Get().GetDescriptorSet(mPipeline);
-    if (descriptorSet) {
-        mPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
-                                     commandBuffer->GetCurrentFrameIndex());
-    }
 }
 
 void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {

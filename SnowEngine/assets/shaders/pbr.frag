@@ -49,6 +49,7 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 layout(location = 3) in vec3 inTangent;
 layout(location = 4) in vec3 inBitangent;
+layout(location = 5) in flat uint inMaterialIndex;
 
 layout(location = 0) out vec4 outColor;
 
@@ -91,12 +92,11 @@ layout(set = 0, binding = 11) uniform sampler2D uMetallicRoughnessMap[];
 layout(set = 0, binding = 12) uniform sampler2D uAmbientOcclusionMap[];
 layout(set = 0, binding = 13) uniform sampler2D uEmissionMap[];
 
-layout(push_constant) uniform FragmentPushConstants {
-    layout(offset = 132) uint NumDirectionalLights;
+layout(set = 0, binding = 17) uniform LightCounts {
+    uint NumDirectionalLights;
     uint NumPointLights;
     uint NumSpotLights;
-    uint MaterialIndex;
-} pcFragment;
+} uLightCounts;
 
 const float PI = 3.14159265359;
 
@@ -184,7 +184,7 @@ float filterPCF(vec4 sc, uint cascadeIndex)
 }
 
 void main() {
-    uint materialIndex = nonuniformEXT(pcFragment.MaterialIndex);
+    uint materialIndex = nonuniformEXT(inMaterialIndex);
     MaterialData material = materials[materialIndex];
 
     vec4 albedoTex = texture(uAlbedoMap[materialIndex], inUV);
@@ -217,7 +217,7 @@ void main() {
 
     float viewDepth = -(uCamera.View * vec4(inPosition, 1.0)).z;
 
-    for (uint i = 0u; i < pcFragment.NumDirectionalLights; ++i) {
+    for (uint i = 0u; i < uLightCounts.NumDirectionalLights; ++i) {
         DirectionalLight light = directionalLights[i];
 
         vec3 L = normalize(-light.Direction);
@@ -242,7 +242,7 @@ void main() {
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0) * shadowFactor;
     }
 
-    for (uint i = 0u; i < pcFragment.NumPointLights; ++i) {
+    for (uint i = 0u; i < uLightCounts.NumPointLights; ++i) {
         PointLight light = pointLights[i];
 
         vec3 lightDir = light.Position - inPosition;
@@ -259,7 +259,7 @@ void main() {
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
     }
 
-    for (uint i = 0u; i < pcFragment.NumSpotLights; ++i) {
+    for (uint i = 0u; i < uLightCounts.NumSpotLights; ++i) {
         SpotLight light = spotLights[i];
 
         vec3 lightDir = light.Position - inPosition;

@@ -1,6 +1,8 @@
 #version 460
 #extension GL_EXT_mesh_shader : require
 #extension GL_EXT_shader_8bit_storage : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
 
 struct Vertex {
     vec3 position;
@@ -16,26 +18,48 @@ struct Meshlet {
     uint triangleCount;
 };
 
-layout(set = 1, binding = 0) readonly buffer VertexBuffer {
+struct DrawInstance {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    uint MeshletCount;
+    uint MaterialIndex;
+    uint MeshIndex;
+    uint _pad;
+};
+
+struct MeshAddrs {
+    uvec2 vertex;
+    uvec2 meshlets;
+    uvec2 meshletVerts;
+    uvec2 meshletTris;
+    uvec2 bounds;
+};
+
+layout(buffer_reference, std430) readonly buffer VertexBuffer {
     Vertex vertices[];
 };
 
-layout(set = 1, binding = 1) readonly buffer MeshletBuffer {
+layout(buffer_reference, std430) readonly buffer MeshletBuffer {
     Meshlet meshlets[];
 };
 
-layout(set = 1, binding = 2) readonly buffer MeshletVertices {
+layout(buffer_reference, std430) readonly buffer MeshletVertices {
     uint meshletVertices[];
 };
 
-layout(set = 1, binding = 3) readonly buffer MeshletTriangles {
+layout(buffer_reference, std430) readonly buffer MeshletTriangles {
     uint8_t meshletTriangles[];
 };
 
+layout(std430, set = 0, binding = 14) readonly buffer DrawInstances {
+    DrawInstance Instances[];
+};
+
+layout(std430, set = 0, binding = 15) readonly buffer MeshAddresses {
+    MeshAddrs Meshes[];
+};
+
 layout(push_constant) uniform PushConstants {
-    mat4 Model;
-    mat4 TransposeInverseModel;
-    uint totalMeshlets;
     mat4 LightSpaceMatrix;
 } pc;
 
@@ -43,6 +67,7 @@ layout(location = 0) out vec2 outTexCoords[];
 
 struct TaskPayload {
     uint meshletIndices[32];
+    uint drawIndex;
 };
 
 taskPayloadSharedEXT TaskPayload payload;
@@ -54,16 +79,27 @@ void main() {
     uint workgroupID = gl_WorkGroupID.x;
     uint laneID = gl_LocalInvocationID.x;
 
+    uint drawID = payload.drawIndex;
+    DrawInstance inst = Instances[drawID];
+    MeshAddrs addrs = Meshes[inst.MeshIndex];
+
+    VertexBuffer vertexBuf = VertexBuffer(addrs.vertex);
+    MeshletBuffer meshletBuf = MeshletBuffer(addrs.meshlets);
+    MeshletVertices meshletVerts = MeshletVertices(addrs.meshletVerts);
+    MeshletTriangles meshletTris = MeshletTriangles(addrs.meshletTris);
+
     uint meshletIndex = payload.meshletIndices[workgroupID];
 
-    Meshlet m = meshlets[meshletIndex];
+    Meshlet m = meshletBuf.meshlets[meshletIndex];
     SetMeshOutputsEXT(m.vertexCount, m.triangleCount);
 
-    for (uint i = laneID; i < m.vertexCount; i += 32) {
-        uint globalVertexIdx = meshletVertices[m.vertexOffset + i];
-        Vertex v = vertices[globalVertexIdx];
+    mat4 worldMatrix = inst.Model;
 
-        gl_MeshVerticesEXT[i].gl_Position = pc.LightSpaceMatrix * pc.Model * vec4(v.position, 1.0);
+    for (uint i = laneID; i < m.vertexCount; i += 32) {
+        uint globalVertexIdx = meshletVerts.meshletVertices[m.vertexOffset + i];
+        Vertex v = vertexBuf.vertices[globalVertexIdx];
+
+        gl_MeshVerticesEXT[i].gl_Position = pc.LightSpaceMatrix * worldMatrix * vec4(v.position, 1.0);
 
         outTexCoords[i] = v.uv;
     }
@@ -71,9 +107,9 @@ void main() {
     for (uint i = laneID; i < m.triangleCount; i += 32) {
         uint triOffset = m.triangleOffset + i * 3;
         gl_PrimitiveTriangleIndicesEXT[i] = uvec3(
-                meshletTriangles[triOffset + 0],
-                meshletTriangles[triOffset + 1],
-                meshletTriangles[triOffset + 2]
+                meshletTris.meshletTriangles[triOffset + 0],
+                meshletTris.meshletTriangles[triOffset + 1],
+                meshletTris.meshletTriangles[triOffset + 2]
             );
     }
 }

@@ -5,12 +5,17 @@
 
 #include "Core/Types.h"
 #include "Graphics/Lights.h"
+#include "Graphics/Mesh.h"
+#include "Graphics/MeshManager.h"
+#include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class ICamera;
 class Scene;
 class CommandBuffer;
 class Pipeline;
+class DescriptorSet;
 class Image;
 class ImageSampler;
 struct Camera;
@@ -44,8 +49,15 @@ private:
                                 f32 nearPlane, f32 farPlane);
     CascadeData GetCascadeData(const std::shared_ptr<ICamera> &camera,
                                const DirectionalLight &light);
+    void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 drawCount);
 
     std::unique_ptr<Pipeline> mShadowPipeline;
+
+    std::vector<std::vector<std::unique_ptr<UniformBuffer<TaskCameraData>>>>
+        mTaskCameraBuffers;
+    std::vector<std::shared_ptr<DescriptorSet>> mDescriptorSets;
+    u32 mInstanceDescriptorImageCount{0};
+
 
     u32 mCascadeCount;
     u32 mResolution;

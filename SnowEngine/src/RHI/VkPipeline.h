@@ -38,9 +38,6 @@ public:
     void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
               const uvec2 &extent, const uvec2 &offset) const override;
 
-    void DrawMeshTasks(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                       uvec3 groupCount) const override;
-
     void BindDescriptorSet(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const std::shared_ptr<DescriptorSet> &descriptorSet,
                            u32 frameIndex) const override;

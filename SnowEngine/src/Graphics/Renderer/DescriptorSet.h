@@ -55,17 +55,29 @@ public:
     template <typename T>
     void BindStorageBuffer(u32 binding, u32 descriptorIndex,
                            const StorageBuffer<T> *buffer,
-                           u32 frameIndex) const {
+                           u32 frameIndex, u64 offsetElements = 0,
+        u64 countElements = 0) const {
+        if (countElements == 0) {
+            countElements = buffer->GetCapacity() - offsetElements;
+        }
+        
         BindStorageBuffer(binding, descriptorIndex, buffer->mImpl.get(),
-                          frameIndex, 0, buffer->GetCapacity() * sizeof(T));
+                          frameIndex, offsetElements * sizeof(T),
+                          countElements * sizeof(T));
     }
 
     template <typename T>
     void BindStorageBuffer(const std::string &name, u32 descriptorIndex,
                            const StorageBuffer<T> *buffer,
-                           u32 frameIndex) const {
+                           u32 frameIndex, u64 offsetElements,
+        u64 countElements) const {
+        if (countElements == 0) {
+            countElements = buffer->GetCapacity() - offsetElements;
+        }
+
         BindStorageBuffer(name, descriptorIndex, buffer->mImpl.get(),
-                          frameIndex, 0, buffer->GetCapacity() * sizeof(T));
+                          frameIndex, offsetElements * sizeof(T),
+                          countElements * sizeof(T));
     }
 
     virtual void
@@ -105,22 +117,21 @@ public:
               u32 frameIndex, ImageLayout layout = ImageLayout::Undefined,
               std::optional<u32> mipLevel = std::nullopt) const = 0;
 
-    virtual void
-    BindAccelerationStructure(u32 binding,
-                              const TopLevelAccelerationStructure *accelerationStructure,
-                              u32 frameIndex) const = 0;
-    virtual void
-    BindAccelerationStructure(const std::string &binding,
-                              const TopLevelAccelerationStructure *accelerationStructure,
-                              u32 frameIndex) const = 0;
-    virtual void
-    BindAccelerationStructure(u32 binding, u32 arrayElement,
-                              const TopLevelAccelerationStructure *accelerationStructure,
-                              u32 frameIndex) const = 0;
-    virtual void
-    BindAccelerationStructure(const std::string &binding, u32 arrayElement,
-                              const TopLevelAccelerationStructure *accelerationStructure,
-                              u32 frameIndex) const = 0;
+    virtual void BindAccelerationStructure(
+        u32 binding, const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const = 0;
+    virtual void BindAccelerationStructure(
+        const std::string &binding,
+        const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const = 0;
+    virtual void BindAccelerationStructure(
+        u32 binding, u32 arrayElement,
+        const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const = 0;
+    virtual void BindAccelerationStructure(
+        const std::string &binding, u32 arrayElement,
+        const TopLevelAccelerationStructure *accelerationStructure,
+        u32 frameIndex) const = 0;
 
 protected:
     virtual void BindUniformBuffer(const std::string &binding,
@@ -147,6 +158,15 @@ protected:
                                    const StorageBufferImpl *buffer,
                                    u32 frameIndex, u64 offset,
                                    u64 range) const = 0;
+
+    virtual void BindIndirectBuffer(const std::string &binding,
+                                    const IndirectBufferImpl *buffer,
+                                    u32 frameIndex, u64 offset,
+                                    u64 range) const = 0;
+    virtual void BindIndirectBuffer(u32 binding,
+                                    const IndirectBufferImpl *buffer,
+                                    u32 frameIndex, u64 offset,
+                                    u64 range) const = 0;
 
     DescriptorSet() = default;
 };

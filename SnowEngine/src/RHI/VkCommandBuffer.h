@@ -40,7 +40,35 @@ public:
     void Draw(u32 vertexCount, u32 instanceCount = 1, u32 firstVertex = 0,
               u32 firstInstance = 0) const override;
 
-    void ClearColorImage(Image *image, vec4 color) override;
+    void DrawIndexed(u32 indexCount, u32 instanceCount = 1, u32 firstIndex = 0,
+                     i32 vertexOffset = 0,
+                     u32 firstInstance = 0) const override;
+
+    void DrawMeshTasks(u32 groupCountX, u32 groupCountY = 1,
+                       u32 groupCountZ = 1) const override;
+
+    void MemoryBarrierIndirect() const override;
+
+protected:
+    void DrawIndirect(const IndirectBufferImpl *buffer, u64 offset,
+                      u32 drawCount, u32 stride) const override;
+    void DrawIndexedIndirect(const IndirectBufferImpl *buffer, u64 offset,
+                             u32 drawCount, u32 stride) const override;
+    void DrawIndirectCount(const IndirectBufferImpl *buffer, u64 offset,
+                           const IndirectBufferImpl *countBuffer,
+                           u64 countOffset, u32 maxDrawCount,
+                           u32 stride) const override;
+    void DrawIndexedIndirectCount(const IndirectBufferImpl *buffer, u64 offset,
+                                  const IndirectBufferImpl *countBuffer,
+                                  u64 countOffset, u32 maxDrawCount,
+                                  u32 stride) const override;
+    void DrawMeshTasksIndirect(const IndirectBufferImpl *buffer, u64 offset,
+                               u32 drawCount, u32 stride) const override;
+    void DrawMeshTasksIndirectCount(const IndirectBufferImpl *buffer,
+                                    u64 offset,
+                                    const IndirectBufferImpl *countBuffer,
+                                    u64 countOffset, u32 maxDrawCount,
+                                    u32 stride) const override;
 
 private:
     void CreateCommandPool(VkDevice device, u32 queueFamilyIndex);

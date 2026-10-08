@@ -95,9 +95,16 @@ protected:
                            VkDeviceSize offset,
                            VkDeviceSize range) const override;
     void BindStorageBuffer(u32 binding, u32 descriptorIndex,
-                           const StorageBufferImpl *buffer, u32 frameIndex,
-                           VkDeviceSize offset,
-                           VkDeviceSize range) const override;
+                            const StorageBufferImpl *buffer, u32 frameIndex,
+                            VkDeviceSize offset,
+                            VkDeviceSize range) const override;
+    void BindIndirectBuffer(const std::string &binding,
+                            const IndirectBufferImpl *buffer, u32 frameIndex,
+                            VkDeviceSize offset,
+                            VkDeviceSize range) const override;
+    void BindIndirectBuffer(u32 binding, const IndirectBufferImpl *buffer,
+                            u32 frameIndex, VkDeviceSize offset,
+                            VkDeviceSize range) const override;
 
 private:
     void CreateDescriptorPool(u32 count);

@@ -92,5 +92,15 @@ public:
     void Update(const void *data, u32 offset, u32 size) override;
     void CopyTo(const StorageBufferImpl *dst, u32 srcOffset, u32 dstOffset,
                 u32 size) const override;
+    u64 GetDeviceAddress() const override { return VkBuffer::GetDeviceAddress(); }
+};
+
+class VkIndirectBuffer : public VkBuffer, public IndirectBufferImpl {
+public:
+    VkIndirectBuffer(std::shared_ptr<VkCore> core, u32 size);
+    VkIndirectBuffer(std::shared_ptr<VkCore> core, const void *data, u32 size);
+
+    void Update(const void *data, u32 offset, u32 size) override;
+    u32 GetSize() const override { return static_cast<u32>(mSize); }
 };
 } // namespace SnowEngine::Vulkan

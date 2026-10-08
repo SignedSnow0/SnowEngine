@@ -2,6 +2,7 @@
 
 #include "Core/Logger.h"
 #include "Graphics/Renderer/Types.h"
+#include "RHI/VkBuffers.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
 
@@ -149,30 +150,102 @@ void VkCommandBuffer::Draw(u32 vertexCount, u32 instanceCount, u32 firstVertex,
               instanceCount, firstVertex, firstInstance);
 }
 
-void VkCommandBuffer::ClearColorImage(Image *image, vec4 color) {
-    const auto *vkImage = reinterpret_cast<VkImage *>(image);
-    if (!vkImage) {
-        return;
-    }
+void VkCommandBuffer::DrawIndexed(u32 indexCount, u32 instanceCount,
+                                  u32 firstIndex, i32 vertexOffset,
+                                  u32 firstInstance) const {
+    vkCmdDrawIndexed(mCommandBuffers[mCurrentCommandBufferIndex], indexCount,
+                     instanceCount, firstIndex, vertexOffset, firstInstance);
+}
 
-    VkImageLayout layout = vkImage->GetLayout();
-    if (layout != VK_IMAGE_LAYOUT_GENERAL &&
-        layout != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
-        LOG_ERROR("ClearColorImage: image is not in a clearable layout.");
-        return;
-    }
+void VkCommandBuffer::DrawMeshTasks(u32 groupCountX, u32 groupCountY,
+                                    u32 groupCountZ) const {
+    vkCmdDrawMeshTasksEXT(mCommandBuffers[mCurrentCommandBufferIndex],
+                          groupCountX, groupCountY, groupCountZ);
+}
 
-    VkClearColorValue clearValue{{color.r, color.g, color.b, color.a}};
-    VkImageSubresourceRange range{
-        .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-        .baseMipLevel = 0,
-        .levelCount = vkImage->GetMipLevels(),
-        .baseArrayLayer = 0,
-        .layerCount = vkImage->GetArrayLayers(),
+void VkCommandBuffer::DrawIndirect(const IndirectBufferImpl *buffer, u64 offset,
+                                   u32 drawCount, u32 stride) const {
+    auto vkBuffer = static_cast<const VkIndirectBuffer *>(buffer)->GetBuffer();
+
+    vkCmdDrawIndirect(mCommandBuffers[mCurrentCommandBufferIndex], vkBuffer,
+                      offset, drawCount, stride);
+}
+
+void VkCommandBuffer::DrawIndexedIndirect(const IndirectBufferImpl *buffer,
+                                          u64 offset, u32 drawCount,
+                                          u32 stride) const {
+    auto vkBuffer = static_cast<const VkIndirectBuffer *>(buffer)->GetBuffer();
+
+    vkCmdDrawIndexedIndirect(mCommandBuffers[mCurrentCommandBufferIndex],
+                             vkBuffer, offset, drawCount, stride);
+}
+
+void VkCommandBuffer::DrawIndirectCount(const IndirectBufferImpl *buffer,
+                                        u64 offset,
+                                        const IndirectBufferImpl *countBuffer,
+                                        u64 countOffset, u32 maxDrawCount,
+                                        u32 stride) const {
+    auto vkBuffer = static_cast<const VkIndirectBuffer *>(buffer);
+    auto vkCountBuffer = static_cast<const VkIndirectBuffer *>(countBuffer);
+
+    vkCmdDrawIndirectCount(
+        mCommandBuffers[mCurrentCommandBufferIndex], vkBuffer->GetBuffer(),
+        offset, vkCountBuffer->GetBuffer(), countOffset, maxDrawCount, stride);
+}
+
+void VkCommandBuffer::DrawIndexedIndirectCount(
+    const IndirectBufferImpl *buffer, u64 offset,
+    const IndirectBufferImpl *countBuffer, u64 countOffset, u32 maxDrawCount,
+    u32 stride) const {
+    auto vkBuffer = static_cast<const VkIndirectBuffer *>(buffer);
+    auto vkCountBuffer = static_cast<const VkIndirectBuffer *>(countBuffer);
+
+    vkCmdDrawIndexedIndirectCount(
+        mCommandBuffers[mCurrentCommandBufferIndex], vkBuffer->GetBuffer(),
+        offset, vkCountBuffer->GetBuffer(), countOffset, maxDrawCount, stride);
+}
+
+void VkCommandBuffer::DrawMeshTasksIndirect(const IndirectBufferImpl *buffer,
+                                            u64 offset, u32 drawCount,
+                                            u32 stride) const {
+    auto vkBuffer = static_cast<const VkIndirectBuffer *>(buffer);
+
+    vkCmdDrawMeshTasksIndirectEXT(mCommandBuffers[mCurrentCommandBufferIndex],
+                                  vkBuffer->GetBuffer(), offset, drawCount,
+                                  stride);
+}
+
+void VkCommandBuffer::DrawMeshTasksIndirectCount(
+    const IndirectBufferImpl *buffer, u64 offset,
+    const IndirectBufferImpl *countBuffer, u64 countOffset, u32 maxDrawCount,
+    u32 stride) const {
+    auto vkBuffer = static_cast<const VkIndirectBuffer *>(buffer);
+    auto vkCountBuffer = static_cast<const VkIndirectBuffer *>(countBuffer);
+
+    vkCmdDrawMeshTasksIndirectCountEXT(
+        mCommandBuffers[mCurrentCommandBufferIndex], vkBuffer->GetBuffer(),
+        offset, vkCountBuffer->GetBuffer(), countOffset, maxDrawCount, stride);
+}
+
+void VkCommandBuffer::MemoryBarrierIndirect() const {
+    VkMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                        VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+        .srcAccessMask =
+            VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+        .dstAccessMask = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
     };
 
-    vkCmdClearColorImage(mCommandBuffers[mCurrentCommandBufferIndex],
-                         vkImage->GetImage(), layout, &clearValue, 1, &range);
+    VkDependencyInfo dependencyInfo{
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .memoryBarrierCount = 1,
+        .pMemoryBarriers = &barrier,
+    };
+
+    vkCmdPipelineBarrier2(mCommandBuffers[mCurrentCommandBufferIndex],
+                          &dependencyInfo);
 }
 
 void VkCommandBuffer::CreateCommandPool(VkDevice device, u32 queueFamilyIndex) {
