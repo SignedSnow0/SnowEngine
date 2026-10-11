@@ -30,6 +30,7 @@ struct SpotLight {
 };
 
 struct Material {
+    vec3 AlbedoColor;
     vec3 SpecularColor;
     float Shininess;
 };
@@ -134,7 +135,7 @@ void main() {
         discard;
     }
 
-    vec3 albedoColor = texture(uAlbedoMap[materialIndex], inUV).rgb;
+    vec3 albedoColor = texture(uAlbedoMap[materialIndex], inUV).rgb * material.AlbedoColor;
     vec3 normal = normalize(inNormal);
     vec3 viewDir = normalize(uCamera.Position - inPosition);
 

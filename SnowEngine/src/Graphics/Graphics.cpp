@@ -259,6 +259,174 @@ void Graphics::RebuildRenderGraph() {
 
     mRenderGraph.Reset();
 
+    struct GPassData {
+        RenderGraph::ResourceID color;
+        RenderGraph::ResourceID normal;
+        RenderGraph::ResourceID depth;
+        uvec2 extent;
+        Asset<Pipeline> pipeline{};
+    };
+
+    mRenderGraph.AddPass<GPassData>(
+        "G-Pass", RenderGraph::PassType::Graphics,
+        [this, extent](RenderGraph::RenderGraphBuilder &builder,
+                       GPassData &passData) {
+            passData.color = builder.CreateTexture(
+                "GPassColor", {.Size = uvec3(extent, 1),
+                               .Format = ImageFormat::R16G16B16A16_SFLOAT});
+            passData.normal = builder.CreateTexture(
+                "GPassNormal", {.Size = uvec3(extent, 1),
+                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
+            passData.depth = builder.CreateTexture(
+                "GPassDepth",
+                {.Size = uvec3(extent, 1), .Format = ImageFormat::D32_SFLOAT});
+            builder.WriteTexture(passData.color,
+                                 RenderGraph::ResourceUsage::ColorAttachment);
+            builder.WriteTexture(passData.normal,
+                                 RenderGraph::ResourceUsage::ColorAttachment);
+            builder.WriteTexture(
+                passData.depth,
+                RenderGraph::ResourceUsage::DepthStencilAttachment);
+
+            passData.extent = extent;
+
+            mGColorHandle = passData.color;
+            mGNormalHandle = passData.normal;
+            mGDepthHandle = passData.depth;
+
+            Asset<Shader> gPassTaskShader = AssetLoader::LoadShader(
+                "SnowEngine/assets/shaders/meshletCuller.task",
+                ShaderStage::Task);
+            Asset<Shader> gPassMeshShader = AssetLoader::LoadShader(
+                "SnowEngine/assets/shaders/default.mesh", ShaderStage::Mesh);
+            Asset<Shader> gPassFragmentShader = AssetLoader::LoadShader(
+                "SnowEngine/assets/shaders/gBuffers.frag",
+                ShaderStage::Fragment);
+
+            passData.pipeline = AssetLoader::LoadPipeline("GPassPipeline");
+            if (!passData.pipeline.IsValid()) {
+                auto *pipeline = Pipeline::CreateDynamic(
+                    {gPassTaskShader, gPassMeshShader, gPassFragmentShader},
+                    {
+                        .ColorAttachmentFormats =
+                            {ImageFormat::R16G16B16A16_SFLOAT,
+                             ImageFormat::R16G16B16A16_SFLOAT},
+                        .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
+                    });
+                passData.pipeline = AssetLoader::LoadPipeline(
+                    "GPassPipeline", std::shared_ptr<Pipeline>(pipeline));
+            }
+        },
+        [this](GPassData &passData, const RenderGraph::ExecuteContext &ctx,
+               const std::shared_ptr<CommandBuffer> &cmd) {
+            u32 frameIndex = cmd->GetCurrentFrameIndex();
+            auto scene = Application::Get()->GetActiveScene();
+
+            cmd->BeginRendering(
+                {
+                    .ColorTargets{
+                        {
+                            .Image = ctx.GetTexture(passData.color).get(),
+                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
+                        },
+                        {
+                            .Image = ctx.GetTexture(passData.normal).get(),
+                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
+                        }},
+                    .DepthTarget{
+                        .Image = ctx.GetTexture(passData.depth).get(),
+                        .ClearValue = {{1.0f, 0}},
+                    },
+                },
+                passData.extent);
+
+            std::vector<DrawData> drawData;
+            scene->ForEach<TransformComponent, ModelComponent>(
+                [&](Entity entity, const TransformComponent &transform,
+                    const ModelComponent &model) {
+                    const mat4 currentModel = transform.Model();
+                    const mat4 transposeInverse =
+                        glm::transpose(glm::inverse(currentModel));
+                    auto modelDrawData = ModelVisitor::TraverseModel<DrawData>(
+                        model.Model, [&](const Asset<Model> &model) {
+                            std::vector<DrawData> result;
+                            for (u32 i{0}; i < model->Meshes().size(); i++) {
+                                const auto &mesh = model->Meshes()[i];
+                                const auto &material = model->Materials()[i];
+
+                                DrawData data{
+                                    .pipeline = passData.pipeline,
+                                    .material = material,
+                                    .mesh = mesh,
+                                    .model = currentModel,
+                                    .transposeInverseModel = transposeInverse,
+                                };
+                                result.push_back(data);
+                            }
+                            return result;
+                        });
+
+                    drawData.insert(drawData.end(), modelDrawData.begin(),
+                                    modelDrawData.end());
+                });
+
+            if (!drawData.empty()) {
+                SortDrawData(drawData);
+
+                u32 drawCount = static_cast<u32>(drawData.size());
+                u32 imageCount =
+                    Application::Get()->GetSurface()->GetImageCount();
+                MeshManager::Get().EnsureIndirectCapacity(
+                    frameIndex, imageCount, drawCount);
+
+                std::vector<PipelineBatch> batches;
+                FillIndirectBuffers(
+                    drawData, MeshManager::Get().GetInstanceBuffer(frameIndex),
+                    MeshManager::Get().GetIndirectBuffer(frameIndex), batches);
+
+                StorageBuffer<MeshBufferAddresses> *meshAddresses =
+                    MeshManager::Get().GetAddressBuffer();
+
+                for (const PipelineBatch &batch : batches) {
+                    std::shared_ptr<DescriptorSet> unified =
+                        MaterialManager::Get().GetOrCreateDescriptorSet(
+                            batch.pipeline, batch.isPbr);
+
+                    batch.pipeline->Bind(cmd, passData.extent, {0, 0});
+
+                    unified->BindUniformBuffer(
+                        "Camera", mCameraUniformBuffers[frameIndex].get(),
+                        frameIndex);
+
+                    unified->BindStorageBuffer(
+                        "DrawInstances", 0,
+                        MeshManager::Get().GetInstanceBuffer(frameIndex),
+                        frameIndex, batch.start, batch.count);
+
+                    if (meshAddresses) {
+                        unified->BindStorageBuffer("MeshAddresses",
+                                                   meshAddresses, frameIndex);
+                    }
+
+                    if (frameIndex < mTaskCameraBuffers.size()) {
+                        unified->BindUniformBuffer(
+                            "TaskCamera", mTaskCameraBuffers[frameIndex].get(),
+                            frameIndex);
+                    }
+
+                    batch.pipeline->BindDescriptorSet(cmd, unified, frameIndex);
+
+                    cmd->DrawMeshTasksIndirect(
+                        *MeshManager::Get().GetIndirectBuffer(frameIndex),
+                        batch.count,
+                        static_cast<u64>(batch.start) *
+                            sizeof(MeshTasksIndirectCommand));
+                }
+            }
+
+            cmd->EndRendering();
+        });
+
     struct ShadowPassData {
         RenderGraph::ResourceID shadowMap;
     };
@@ -496,6 +664,12 @@ void Graphics::RebuildRenderGraph() {
             builder.ReadTexture(mSceneColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mBloomHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
 
             builder.WriteTexture(mCompositeHandle,

@@ -26,7 +26,8 @@ public:
     void SetDefaultMaterialSettings(u32 index,
                                     const DefaultMaterialSettings &settings);
     void SetTexture(const Asset<Pipeline> &pipeline, u32 index,
-                    const std::string &binding, Texture *texture);
+                    const std::string &binding, Asset<Texture> texture,
+                    b8 isPbr);
 
     u32 GetPbrMaterialCount() const { return mPbrMaterialCount; }
     u32 GetDefaultMaterialCount() const { return mDefaultMaterialCount; }
@@ -41,6 +42,12 @@ private:
 
     std::unordered_map<Asset<Pipeline>, std::shared_ptr<DescriptorSet>>
         mDescriptorSets;
+    std::unordered_map<Asset<Pipeline>, b8> mDescriptorSetIsPbr;
+
+    std::unordered_map<u32, std::unordered_map<std::string, Asset<Texture>>>
+        mPbrTextures;
+    std::unordered_map<u32, std::unordered_map<std::string, Asset<Texture>>>
+        mDefaultTextures;
 
     std::shared_ptr<StorageBuffer<PbrMaterialSettings>> mPbrMaterialsBuffer;
     u32 mPbrMaterialCount{0};

@@ -99,6 +99,8 @@ public:
                 ImageLayout layout = ImageLayout::Undefined,
                 std::optional<u32> mipLevel = std::nullopt) const = 0;
 
+    virtual b8 HasBinding(const std::string &binding) const = 0;
+
     virtual void
     BindImage(u32 binding, Image *image, u32 frameIndex,
               ImageLayout layout = ImageLayout::Undefined,

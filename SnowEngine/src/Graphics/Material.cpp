@@ -33,7 +33,7 @@ void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
 
 void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {
     MaterialManager::Get().SetTexture(mPipeline, mMaterialIndex, binding,
-                                      texture.Get());
+                                      texture, mIsPbr);
 
     mBoundTextures[binding] = texture;
 }

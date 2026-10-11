@@ -77,9 +77,13 @@ void VkDescriptorSet::BindTexture(const std::string &binding, u32 arrayElement,
                 mipLevel);
 }
 
+b8 VkDescriptorSet::HasBinding(const std::string &binding) const {
+    return mBindingMap.find(binding) != mBindingMap.end();
+}
+
 void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
-                                  u32 frameIndex, ImageLayout layout,
-                                  std::optional<u32> mipLevel) const {
+                                   u32 frameIndex, ImageLayout layout,
+                                   std::optional<u32> mipLevel) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for texture: {}", binding);

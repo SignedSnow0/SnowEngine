@@ -115,6 +115,10 @@ private:
     RenderGraph::ResourceID mBloomHandle{0};
     RenderGraph::ResourceID mCompositeHandle{0};
 
+    RenderGraph::ResourceID mGColorHandle{0};
+    RenderGraph::ResourceID mGNormalHandle{0};
+    RenderGraph::ResourceID mGDepthHandle{0};
+
     std::vector<std::unique_ptr<UniformBuffer<VertexCameraData>>>
         mCameraUniformBuffers;
     std::vector<std::unique_ptr<UniformBuffer<FragmentCameraData>>>

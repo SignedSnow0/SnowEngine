@@ -11,6 +11,7 @@
 #include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/Material.h"
+#include "Graphics/MaterialManager.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/Model.h"
 #include "Graphics/Renderer/Pipeline.h"
@@ -124,7 +125,7 @@ Asset<Model> AssetLoader::LoadModel(const std::string &path) {
 
     const aiScene *scene = importer.ReadFile(
         path, aiProcess_Triangulate | aiProcess_FlipUVs |
-                  aiProcess_CalcTangentSpace | aiProcess_PreTransformVertices);
+                  aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace);
 
     if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
         !scene->mRootNode) {
@@ -144,6 +145,20 @@ Asset<Shader> AssetLoader::LoadShader(const std::string &path,
 
     Shader *shader = Shader::Create(path, stage);
     return sShaderPool.Add(path, std::shared_ptr<Shader>(shader));
+}
+
+Asset<Pipeline>
+AssetLoader::LoadPipeline(const std::string &path,
+                          const std::shared_ptr<Pipeline> &pipeline) {
+    if (sGraphicsPipelinePool.Contains(path)) {
+        return sGraphicsPipelinePool.Get(path);
+    }
+
+    if (!pipeline) {
+        return Asset<Pipeline>();
+    }
+
+    return sGraphicsPipelinePool.Add(path, std::shared_ptr<Pipeline>(pipeline));
 }
 
 Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
@@ -186,10 +201,18 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
         Vertex vertex;
         vertex.Position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
                            mesh->mVertices[i].z};
-        vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
-                         mesh->mNormals[i].z};
-        vertex.Tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
-                          mesh->mTangents[i].z};
+        if (mesh->HasNormals()) {
+            vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
+                             mesh->mNormals[i].z};
+        } else {
+            vertex.Normal = {0.0f, 0.0f, 0.0f};
+        }
+        if (mesh->HasTangentsAndBitangents()) {
+            vertex.Tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
+                              mesh->mTangents[i].z};
+        } else {
+            vertex.Tangent = {0.0f, 0.0f, 0.0f};
+        }
 
         if (mesh->HasTextureCoords(0)) {
             vertex.UV = {mesh->mTextureCoords[0][i].x,
@@ -273,6 +296,58 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
     }
 
     return materialAsset;
+}
+
+Asset<Material> AssetLoader::DuplicateMaterial(const Asset<Material> &source) {
+    if (!source.IsValid()) {
+        LOG_WARNING("Trying to duplicate an invalid material.");
+        return Asset<Material>();
+    }
+
+    MaterialManager &manager = MaterialManager::Get();
+    if ((source->IsPbr() &&
+         manager.GetPbrMaterialCount() >= MaterialManager::MaxMaterials) ||
+        (!source->IsPbr() &&
+         manager.GetDefaultMaterialCount() >= MaterialManager::MaxMaterials)) {
+        LOG_WARNING("Cannot duplicate material: material budget exhausted.");
+        return Asset<Material>();
+    }
+
+    auto clone =
+        std::make_shared<Material>(source->GetPipeline(), 0, source->IsPbr());
+    clone->SetUnique(true);
+    if (source->IsPbr()) {
+        clone->SetMaterialSettings(source->GetMaterialSettings().Pbr);
+    } else {
+        clone->SetMaterialSettings(source->GetMaterialSettings().Default);
+    }
+    for (const auto &[binding, texture] : source->GetBoundTextures()) {
+        clone->SetTexture(binding, texture);
+    }
+
+    static u32 cloneCounter{0};
+    return sMaterialPool.Add("MaterialClone_" + std::to_string(cloneCounter++),
+                             clone);
+}
+
+Asset<Model> AssetLoader::CloneModelShell(const Asset<Model> &source) {
+    if (!source.IsValid()) {
+        return Asset<Model>();
+    }
+
+    std::shared_ptr<Model> shell(new Model());
+    shell->mMeshes = source->Meshes();
+    shell->mMaterials = source->Materials();
+    for (const auto &child : source->Children()) {
+        Asset<Model> clonedChild = CloneModelShell(child);
+        if (clonedChild.IsValid()) {
+            shell->mChildren.push_back(clonedChild);
+        }
+    }
+
+    static u32 shellCounter{0};
+    return sModelPool.Add("ModelShell_" + std::to_string(shellCounter++),
+                          shell);
 }
 
 b8 AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
@@ -483,8 +558,8 @@ void AssetLoader::SetDefaultTextures(Asset<Material> &materialAsset) {
     }};
 
     for (const auto &defaultTexture : defaultTextures) {
-        if (!materialAsset->IsPbr() &&
-            defaultTexture.binding != "uAlbedoMap") {
+        if (!materialAsset->IsPbr() && defaultTexture.binding != "uAlbedoMap" &&
+            defaultTexture.binding != "uNormalMap") {
             continue;
         }
 

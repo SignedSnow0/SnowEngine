@@ -1,0 +1,41 @@
+#version 460
+#extension GL_EXT_nonuniform_qualifier : require
+
+struct Material {
+    vec3 AlbedoColor;
+    vec3 SpecularColor;
+    float Shininess;
+};
+
+layout(location = 0) in vec3 inPosition;
+layout(location = 1) in vec3 inNormal;
+layout(location = 2) in vec2 inUV;
+layout(location = 3) in vec3 inTangent;
+layout(location = 4) in vec3 inBitangent;
+layout(location = 5) in flat uint inMaterialIndex;
+
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outNormal;
+
+layout(std430, set = 0, binding = 8) readonly buffer Materials {
+    Material materials[];
+};
+
+layout(set = 0, binding = 9) uniform sampler2D uAlbedoMap[];
+layout(set = 0, binding = 10) uniform sampler2D uNormalMap[];
+
+void main() {
+    Material material = materials[inMaterialIndex];
+
+    vec3 albedo = material.AlbedoColor * texture(uAlbedoMap[inMaterialIndex], inUV).rgb;
+    vec3 normal = texture(uNormalMap[inMaterialIndex], inUV).rgb * 2.0 - 1.0;
+
+    vec3 tangent = normalize(inTangent);
+    vec3 bitangent = normalize(inBitangent);
+    mat3 TBN = mat3(tangent, bitangent, inNormal);
+
+    normal = normalize(TBN * normal);
+
+    outColor = vec4(albedo, 1.0);
+    outNormal = vec4(normal, 1.0);
+}

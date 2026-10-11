@@ -20,6 +20,8 @@ struct PbrMaterialSettings {
 };
 
 struct DefaultMaterialSettings {
+    alignas(16) vec3 AlbedoColor{1.0f, 1.0f, 1.0f};
+    f32 _padding1{0.0f};
     alignas(16) vec3 SpecularColor{1.0f, 1.0f, 1.0f};
     f32 Shininess{32.0f};
 };
@@ -43,7 +45,12 @@ public:
 
     b8 IsPbr() const { return mIsPbr; }
     u32 GetMaterialIndex() const { return mMaterialIndex; }
+    b8 IsUnique() const { return mIsUnique; }
+    void SetUnique(b8 unique) { mIsUnique = unique; }
     MaterialSettings &GetMaterialSettings() { return mMaterialSettings; }
+    const MaterialSettings &GetMaterialSettings() const {
+        return mMaterialSettings;
+    }
     void SetMaterialSettings(const PbrMaterialSettings &settings);
     void SetMaterialSettings(const DefaultMaterialSettings &settings);
     const Asset<Pipeline> &GetPipeline() const { return mPipeline; }
@@ -61,6 +68,7 @@ private:
     Asset<Pipeline> mPipeline;
     b8 mIsPbr;
     u32 mMaterialIndex{0};
+    b8 mIsUnique{false};
 
     MaterialSettings mMaterialSettings;
     std::unordered_map<std::string, Asset<Texture>> mBoundTextures;

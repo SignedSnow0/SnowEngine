@@ -37,6 +37,21 @@ public:
 
     static Asset<Model> LoadModel(const std::string &path);
     static Asset<Shader> LoadShader(const std::string &path, ShaderStage stage);
+    static Asset<Pipeline>
+    LoadPipeline(const std::string &path,
+                 const std::shared_ptr<Pipeline> &pipeline = nullptr);
+
+    // Creates an independent copy of a material with its own GPU slot, so
+    // editing it does not affect other meshes using the source material.
+    // Returns an invalid asset if the source is invalid or the material
+    // budget (MaterialManager::MaxMaterials) is exhausted.
+    static Asset<Material> DuplicateMaterial(const Asset<Material> &source);
+
+    // Creates a recursive shallow copy of a model: meshes/materials are
+    // shared with the source, but the materials vectors are independent, so
+    // per-entity material overrides can be applied without affecting other
+    // entities loading the same model file.
+    static Asset<Model> CloneModelShell(const Asset<Model> &source);
 
 private:
     static Asset<Model> ProcessNode(aiNode *node, const aiScene *scene,

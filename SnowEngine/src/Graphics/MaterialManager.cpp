@@ -43,6 +43,18 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
             descriptorSet->BindStorageBuffer("Materials",
                                              mPbrMaterialsBuffer.get(), i);
         }
+
+        for (auto &[index, bindings] : mPbrTextures) {
+            for (auto &[binding, texture] : bindings) {
+                if (!descriptorSet->HasBinding(binding)) {
+                    continue;
+                }
+                for (u32 i = 0; i < imageCount; i++) {
+                    descriptorSet->BindTexture(binding, index, texture.Get(),
+                                               i);
+                }
+            }
+        }
     } else {
         if (!mDefaultMaterialsBuffer) {
             mDefaultMaterialsBuffer =
@@ -55,9 +67,22 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
             descriptorSet->BindStorageBuffer("Materials",
                                              mDefaultMaterialsBuffer.get(), i);
         }
+
+        for (auto &[index, bindings] : mDefaultTextures) {
+            for (auto &[binding, texture] : bindings) {
+                if (!descriptorSet->HasBinding(binding)) {
+                    continue;
+                }
+                for (u32 i = 0; i < imageCount; i++) {
+                    descriptorSet->BindTexture(binding, index, texture.Get(),
+                                               i);
+                }
+            }
+        }
     }
 
     mDescriptorSets[pipeline] = descriptorSet;
+    mDescriptorSetIsPbr[pipeline] = isPbr;
     return descriptorSet;
 }
 
@@ -121,7 +146,8 @@ void MaterialManager::SetDefaultMaterialSettings(
 }
 
 void MaterialManager::SetTexture(const Asset<Pipeline> &pipeline, u32 index,
-                                 const std::string &binding, Texture *texture) {
+                                 const std::string &binding,
+                                 Asset<Texture> texture, b8 isPbr) {
     auto it = mDescriptorSets.find(pipeline);
     if (it == mDescriptorSets.end()) {
         LOG_WARNING("Trying to set texture for a material with an unregistered "
@@ -129,9 +155,21 @@ void MaterialManager::SetTexture(const Asset<Pipeline> &pipeline, u32 index,
         return;
     }
 
+    (isPbr ? mPbrTextures : mDefaultTextures)[index][binding] = texture;
+
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
-    for (u32 i = 0; i < imageCount; i++) {
-        it->second->BindTexture(binding, index, texture, i);
+    for (const auto &[descriptorPipeline, descriptorSet] : mDescriptorSets) {
+        auto classIt = mDescriptorSetIsPbr.find(descriptorPipeline);
+        if (classIt == mDescriptorSetIsPbr.end() ||
+            classIt->second != isPbr) {
+            continue;
+        }
+        if (!descriptorSet->HasBinding(binding)) {
+            continue;
+        }
+        for (u32 i = 0; i < imageCount; i++) {
+            descriptorSet->BindTexture(binding, index, texture.Get(), i);
+        }
     }
 }
 

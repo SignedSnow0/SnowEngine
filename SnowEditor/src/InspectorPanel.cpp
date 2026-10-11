@@ -138,6 +138,14 @@ b8 DrawDefaultMaterialSettings(SnowEngine::DefaultMaterialSettings &settings) {
 
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
+    ImGui::Text("Albedo Color");
+    ImGui::TableNextColumn();
+    ImGui::PushID("AlbedoColor");
+    modified |= Controls::Color("", settings.AlbedoColor);
+    ImGui::PopID();
+
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
     ImGui::Text("Specular Color");
     ImGui::TableNextColumn();
     ImGui::PushID("SpecularColor");
@@ -210,10 +218,22 @@ b8 DrawComponent(SnowEngine::Entity entity,
 
     if (ImGui::CollapsingHeader("Model")) {
         if (ImGui::CollapsingHeader("Materials")) {
-            for (SnowEngine::Asset<SnowEngine::Material> &material :
-                 component.Model->Materials()) {
-
-                DrawMaterial(material);
+            auto &materials = component.Model->Materials();
+            for (u32 i = 0; i < materials.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::Text("Material %u (slot %u)", i,
+                            materials[i]->GetMaterialIndex());
+                if (ImGui::Button("Make Unique")) {
+                    SnowEngine::Asset<SnowEngine::Material> clone =
+                        SnowEngine::AssetLoader::DuplicateMaterial(
+                            materials[i]);
+                    if (clone.IsValid()) {
+                        materials[i] = clone;
+                        modified = true;
+                    }
+                }
+                DrawMaterial(materials[i]);
+                ImGui::PopID();
             }
         }
 
@@ -223,8 +243,22 @@ b8 DrawComponent(SnowEngine::Entity entity,
             if (ImGui::CollapsingHeader(
                     ("Child Model " + std::to_string(childIndex)).c_str())) {
 
-                for (auto &material : child->Materials()) {
-                    DrawMaterial(material);
+                auto &childMaterials = child->Materials();
+                for (u32 i = 0; i < childMaterials.size(); ++i) {
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::Text("Material %u (slot %u)", i,
+                                childMaterials[i]->GetMaterialIndex());
+                    if (ImGui::Button("Make Unique")) {
+                        SnowEngine::Asset<SnowEngine::Material> clone =
+                            SnowEngine::AssetLoader::DuplicateMaterial(
+                                childMaterials[i]);
+                        if (clone.IsValid()) {
+                            childMaterials[i] = clone;
+                            modified = true;
+                        }
+                    }
+                    DrawMaterial(childMaterials[i]);
+                    ImGui::PopID();
                 }
             }
             ImGui::PopID();
