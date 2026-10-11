@@ -303,7 +303,8 @@ void Graphics::RebuildRenderGraph() {
                 "SnowEngine/assets/shaders/gBuffers.frag",
                 ShaderStage::Fragment);
 
-            passData.pipeline = AssetLoader::LoadPipeline("GPassPipeline");
+            passData.pipeline = AssetLoader::LoadPipeline(
+                "GPassPipeline", std::shared_ptr<Pipeline>(nullptr));
             if (!passData.pipeline.IsValid()) {
                 auto *pipeline = Pipeline::CreateDynamic(
                     {gPassTaskShader, gPassMeshShader, gPassFragmentShader},
@@ -425,6 +426,89 @@ void Graphics::RebuildRenderGraph() {
             }
 
             cmd->EndRendering();
+        });
+
+    struct ProbePassData {
+        RenderGraph::ResourceID probeDepths;
+        RenderGraph::ResourceID probeNormals;
+        uvec2 probeExtent;
+    };
+
+    mRenderGraph.AddPass<ProbePassData>(
+        "Probe Placement", RenderGraph::PassType::Compute,
+        [this, extent](RenderGraph::RenderGraphBuilder &builder,
+                       ProbePassData &passData) {
+            passData.probeExtent = uvec2(std::ceilf(extent.x / 16.0f),
+                                         std::ceilf(extent.y / 16.0f));
+
+            passData.probeDepths = builder.CreateTexture(
+                "ProbeDepths", {.Size = uvec3(passData.probeExtent.x,
+                                              passData.probeExtent.y, 1),
+                                .Format = ImageFormat::R32_SFLOAT});
+            passData.probeNormals = builder.CreateTexture(
+                "ProbeNormals", {.Size = uvec3(passData.probeExtent.x,
+                                               passData.probeExtent.y, 1),
+                                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
+
+            builder.ReadTexture(mGDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+
+            builder.WriteTexture(passData.probeDepths,
+                                 RenderGraph::ResourceUsage::ShaderWrite);
+            builder.WriteTexture(passData.probeNormals,
+                                 RenderGraph::ResourceUsage::ShaderWrite);
+
+            mProbeDepthHandle = passData.probeDepths;
+            mProbeNormalsHandle = passData.probeNormals;
+        },
+        [this](ProbePassData &passData, const RenderGraph::ExecuteContext &ctx,
+               const std::shared_ptr<CommandBuffer> &cmd) {
+            u32 dispatchX =
+                static_cast<u32>(std::ceilf(passData.probeExtent.x / 8.0f));
+            u32 dispatchY =
+                static_cast<u32>(std::ceilf(passData.probeExtent.y / 8.0f));
+            u32 frameIndex = cmd->GetCurrentFrameIndex();
+
+            mProbePlacer.EnsureCapacity(
+                Application::Get()->GetSurface()->GetImageCount());
+
+            std::shared_ptr<Image> depthImage =
+                ctx.GetTexture(mGDepthHandle);
+            std::shared_ptr<Image> normalImage =
+                ctx.GetTexture(mGNormalHandle);
+            std::shared_ptr<Image> outDepths =
+                ctx.GetTexture(passData.probeDepths);
+            std::shared_ptr<Image> outNormals =
+                ctx.GetTexture(passData.probeNormals);
+
+            Texture *depthTexture =
+                mProbePlacer.GetDepthTexture(frameIndex, depthImage);
+            Texture *normalTexture =
+                mProbePlacer.GetNormalTexture(frameIndex, normalImage);
+            if (!depthTexture || !normalTexture || !outDepths ||
+                !outNormals) {
+                return;
+            }
+
+            const std::shared_ptr<DescriptorSet> &descriptorSet =
+                mProbePlacer.GetDescriptorSet();
+            descriptorSet->BindTexture("gDepthTexture", depthTexture,
+                                       frameIndex,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("gNormalTexture", normalTexture,
+                                       frameIndex,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindImage("outProbeDepths", outDepths.get(),
+                                     frameIndex, ImageLayout::General);
+            descriptorSet->BindImage("outProbeNormals", outNormals.get(),
+                                     frameIndex, ImageLayout::General);
+
+            mProbePlacer.GetPipeline()->Bind(cmd);
+            mProbePlacer.GetPipeline()->BindDescriptorSet(cmd, descriptorSet);
+            mProbePlacer.GetPipeline()->Dispatch(cmd,
+                                                 {dispatchX, dispatchY, 1});
         });
 
     struct ShadowPassData {
@@ -670,6 +754,10 @@ void Graphics::RebuildRenderGraph() {
             builder.ReadTexture(mGDepthHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGColorHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mProbeDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mProbeNormalsHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
 
             builder.WriteTexture(mCompositeHandle,

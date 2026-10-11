@@ -12,11 +12,13 @@
 #include "Graphics/Mesh.h"
 #include "Graphics/MeshManager.h"
 #include "Graphics/Postprocessing.h"
+#include "Graphics/ProbePlacer.h"
 #include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/Types.h"
 #include "Graphics/ShadowMapping.h"
+
 
 namespace SnowEngine {
 struct DirectionalLightComponent;
@@ -118,6 +120,11 @@ private:
     RenderGraph::ResourceID mGColorHandle{0};
     RenderGraph::ResourceID mGNormalHandle{0};
     RenderGraph::ResourceID mGDepthHandle{0};
+
+    RenderGraph::ResourceID mProbeDepthHandle{0};
+    RenderGraph::ResourceID mProbeNormalsHandle{0};
+
+    ProbePlacer mProbePlacer;
 
     std::vector<std::unique_ptr<UniformBuffer<VertexCameraData>>>
         mCameraUniformBuffers;

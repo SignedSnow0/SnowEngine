@@ -1,0 +1,30 @@
+#version 460
+
+const int SCREEN_PROBE_GRID_SIZE = 16;
+
+layout(set = 0, binding = 0) uniform sampler2D gDepthTexture;
+layout(set = 0, binding = 1) uniform sampler2D gNormalTexture;
+
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D outProbeDepths;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D outProbeNormals;
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+void main() {
+    ivec2 probeCoord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 probeGridSize = imageSize(outProbeDepths);
+
+    if (probeCoord.x >= probeGridSize.x || probeCoord.y >= probeGridSize.y) {
+        return;
+    }
+
+    ivec2 fullResPixelCoord = probeCoord * SCREEN_PROBE_GRID_SIZE + ivec2(SCREEN_PROBE_GRID_SIZE / 2);
+
+    ivec2 maxFullResCoord = textureSize(gDepthTexture, 0) - ivec2(1);
+    fullResPixelCoord = clamp(fullResPixelCoord, ivec2(0), maxFullResCoord);
+
+    float centerDepth = texelFetch(gDepthTexture, fullResPixelCoord, 0).r;
+    vec3 centerNormal = texelFetch(gNormalTexture, fullResPixelCoord, 0).xyz;
+
+    imageStore(outProbeDepths, probeCoord, vec4(centerDepth, 0.0, 0.0, 0.0));
+    imageStore(outProbeNormals, probeCoord, vec4(centerNormal, 0.0));
+}

@@ -19,6 +19,7 @@ class Model;
 class Shader;
 class Texture;
 class Pipeline;
+class ComputePipeline;
 enum class ShaderStage;
 
 /**
@@ -40,6 +41,9 @@ public:
     static Asset<Pipeline>
     LoadPipeline(const std::string &path,
                  const std::shared_ptr<Pipeline> &pipeline = nullptr);
+    static Asset<ComputePipeline>
+    LoadPipeline(const std::string &path,
+                 const std::shared_ptr<ComputePipeline> &pipeline = nullptr);
 
     // Creates an independent copy of a material with its own GPU slot, so
     // editing it does not affect other meshes using the source material.
@@ -80,5 +84,6 @@ private:
     static AssetPool<Shader> sShaderPool;
     static AssetPool<Model> sModelPool;
     static AssetPool<Pipeline> sGraphicsPipelinePool;
+    static AssetPool<ComputePipeline> sComputePipelinePool;
 };
 } // namespace SnowEngine

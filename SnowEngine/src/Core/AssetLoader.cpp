@@ -115,6 +115,7 @@ AssetPool<Mesh> AssetLoader::sMeshPool;
 AssetPool<Shader> AssetLoader::sShaderPool;
 AssetPool<Model> AssetLoader::sModelPool;
 AssetPool<Pipeline> AssetLoader::sGraphicsPipelinePool;
+AssetPool<ComputePipeline> AssetLoader::sComputePipelinePool;
 
 Asset<Model> AssetLoader::LoadModel(const std::string &path) {
     if (sModelPool.Contains(path)) {
@@ -158,7 +159,21 @@ AssetLoader::LoadPipeline(const std::string &path,
         return Asset<Pipeline>();
     }
 
-    return sGraphicsPipelinePool.Add(path, std::shared_ptr<Pipeline>(pipeline));
+    return sGraphicsPipelinePool.Add(path, pipeline);
+}
+
+Asset<ComputePipeline>
+AssetLoader::LoadPipeline(const std::string &path,
+                          const std::shared_ptr<ComputePipeline> &pipeline) {
+    if (sComputePipelinePool.Contains(path)) {
+        return sComputePipelinePool.Get(path);
+    }
+
+    if (!pipeline) {
+        return Asset<ComputePipeline>();
+    }
+
+    return sComputePipelinePool.Add(path, pipeline);
 }
 
 Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
