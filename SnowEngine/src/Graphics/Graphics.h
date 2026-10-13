@@ -100,6 +100,11 @@ private:
         vec3 Position;
     };
 
+    struct RayTraceCameraData {
+        mat4 ViewProj;
+        mat4 InvViewProj;
+    };
+
     void OnResize(uvec2 newSize);
     void RebuildRenderGraph();
 
@@ -123,6 +128,11 @@ private:
 
     RenderGraph::ResourceID mProbeDepthHandle{0};
     RenderGraph::ResourceID mProbeNormalsHandle{0};
+    RenderGraph::ResourceID mRayAtlasHandle{0};
+
+    std::shared_ptr<Image> GetRayAtlasImage(u32 frameIndex) const {
+        return mRenderGraph.GetTexture(mRayAtlasHandle, frameIndex);
+    }
 
     ProbePlacer mProbePlacer;
 
@@ -157,6 +167,13 @@ private:
     std::vector<std::shared_ptr<Texture>> mBloomTextures;
 
     RayTracing mRayTracing;
+
+    std::shared_ptr<ComputePipeline> mRayTracePipeline;
+    std::shared_ptr<DescriptorSet> mRayTraceDescriptorSet;
+    std::vector<std::unique_ptr<UniformBuffer<RayTraceCameraData>>>
+        mRayTraceCameraBuffers;
+    std::vector<std::shared_ptr<Texture>> mRayProbeDepthTextures;
+    std::vector<std::shared_ptr<Texture>> mRayProbeNormalTextures;
 
     CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;

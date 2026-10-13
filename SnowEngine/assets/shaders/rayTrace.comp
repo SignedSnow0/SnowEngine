@@ -1,0 +1,132 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+const int SCREEN_PROBE_GRID_SIZE = 16;
+
+layout(set = 0, binding = 0) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+} uCamera;
+
+layout(set = 0, binding = 1) uniform sampler2D uProbeDepths;
+layout(set = 0, binding = 2) uniform sampler2D uProbeNormals;
+
+layout(set = 0, binding = 3) uniform accelerationStructureEXT uTLAS;
+
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D outRadianceAtlas;
+
+struct PbrMaterialData {
+    vec3 Color;
+    float MetallicFactor;
+    vec3 EmissiveColor;
+    float RoughnessFactor;
+    float EmissiveFactor;
+};
+
+struct DefaultMaterialData {
+    vec3 AlbedoColor;
+    vec3 SpecularColor;
+    float Shininess;
+};
+
+layout(std430, set = 0, binding = 5) readonly buffer PbrMaterials {
+    PbrMaterialData pbrMaterials[];
+};
+
+layout(std430, set = 0, binding = 6) readonly buffer DefaultMaterials {
+    DefaultMaterialData defaultMaterials[];
+};
+
+vec3 EvaluateMaterialColor(uint packedMaterial) {
+    bool isPbr = (packedMaterial & 0x800000u) != 0u;
+    uint materialIndex = packedMaterial & 0x7FFFFFu;
+    if (isPbr) {
+        return pbrMaterials[materialIndex].Color;
+    }
+    return defaultMaterials[materialIndex].AlbedoColor;
+}
+
+vec2 SignNotZero(vec2 v) {
+    return vec2((v.x >= 0.0) ? 1.0 : -1.0, (v.y >= 0.0) ? 1.0 : -1.0);
+}
+
+vec2 SphereToOct(vec3 dir) {
+    float proj = abs(dir.x) + abs(dir.y) + abs(dir.z);
+    vec2 uv = dir.xy / proj;
+
+    if (dir.z < 0.0) {
+        uv = (1.0 - abs(uv.yx)) * SignNotZero(uv);
+    }
+
+    return uv * 0.5 + 0.5;
+}
+
+vec3 OctToSphere(vec2 uv) {
+    uv = uv * 2.0 - 1.0;
+
+    vec3 dir = vec3(uv.xy, 1.0 - abs(uv.x) - abs(uv.y));
+
+    if (dir.z < 0.0) {
+        dir.xy = (1.0 - abs(dir.yx)) * SignNotZero(dir.xy);
+    }
+
+    return normalize(dir);
+}
+
+vec3 GetProbeWorldPos(uvec2 probeCoord) {
+    float depth = texelFetch(uProbeDepths, ivec2(probeCoord), 0).r;
+
+    vec2 fullScreenPixelCenter = (vec2(probeCoord) + 0.5) * vec2(SCREEN_PROBE_GRID_SIZE);
+    vec2 fullScreenRes = vec2(textureSize(uProbeDepths, 0)) * vec2(SCREEN_PROBE_GRID_SIZE);
+
+    vec2 uv = fullScreenPixelCenter / fullScreenRes;
+
+    vec4 clipSpacePos = vec4(uv * 2.0 - 1.0, depth, 1.0);
+    vec4 worldPos = uCamera.InvViewProj * clipSpacePos;
+    return worldPos.xyz / worldPos.w;
+}
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+void main() {
+    uvec2 probeCoord = gl_WorkGroupID.xy;
+    uvec2 maxProbeCoord = textureSize(uProbeDepths, 0) - uvec2(1);
+    ivec2 atlasTexel = ivec2(probeCoord * SCREEN_PROBE_GRID_SIZE + gl_LocalInvocationID.xy);
+
+    if (probeCoord.x > maxProbeCoord.x || probeCoord.y > maxProbeCoord.y) return;
+
+    vec3 rayOrigin = GetProbeWorldPos(probeCoord);
+    vec3 surfaceNormal = texelFetch(uProbeNormals, ivec2(probeCoord), 0).xyz;
+    rayOrigin += surfaceNormal * 0.1;
+
+    vec2 octUV = (vec2(gl_LocalInvocationID.xy) + 0.5) / float(SCREEN_PROBE_GRID_SIZE);
+    vec3 rayDir = OctToSphere(octUV);
+
+    float NdotL = dot(surfaceNormal, rayDir);
+    if (NdotL <= 0.001) {
+        imageStore(outRadianceAtlas, atlasTexel, vec4(0.0));
+        return;
+    }
+
+    rayQueryEXT rayQuery;
+    float tMin = 0.1;
+    float tMax = 1000.0;
+    rayQueryInitializeEXT(rayQuery, uTLAS, gl_RayFlagsNoneEXT, 0xFF, rayOrigin, tMin, rayDir, tMax);
+
+    while (rayQueryProceedEXT(rayQuery)) {
+        //Alpha testing
+    }
+
+    vec3 radiance = vec3(0.0);
+    float hitDistance = -1.0;
+
+    if (rayQueryGetIntersectionTypeEXT(rayQuery, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+        hitDistance = rayQueryGetIntersectionTEXT(rayQuery, true);
+
+        uint packedMaterial = rayQueryGetIntersectionInstanceCustomIndexEXT(rayQuery, true);
+        radiance = EvaluateMaterialColor(packedMaterial);
+    } else {
+        radiance = vec3(0.0);
+    }
+
+    imageStore(outRadianceAtlas, atlasTexel, vec4(radiance, hitDistance));
+}

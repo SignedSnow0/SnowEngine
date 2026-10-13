@@ -31,6 +31,8 @@ public:
 
     u32 GetPbrMaterialCount() const { return mPbrMaterialCount; }
     u32 GetDefaultMaterialCount() const { return mDefaultMaterialCount; }
+    StorageBuffer<PbrMaterialSettings> *GetPbrMaterialsBuffer();
+    StorageBuffer<DefaultMaterialSettings> *GetDefaultMaterialsBuffer();
     const std::shared_ptr<DescriptorSet> &
     GetDescriptorSet(const Asset<Pipeline> &spipeline) const;
 

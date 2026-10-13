@@ -133,6 +133,10 @@ void Graphics::OnAttach() {
         mLightCountsBuffers.push_back(
             std::unique_ptr<UniformBuffer<LightCounts>>(
                 UniformBuffer<LightCounts>::Create()));
+
+        mRayTraceCameraBuffers.push_back(
+            std::unique_ptr<UniformBuffer<RayTraceCameraData>>(
+                UniformBuffer<RayTraceCameraData>::Create()));
     }
 
     mAmbientLightUniformBuffer = std::unique_ptr<UniformBuffer<AmbientLight>>(
@@ -176,6 +180,12 @@ void Graphics::OnAttach() {
 
     mCompositePipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(compositeShader));
+
+    Asset<Shader> rayTraceShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/rayTrace.comp", ShaderStage::Compute);
+
+    mRayTracePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(rayTraceShader));
 
     for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
          i++) {
@@ -231,6 +241,14 @@ void Graphics::OnUpdate(f32 dt) {
             .NumSpotLights = mLightManager.GetSpotLightCount(),
         };
         mLightCountsBuffers[frameIndex]->Update(&lightCounts);
+    }
+
+    if (frameIndex < mRayTraceCameraBuffers.size()) {
+        RayTraceCameraData rayTraceCamera{
+            .ViewProj = currentViewProj,
+            .InvViewProj = glm::inverse(currentViewProj),
+        };
+        mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
     }
 }
 
@@ -474,10 +492,8 @@ void Graphics::RebuildRenderGraph() {
             mProbePlacer.EnsureCapacity(
                 Application::Get()->GetSurface()->GetImageCount());
 
-            std::shared_ptr<Image> depthImage =
-                ctx.GetTexture(mGDepthHandle);
-            std::shared_ptr<Image> normalImage =
-                ctx.GetTexture(mGNormalHandle);
+            std::shared_ptr<Image> depthImage = ctx.GetTexture(mGDepthHandle);
+            std::shared_ptr<Image> normalImage = ctx.GetTexture(mGNormalHandle);
             std::shared_ptr<Image> outDepths =
                 ctx.GetTexture(passData.probeDepths);
             std::shared_ptr<Image> outNormals =
@@ -487,19 +503,16 @@ void Graphics::RebuildRenderGraph() {
                 mProbePlacer.GetDepthTexture(frameIndex, depthImage);
             Texture *normalTexture =
                 mProbePlacer.GetNormalTexture(frameIndex, normalImage);
-            if (!depthTexture || !normalTexture || !outDepths ||
-                !outNormals) {
+            if (!depthTexture || !normalTexture || !outDepths || !outNormals) {
                 return;
             }
 
             const std::shared_ptr<DescriptorSet> &descriptorSet =
                 mProbePlacer.GetDescriptorSet();
             descriptorSet->BindTexture("gDepthTexture", depthTexture,
-                                       frameIndex,
-                                       ImageLayout::ShaderReadOnly);
+                                       frameIndex, ImageLayout::ShaderReadOnly);
             descriptorSet->BindTexture("gNormalTexture", normalTexture,
-                                       frameIndex,
-                                       ImageLayout::ShaderReadOnly);
+                                       frameIndex, ImageLayout::ShaderReadOnly);
             descriptorSet->BindImage("outProbeDepths", outDepths.get(),
                                      frameIndex, ImageLayout::General);
             descriptorSet->BindImage("outProbeNormals", outNormals.get(),
@@ -509,6 +522,81 @@ void Graphics::RebuildRenderGraph() {
             mProbePlacer.GetPipeline()->BindDescriptorSet(cmd, descriptorSet);
             mProbePlacer.GetPipeline()->Dispatch(cmd,
                                                  {dispatchX, dispatchY, 1});
+        });
+
+    struct RayTracePassData {
+        RenderGraph::ResourceID radianceAtlas;
+        uvec2 probeExtent;
+    };
+
+    mRenderGraph.AddPass<RayTracePassData>(
+        "Ray Trace", RenderGraph::PassType::Compute,
+        [this, extent](RenderGraph::RenderGraphBuilder &builder,
+                       RayTracePassData &passData) {
+            passData.probeExtent = uvec2(std::ceilf(extent.x / 16.0f),
+                                         std::ceilf(extent.y / 16.0f));
+            uvec2 atlasExtent = passData.probeExtent * 16u;
+
+            passData.radianceAtlas = builder.CreateTexture(
+                "RayRadianceAtlas",
+                {.Size = uvec3(atlasExtent, 1),
+                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
+
+            builder.ReadTexture(mProbeDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mProbeNormalsHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+
+            builder.WriteTexture(passData.radianceAtlas,
+                                 RenderGraph::ResourceUsage::ShaderWrite);
+
+            mRayAtlasHandle = passData.radianceAtlas;
+        },
+        [this](RayTracePassData &passData,
+               const RenderGraph::ExecuteContext &ctx,
+               const std::shared_ptr<CommandBuffer> &cmd) {
+            u32 frameIndex = cmd->GetCurrentFrameIndex();
+
+            const TopLevelAccelerationStructure *tlas =
+                mRayTracing.GetTopLevelAccelerationStructure();
+            if (!tlas || !mRayTraceDescriptorSet ||
+                frameIndex >= mRayTraceCameraBuffers.size() ||
+                frameIndex >= mRayProbeDepthTextures.size() ||
+                frameIndex >= mRayProbeNormalTextures.size()) {
+                return;
+            }
+
+            std::shared_ptr<Image> atlasImage =
+                ctx.GetTexture(passData.radianceAtlas);
+            if (!atlasImage) {
+                return;
+            }
+
+            mRayTraceDescriptorSet->BindUniformBuffer(
+                "CameraFrag", mRayTraceCameraBuffers[frameIndex].get(),
+                frameIndex);
+            mRayTraceDescriptorSet->BindTexture(
+                "uProbeDepths", mRayProbeDepthTextures[frameIndex].get(),
+                frameIndex, ImageLayout::ShaderReadOnly);
+            mRayTraceDescriptorSet->BindTexture(
+                "uProbeNormals", mRayProbeNormalTextures[frameIndex].get(),
+                frameIndex, ImageLayout::ShaderReadOnly);
+            mRayTraceDescriptorSet->BindAccelerationStructure(3u, tlas,
+                                                              frameIndex);
+            mRayTraceDescriptorSet->BindStorageBuffer(
+                "PbrMaterials", MaterialManager::Get().GetPbrMaterialsBuffer(),
+                frameIndex);
+            mRayTraceDescriptorSet->BindStorageBuffer(
+                "DefaultMaterials",
+                MaterialManager::Get().GetDefaultMaterialsBuffer(), frameIndex);
+            mRayTraceDescriptorSet->BindImage("outRadianceAtlas",
+                                              atlasImage.get(), frameIndex,
+                                              ImageLayout::General);
+
+            mRayTracePipeline->Bind(cmd);
+            mRayTracePipeline->BindDescriptorSet(cmd, mRayTraceDescriptorSet);
+            mRayTracePipeline->Dispatch(
+                cmd, uvec2{passData.probeExtent.x, passData.probeExtent.y});
         });
 
     struct ShadowPassData {
@@ -759,6 +847,8 @@ void Graphics::RebuildRenderGraph() {
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mProbeNormalsHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mRayAtlasHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
 
             builder.WriteTexture(mCompositeHandle,
                                  RenderGraph::ResourceUsage::ComputeWrite);
@@ -811,6 +901,17 @@ void Graphics::RebuildRenderGraph() {
     }
 
     mBloomPass.Setup(mSceneTextures, mBloomTextures, extent);
+
+    mRayTraceDescriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(mRayTracePipeline.get(), 0, imageCount));
+    mRayProbeDepthTextures.resize(imageCount);
+    mRayProbeNormalTextures.resize(imageCount);
+    for (u32 i = 0; i < imageCount; ++i) {
+        mRayProbeDepthTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mProbeDepthHandle, i));
+        mRayProbeNormalTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mProbeNormalsHandle, i));
+    }
 
     mCompositeDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mCompositePipeline.get(), 0, imageCount));

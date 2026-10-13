@@ -86,8 +86,28 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
     return descriptorSet;
 }
 
+StorageBuffer<PbrMaterialSettings> *
+MaterialManager::GetPbrMaterialsBuffer() {
+    if (!mPbrMaterialsBuffer) {
+        mPbrMaterialsBuffer =
+            std::shared_ptr<StorageBuffer<PbrMaterialSettings>>(
+                StorageBuffer<PbrMaterialSettings>::Create(MaxMaterials));
+    }
+    return mPbrMaterialsBuffer.get();
+}
+
+StorageBuffer<DefaultMaterialSettings> *
+MaterialManager::GetDefaultMaterialsBuffer() {
+    if (!mDefaultMaterialsBuffer) {
+        mDefaultMaterialsBuffer =
+            std::shared_ptr<StorageBuffer<DefaultMaterialSettings>>(
+                StorageBuffer<DefaultMaterialSettings>::Create(MaxMaterials));
+    }
+    return mDefaultMaterialsBuffer.get();
+}
+
 u32 MaterialManager::RegisterMaterial(const Asset<Pipeline> &pipeline,
-                                      b8 isPbr) {
+                                       b8 isPbr) {
     GetOrCreateDescriptorSet(pipeline, isPbr);
 
     if (isPbr) {
