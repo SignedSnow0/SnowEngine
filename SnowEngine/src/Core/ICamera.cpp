@@ -1,8 +1,8 @@
 #include "Core/ICamera.h"
 
 namespace SnowEngine {
-std::array<vec4, 6> ICamera::GetFrustumPlanes() const {
-    return ComputeFrustumPlanes(GetProjectionMatrix() * GetViewMatrix());
+    std::array<vec4, 6> ICamera::GetFrustumPlanes() const {
+        return ComputeFrustumPlanes(GetProjectionMatrix() * GetViewMatrix());
 }
 
 std::array<vec4, 6> ICamera::ComputeFrustumPlanes(const mat4 &viewProj) {

@@ -101,6 +101,14 @@ public:
 
     virtual b8 HasBinding(const std::string &binding) const = 0;
 
+    virtual void BindStorageBuffer(const std::string &binding,
+                                   const StorageBufferImpl *buffer,
+                                   u32 frameIndex, u64 offset,
+                                   u64 range) const = 0;
+    virtual void BindStorageBuffer(u32 binding, const StorageBufferImpl *buffer,
+                                   u32 frameIndex, u64 offset,
+                                   u64 range) const = 0;
+
     virtual void
     BindImage(u32 binding, Image *image, u32 frameIndex,
               ImageLayout layout = ImageLayout::Undefined,
@@ -144,13 +152,6 @@ protected:
                                    u32 frameIndex, u64 offset,
                                    u64 range) const = 0;
 
-    virtual void BindStorageBuffer(const std::string &binding,
-                                   const StorageBufferImpl *buffer,
-                                   u32 frameIndex, u64 offset,
-                                   u64 range) const = 0;
-    virtual void BindStorageBuffer(u32 binding, const StorageBufferImpl *buffer,
-                                   u32 frameIndex, u64 offset,
-                                   u64 range) const = 0;
     virtual void BindStorageBuffer(const std::string &binding,
                                    u32 descriptorIndex,
                                    const StorageBufferImpl *buffer,

@@ -7,13 +7,12 @@
 #include "Core/IEvent.hpp"
 #include "Core/ILayer.h"
 #include "Core/Types.h"
+#include "Graphics/GlobalIllumination.h"
 #include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/MeshManager.h"
 #include "Graphics/Postprocessing.h"
-#include "Graphics/ProbePlacer.h"
-#include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/Types.h"
@@ -100,11 +99,6 @@ private:
         vec3 Position;
     };
 
-    struct RayTraceCameraData {
-        mat4 ViewProj;
-        mat4 InvViewProj;
-    };
-
     void OnResize(uvec2 newSize);
     void RebuildRenderGraph();
 
@@ -126,15 +120,7 @@ private:
     RenderGraph::ResourceID mGNormalHandle{0};
     RenderGraph::ResourceID mGDepthHandle{0};
 
-    RenderGraph::ResourceID mProbeDepthHandle{0};
-    RenderGraph::ResourceID mProbeNormalsHandle{0};
-    RenderGraph::ResourceID mRayAtlasHandle{0};
-
-    std::shared_ptr<Image> GetRayAtlasImage(u32 frameIndex) const {
-        return mRenderGraph.GetTexture(mRayAtlasHandle, frameIndex);
-    }
-
-    ProbePlacer mProbePlacer;
+    GlobalIllumination mGI;
 
     std::vector<std::unique_ptr<UniformBuffer<VertexCameraData>>>
         mCameraUniformBuffers;
@@ -165,15 +151,7 @@ private:
 
     BloomPass mBloomPass;
     std::vector<std::shared_ptr<Texture>> mBloomTextures;
-
-    RayTracing mRayTracing;
-
-    std::shared_ptr<ComputePipeline> mRayTracePipeline;
-    std::shared_ptr<DescriptorSet> mRayTraceDescriptorSet;
-    std::vector<std::unique_ptr<UniformBuffer<RayTraceCameraData>>>
-        mRayTraceCameraBuffers;
-    std::vector<std::shared_ptr<Texture>> mRayProbeDepthTextures;
-    std::vector<std::shared_ptr<Texture>> mRayProbeNormalTextures;
+    std::vector<std::shared_ptr<Texture>> mGatherRadianceTextures;
 
     CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;
