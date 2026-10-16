@@ -63,10 +63,12 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
 void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                                    uvec2 extent, RenderGraph::ResourceID gColor,
                                    RenderGraph::ResourceID gNormal,
-                                   RenderGraph::ResourceID gDepth) {
+                                   RenderGraph::ResourceID gDepth,
+                                   RenderGraph::ResourceID gMotion) {
     (void)gColor;
     mGDepthHandle = gDepth;
     mGNormalHandle = gNormal;
+    mGMotionHandle = gMotion;
 
     struct ProbePassData {
         RenderGraph::ResourceID probeDepths;
@@ -249,11 +251,6 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
-            if (!mProjectToSHDescriptorSet ||
-                frameIndex >= mRayAtlasTextures.size()) {
-                return;
-            }
-
             std::shared_ptr<StorageBufferImpl> shBuffer =
                 ctx.GetBuffer(passData.shBuffer);
             Texture *atlasTexture = mRayAtlasTextures[frameIndex].get();
@@ -261,9 +258,9 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                 return;
             }
 
-            mProjectToSHDescriptorSet->BindTexture("uRadianceAtlas",
-                                                   atlasTexture, frameIndex,
-                                                   ImageLayout::ShaderReadOnly);
+            mProjectToSHDescriptorSet->BindTexture(
+                "uRadianceAtlas", mRayAtlasTextures[frameIndex].get(),
+                frameIndex, ImageLayout::ShaderReadOnly);
             mProjectToSHDescriptorSet->BindStorageBuffer(
                 "SHBuffer", shBuffer.get(), frameIndex, 0,
                 passData.shBufferSize);
@@ -374,6 +371,7 @@ void GlobalIllumination::Rebuild(u32 imageCount,
     mRayProbeDepthTextures.resize(imageCount);
     mRayProbeNormalTextures.resize(imageCount);
     mRayAtlasTextures.resize(imageCount);
+    mMotionTextures.resize(imageCount);
     mGatherDepthTextures.resize(imageCount);
     mGatherNormalTextures.resize(imageCount);
     mGatherProbeDepthTextures.resize(imageCount);
@@ -385,6 +383,8 @@ void GlobalIllumination::Rebuild(u32 imageCount,
             std::make_shared<Texture>(graph.GetTexture(mProbeNormalsHandle, i));
         mRayAtlasTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mRayAtlasHandle, i));
+        mMotionTextures[i] =
+            std::make_shared<Texture>(graph.GetTexture(mGMotionHandle, i));
         mGatherDepthTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mGDepthHandle, i));
         mGatherNormalTextures[i] =

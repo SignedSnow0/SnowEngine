@@ -126,6 +126,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
     for (u32 i = 0; i < drawCount; i++) {
         instances[i].Model = draws[i].model;
         instances[i].TransposeInverseModel = draws[i].transposeInverse;
+        instances[i].PrevModel = draws[i].model;
         instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
         instances[i].MaterialIndex = 0;
         instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();

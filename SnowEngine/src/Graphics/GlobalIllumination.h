@@ -34,7 +34,8 @@ public:
     void AddPasses(RenderGraph::RenderGraph &graph, uvec2 extent,
                    RenderGraph::ResourceID gColor,
                    RenderGraph::ResourceID gNormal,
-                   RenderGraph::ResourceID gDepth);
+                   RenderGraph::ResourceID gDepth,
+                   RenderGraph::ResourceID gMotion);
     void Rebuild(u32 imageCount, RenderGraph::RenderGraph &graph);
 
     RayTracing &GetRayTracing() { return mRayTracing; }
@@ -55,6 +56,7 @@ public:
 private:
     RenderGraph::ResourceID mGDepthHandle{0};
     RenderGraph::ResourceID mGNormalHandle{0};
+    RenderGraph::ResourceID mGMotionHandle{0};
     RenderGraph::ResourceID mProbeDepthHandle{0};
     RenderGraph::ResourceID mProbeNormalsHandle{0};
     RenderGraph::ResourceID mRayAtlasHandle{0};
@@ -71,6 +73,7 @@ private:
     std::vector<std::shared_ptr<Texture>> mRayProbeDepthTextures;
     std::vector<std::shared_ptr<Texture>> mRayProbeNormalTextures;
     std::vector<std::shared_ptr<Texture>> mRayAtlasTextures;
+    std::vector<std::shared_ptr<Texture>> mMotionTextures;
 
     std::shared_ptr<ComputePipeline> mProjectToSHPipeline;
     std::shared_ptr<DescriptorSet> mProjectToSHDescriptorSet;

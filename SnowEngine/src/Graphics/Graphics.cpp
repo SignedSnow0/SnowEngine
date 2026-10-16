@@ -30,6 +30,7 @@ struct DrawData {
 
     mat4 model;
     mat4 transposeInverseModel;
+    mat4 prevModel;
 };
 
 void SortDrawData(std::vector<DrawData> &drawData) {
@@ -63,6 +64,7 @@ void FillIndirectBuffers(
         const DrawData &data = drawData[i];
         instances[i].Model = data.model;
         instances[i].TransposeInverseModel = data.transposeInverseModel;
+        instances[i].PrevModel = data.prevModel;
         instances[i].MeshletCount = data.mesh->GetMeshletCount();
         instances[i].MaterialIndex = data.material->GetMaterialIndex();
         instances[i].MeshIndex = data.mesh->GetMeshIndex();
@@ -202,8 +204,14 @@ void Graphics::OnUpdate(f32 dt) {
 
     mat4 currentViewProj =
         mCamera->GetProjectionMatrix() * mCamera->GetViewMatrix();
+    if (!mHasPrevFrame) {
+        mPrevViewProj = currentViewProj;
+        mHasPrevFrame = true;
+    }
+    mCurrentViewProj = currentViewProj;
     VertexCameraData cameraData{
         .ViewProj = currentViewProj,
+        .PrevViewProj = mPrevViewProj,
     };
 
     mCameraUniformBuffers[frameIndex]->Update(&cameraData);
@@ -248,6 +256,19 @@ void Graphics::OnRender(f32 dt) {
     mGI.GetRayTracing().Update();
 
     mRenderGraph.Execute(Application::Get()->GetCommandBuffer());
+
+    mPrevViewProj = mCurrentViewProj;
+    auto scene = Application::Get()->GetActiveScene();
+    if (scene) {
+        std::unordered_map<u32, mat4> currentModels;
+        scene->ForEach<TransformComponent, ModelComponent>(
+            [&](Entity entity, const TransformComponent &transform,
+                const ModelComponent &model) {
+                currentModels[static_cast<u32>(entity.GetHandle())] =
+                    transform.Model();
+            });
+        mPrevModelMatrices = std::move(currentModels);
+    }
 }
 
 void Graphics::OnResize(uvec2 newSize) {
@@ -266,6 +287,7 @@ void Graphics::RebuildRenderGraph() {
     struct GPassData {
         RenderGraph::ResourceID color;
         RenderGraph::ResourceID normal;
+        RenderGraph::ResourceID motion;
         RenderGraph::ResourceID depth;
         uvec2 extent;
         Asset<Pipeline> pipeline{};
@@ -281,12 +303,17 @@ void Graphics::RebuildRenderGraph() {
             passData.normal = builder.CreateTexture(
                 "GPassNormal", {.Size = uvec3(extent, 1),
                                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
+            passData.motion = builder.CreateTexture(
+                "GPassMotion", {.Size = uvec3(extent, 1),
+                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.depth = builder.CreateTexture(
                 "GPassDepth",
                 {.Size = uvec3(extent, 1), .Format = ImageFormat::D32_SFLOAT});
             builder.WriteTexture(passData.color,
                                  RenderGraph::ResourceUsage::ColorAttachment);
             builder.WriteTexture(passData.normal,
+                                 RenderGraph::ResourceUsage::ColorAttachment);
+            builder.WriteTexture(passData.motion,
                                  RenderGraph::ResourceUsage::ColorAttachment);
             builder.WriteTexture(
                 passData.depth,
@@ -296,6 +323,7 @@ void Graphics::RebuildRenderGraph() {
 
             mGColorHandle = passData.color;
             mGNormalHandle = passData.normal;
+            mGMotionHandle = passData.motion;
             mGDepthHandle = passData.depth;
 
             Asset<Shader> gPassTaskShader = AssetLoader::LoadShader(
@@ -315,6 +343,7 @@ void Graphics::RebuildRenderGraph() {
                     {
                         .ColorAttachmentFormats =
                             {ImageFormat::R16G16B16A16_SFLOAT,
+                             ImageFormat::R16G16B16A16_SFLOAT,
                              ImageFormat::R16G16B16A16_SFLOAT},
                         .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
                     });
@@ -337,6 +366,10 @@ void Graphics::RebuildRenderGraph() {
                         {
                             .Image = ctx.GetTexture(passData.normal).get(),
                             .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
+                        },
+                        {
+                            .Image = ctx.GetTexture(passData.motion).get(),
+                            .ClearValue = {{0.0f, 0.0f, 0.0f, 0.0f}},
                         }},
                     .DepthTarget{
                         .Image = ctx.GetTexture(passData.depth).get(),
@@ -352,6 +385,12 @@ void Graphics::RebuildRenderGraph() {
                     const mat4 currentModel = transform.Model();
                     const mat4 transposeInverse =
                         glm::transpose(glm::inverse(currentModel));
+                    mat4 prevModel = currentModel;
+                    auto prevIt = mPrevModelMatrices.find(
+                        static_cast<u32>(entity.GetHandle()));
+                    if (prevIt != mPrevModelMatrices.end()) {
+                        prevModel = prevIt->second;
+                    }
                     auto modelDrawData = ModelVisitor::TraverseModel<DrawData>(
                         model.Model, [&](const Asset<Model> &model) {
                             std::vector<DrawData> result;
@@ -365,6 +404,7 @@ void Graphics::RebuildRenderGraph() {
                                     .mesh = mesh,
                                     .model = currentModel,
                                     .transposeInverseModel = transposeInverse,
+                                    .prevModel = prevModel,
                                 };
                                 result.push_back(data);
                             }
@@ -433,7 +473,7 @@ void Graphics::RebuildRenderGraph() {
         });
 
     mGI.AddPasses(mRenderGraph, extent, mGColorHandle, mGNormalHandle,
-                  mGDepthHandle);
+                  mGDepthHandle, mGMotionHandle);
 
     struct ShadowPassData {
         RenderGraph::ResourceID shadowMap;
@@ -520,6 +560,12 @@ void Graphics::RebuildRenderGraph() {
                     const mat4 currentModel = transform.Model();
                     const mat4 transposeInverse =
                         glm::transpose(glm::inverse(currentModel));
+                    mat4 prevModel = currentModel;
+                    auto prevIt = mPrevModelMatrices.find(
+                        static_cast<u32>(entity.GetHandle()));
+                    if (prevIt != mPrevModelMatrices.end()) {
+                        prevModel = prevIt->second;
+                    }
                     auto modelDrawData = ModelVisitor::TraverseModel<DrawData>(
                         model.Model, [&](const Asset<Model> &model) {
                             std::vector<DrawData> result;
@@ -534,6 +580,7 @@ void Graphics::RebuildRenderGraph() {
                                     .mesh = mesh,
                                     .model = currentModel,
                                     .transposeInverseModel = transposeInverse,
+                                    .prevModel = prevModel,
                                 };
                                 result.push_back(data);
                             }
@@ -671,19 +718,17 @@ void Graphics::RebuildRenderGraph() {
 
             builder.ReadTexture(mSceneColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mSceneDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mBloomHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGDepthHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGI.GetProbeDepthHandle(),
+            builder.ReadTexture(mGNormalHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGI.GetProbeNormalsHandle(),
+            builder.ReadTexture(mGMotionHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGI.GetRayAtlasHandle(),
+            builder.ReadTexture(mGDepthHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGI.GetGatherRadianceHandle(),
                                 RenderGraph::ResourceUsage::ShaderRead);
@@ -698,8 +743,12 @@ void Graphics::RebuildRenderGraph() {
                const std::shared_ptr<CommandBuffer> &cmd) {
             mCompositePipeline->Bind(cmd);
 
-            mCompositePipeline->PushConstant(cmd, "Settings",
-                                             &mCompositeSettings,
+            CompositeSettings settings = mCompositeSettings;
+            if (mCamera) {
+                settings.CameraNear = mCamera->GetNearPlane();
+                settings.CameraFar = mCamera->GetFarPlane();
+            }
+            mCompositePipeline->PushConstant(cmd, "Settings", &settings,
                                              sizeof(CompositeSettings));
 
             mCompositePipeline->BindDescriptorSet(cmd, mCompositeDescriptorSet);
@@ -727,6 +776,11 @@ void Graphics::RebuildRenderGraph() {
     mShadowMapTextures.resize(imageCount);
     mBloomTextures.resize(imageCount);
     mGatherRadianceTextures.resize(imageCount);
+    mMotionTextures.resize(imageCount);
+    mGColorTextures.resize(imageCount);
+    mGNormalTextures.resize(imageCount);
+    mGDepthTextures.resize(imageCount);
+    mSceneDepthTextures.resize(imageCount);
     for (u32 i = 0; i < imageCount; ++i) {
         mSceneTextures[i] = std::make_shared<Texture>(
             mRenderGraph.GetTexture(mSceneColorHandle, i));
@@ -740,6 +794,21 @@ void Graphics::RebuildRenderGraph() {
 
         mGatherRadianceTextures[i] = std::make_shared<Texture>(
             mRenderGraph.GetTexture(mGI.GetGatherRadianceHandle(), i));
+
+        mMotionTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGMotionHandle, i));
+
+        mGColorTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGColorHandle, i));
+
+        mGNormalTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGNormalHandle, i));
+
+        mGDepthTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGDepthHandle, i));
+
+        mSceneDepthTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mSceneDepthHandle, i));
     }
 
     mBloomPass.Setup(mSceneTextures, mBloomTextures, extent);
@@ -760,6 +829,26 @@ void Graphics::RebuildRenderGraph() {
         mCompositeDescriptorSet->BindTexture("uIndirectLight",
                                              mGatherRadianceTextures[i].get(),
                                              i, ImageLayout::ShaderReadOnly);
+
+        mCompositeDescriptorSet->BindTexture("uMotionTexture",
+                                             mMotionTextures[i].get(), i,
+                                             ImageLayout::ShaderReadOnly);
+
+        mCompositeDescriptorSet->BindTexture("uAlbedoTexture",
+                                             mGColorTextures[i].get(), i,
+                                             ImageLayout::ShaderReadOnly);
+
+        mCompositeDescriptorSet->BindTexture("uNormalTexture",
+                                             mGNormalTextures[i].get(), i,
+                                             ImageLayout::ShaderReadOnly);
+
+        mCompositeDescriptorSet->BindTexture("uGDepthTexture",
+                                             mGDepthTextures[i].get(), i,
+                                             ImageLayout::ShaderReadOnly);
+
+        mCompositeDescriptorSet->BindTexture("uSceneDepthTexture",
+                                             mSceneDepthTextures[i].get(), i,
+                                             ImageLayout::ShaderReadOnly);
 
         mCompositeDescriptorSet->BindImage(
             "uOutputImage", mRenderGraph.GetTexture(mCompositeHandle, i).get(),

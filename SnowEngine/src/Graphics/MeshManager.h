@@ -16,6 +16,7 @@ struct MeshletBound;
 struct MeshDrawInstance {
     mat4 Model;
     mat4 TransposeInverseModel;
+    mat4 PrevModel;
     u32 MeshletCount{0};
     u32 MaterialIndex{0};
     u32 MeshIndex{0};

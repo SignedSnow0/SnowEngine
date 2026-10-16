@@ -18,7 +18,6 @@
 #include "Graphics/Renderer/Types.h"
 #include "Graphics/ShadowMapping.h"
 
-
 namespace SnowEngine {
 struct DirectionalLightComponent;
 class Application;
@@ -37,9 +36,25 @@ struct SkySettings {
     f32 SunIntensity{1.0f};
 };
 
+enum class CompositeDebugView : i32 {
+    Final = 0,
+    Motion = 1,
+    Albedo = 2,
+    Normal = 3,
+    GDepth = 4,
+    SceneColor = 5,
+    SceneDepth = 6,
+    Bloom = 7,
+    Indirect = 8,
+};
+
 struct CompositeSettings {
     f32 BloomIntensity{1.0f};
     f32 Exposure{1.0f};
+    i32 DebugView{0}; // See CompositeDebugView
+    f32 MotionScale{20.0f};
+    f32 CameraNear{0.1f};
+    f32 CameraFar{1000.0f};
 };
 
 struct LightCounts {
@@ -78,6 +93,9 @@ public:
     std::shared_ptr<Image> GetFinalCompositeImage(u32 frameIndex) const {
         return mRenderGraph.GetTexture(mCompositeHandle, frameIndex);
     }
+    std::shared_ptr<Image> GetMotionImage(u32 frameIndex) const {
+        return mRenderGraph.GetTexture(mGMotionHandle, frameIndex);
+    }
 
     AmbientLight GetAmbientLightSettings() const { return mAmbientLight; }
     void SetAmbientLightSettings(const AmbientLight &ambientLight);
@@ -92,6 +110,7 @@ public:
 private:
     struct VertexCameraData {
         mat4 ViewProj;
+        mat4 PrevViewProj;
     };
 
     struct FragmentCameraData {
@@ -118,7 +137,13 @@ private:
 
     RenderGraph::ResourceID mGColorHandle{0};
     RenderGraph::ResourceID mGNormalHandle{0};
+    RenderGraph::ResourceID mGMotionHandle{0};
     RenderGraph::ResourceID mGDepthHandle{0};
+
+    mat4 mPrevViewProj{1.0f};
+    mat4 mCurrentViewProj{1.0f};
+    b8 mHasPrevFrame{false};
+    std::unordered_map<u32, mat4> mPrevModelMatrices;
 
     GlobalIllumination mGI;
 
@@ -152,6 +177,11 @@ private:
     BloomPass mBloomPass;
     std::vector<std::shared_ptr<Texture>> mBloomTextures;
     std::vector<std::shared_ptr<Texture>> mGatherRadianceTextures;
+    std::vector<std::shared_ptr<Texture>> mMotionTextures;
+    std::vector<std::shared_ptr<Texture>> mGColorTextures;
+    std::vector<std::shared_ptr<Texture>> mGNormalTextures;
+    std::vector<std::shared_ptr<Texture>> mGDepthTextures;
+    std::vector<std::shared_ptr<Texture>> mSceneDepthTextures;
 
     CompositeSettings mCompositeSettings;
     std::shared_ptr<ComputePipeline> mCompositePipeline;

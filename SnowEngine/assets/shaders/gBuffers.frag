@@ -13,9 +13,12 @@ layout(location = 2) in vec2 inUV;
 layout(location = 3) in vec3 inTangent;
 layout(location = 4) in vec3 inBitangent;
 layout(location = 5) in flat uint inMaterialIndex;
+layout(location = 6) in vec4 inCurrClip;
+layout(location = 7) in vec4 inPrevClip;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNormal;
+layout(location = 2) out vec4 outMotion;
 
 layout(std430, set = 0, binding = 8) readonly buffer Materials {
     Material materials[];
@@ -38,4 +41,10 @@ void main() {
 
     outColor = vec4(albedo, 1.0);
     outNormal = vec4(normal, 1.0);
+
+    vec2 currNDC = inCurrClip.xy / max(inCurrClip.w, 1e-6);
+    vec2 prevNDC = inPrevClip.xy / max(inPrevClip.w, 1e-6);
+
+    vec2 motion = (currNDC - prevNDC) * vec2(0.5, -0.5);
+    outMotion = vec4(motion, 0.0, 1.0);
 }

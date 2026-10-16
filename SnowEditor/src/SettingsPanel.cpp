@@ -40,6 +40,25 @@ void SettingsPanel::Render() {
                              0.0f);
             Controls::Scalar("Exposure", compositeSettings.Exposure, 1.0f,
                               0.01f, 0.0, FLT_MAX, 0, "%.3f");
+
+            const char *debugViews[] = {
+                "Final",         "Motion Vectors", "Albedo (G-Buffer)",
+                "Normal (G-Buffer)", "G-Buffer Depth", "Scene Color",
+                "Scene Depth",   "Bloom",          "Indirect Light"};
+            static_assert(IM_ARRAYSIZE(debugViews) ==
+                              static_cast<size_t>(
+                                  SnowEngine::CompositeDebugView::Indirect) +
+                                  1,
+                          "Debug view list out of sync with CompositeDebugView");
+            ImGui::Combo("Debug View", &compositeSettings.DebugView,
+                         debugViews, IM_ARRAYSIZE(debugViews));
+            if (compositeSettings.DebugView ==
+                static_cast<::i32>(
+                    SnowEngine::CompositeDebugView::Motion)) {
+                Controls::Scalar("Motion Scale",
+                                 compositeSettings.MotionScale, 20.0f, 0.5f,
+                                 0.0f, FLT_MAX, 0, "%.1f");
+            }
             graphics->SetCompositeSettings(compositeSettings);
         }
 
