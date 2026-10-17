@@ -472,7 +472,8 @@ void Graphics::RebuildRenderGraph() {
         });
 
     mGI.AddPasses(mRenderGraph, extent, mGColorHandle, mGNormalHandle,
-                  mGDepthHandle, mGMotionHandle);
+                  mGDepthHandle, mGMotionHandle, mLightManager,
+                  mLightCountsBuffers);
 
     struct ShadowPassData {
         RenderGraph::ResourceID shadowMap;

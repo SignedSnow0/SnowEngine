@@ -36,4 +36,10 @@ struct SpotLight {
     f32 Radius{15.0f};
     f32 Falloff{1.0f};
 };
+
+struct LightCounts {
+    u32 NumDirectionalLights{0};
+    u32 NumPointLights{0};
+    u32 NumSpotLights{0};
+};
 } // namespace SnowEngine

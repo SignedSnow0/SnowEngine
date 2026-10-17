@@ -57,11 +57,7 @@ struct CompositeSettings {
     f32 CameraFar{1000.0f};
 };
 
-struct LightCounts {
-    u32 NumDirectionalLights{0};
-    u32 NumPointLights{0};
-    u32 NumSpotLights{0};
-};
+
 
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 

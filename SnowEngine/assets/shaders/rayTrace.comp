@@ -24,12 +24,107 @@ struct Material {
     float EmissiveFactor;
 };
 
+struct DirectionalLight {
+    vec3 Direction;
+    vec3 Color;
+    float Intensity;
+    int ShadowMapIndex;
+};
+
+struct PointLight {
+    vec3 Position;
+    vec3 Color;
+    float Radius;
+    float Intensity;
+    float Falloff;
+};
+
+struct SpotLight {
+    vec3 Position;
+    vec3 Direction;
+    vec3 Color;
+    float InnerCutoff;
+    float OuterCutoff;
+    float Intensity;
+    float Radius;
+    float Falloff;
+};
+
 layout(std430, set = 0, binding = 5) readonly buffer Materials {
     Material materials[];
 };
 
+layout(std430, set = 0, binding = 6) readonly buffer DirectionalLights {
+    DirectionalLight directionalLights[];
+};
+
+layout(std430, set = 0, binding = 7) readonly buffer PointLights {
+    PointLight pointLights[];
+};
+
+layout(std430, set = 0, binding = 8) readonly buffer SpotLights {
+    SpotLight spotLights[];
+};
+
+layout(set = 0, binding = 9) uniform LightCounts {
+    uint NumDirectionalLights;
+    uint NumPointLights;
+    uint NumSpotLights;
+} uLightCounts;
+
 vec3 EvaluateMaterialColor(uint materialIndex) {
-    return materials[materialIndex].Color;
+    Material mat = materials[materialIndex];
+    return mat.Color + mat.EmissiveColor * mat.EmissiveFactor;
+}
+
+vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
+    vec3 lighting = vec3(0.0);
+
+    for (uint i = 0u; i < uLightCounts.NumDirectionalLights; ++i) {
+        DirectionalLight light = directionalLights[i];
+        vec3 L = normalize(-light.Direction);
+        float NdotL = max(dot(normal, L), 0.0);
+        lighting += light.Color * light.Intensity * NdotL;
+    }
+
+    for (uint i = 0u; i < uLightCounts.NumPointLights; ++i) {
+        PointLight light = pointLights[i];
+        vec3 lightDir = light.Position - position;
+        float distance = length(lightDir);
+
+        if (distance > light.Radius) continue;
+
+        vec3 L = normalize(lightDir);
+        float NdotL = max(dot(normal, L), 0.0);
+        float attenuation = 1.0 / (distance * distance + 1.0);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff);
+        lighting += radiance * NdotL;
+    }
+
+    for (uint i = 0u; i < uLightCounts.NumSpotLights; ++i) {
+        SpotLight light = spotLights[i];
+        vec3 lightDir = light.Position - position;
+        float distance = length(lightDir);
+
+        if (distance > light.Radius) continue;
+
+        vec3 L = normalize(lightDir);
+        float NdotL = max(dot(normal, L), 0.0);
+
+        float theta = dot(L, normalize(-light.Direction));
+        float epsilon = light.InnerCutoff - light.OuterCutoff;
+        float spotIntensity = clamp((theta - light.OuterCutoff) / epsilon, 0.0, 1.0);
+
+        if (spotIntensity <= 0.0) continue;
+
+        float attenuation = 1.0 / (distance * distance + 1.0);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff) * spotIntensity;
+        lighting += radiance * NdotL;
+    }
+
+    return albedo * lighting;
 }
 
 vec2 SignNotZero(vec2 v) {
@@ -98,9 +193,7 @@ void main() {
     float tMax = 1000.0;
     rayQueryInitializeEXT(rayQuery, uTLAS, gl_RayFlagsNoneEXT, 0xFF, rayOrigin, tMin, rayDir, tMax);
 
-    while (rayQueryProceedEXT(rayQuery)) {
-        //Alpha testing
-    }
+    while (rayQueryProceedEXT(rayQuery)) {}
 
     vec3 radiance = vec3(0.0);
     float hitDistance = -1.0;
@@ -109,7 +202,12 @@ void main() {
         hitDistance = rayQueryGetIntersectionTEXT(rayQuery, true);
 
         uint materialIndex = rayQueryGetIntersectionInstanceCustomIndexEXT(rayQuery, true);
-        radiance = EvaluateMaterialColor(materialIndex);
+        Material mat = materials[materialIndex];
+
+        vec3 hitPosition = rayOrigin + rayDir * hitDistance;
+        vec3 directLighting = EvaluateDirectLighting(hitPosition, surfaceNormal, mat.Color);
+
+        radiance = directLighting + mat.EmissiveColor * mat.EmissiveFactor;
     } else {
         radiance = vec3(0.0);
     }

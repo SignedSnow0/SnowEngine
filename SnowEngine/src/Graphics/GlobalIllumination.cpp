@@ -5,6 +5,7 @@
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/ICamera.h"
+#include "Graphics/LightManager.h"
 #include "Graphics/MaterialManager.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
@@ -65,7 +66,9 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                                    uvec2 extent, RenderGraph::ResourceID gColor,
                                    RenderGraph::ResourceID gNormal,
                                    RenderGraph::ResourceID gDepth,
-                                   RenderGraph::ResourceID gMotion) {
+                                   RenderGraph::ResourceID gMotion,
+                                   LightManager &lightManager,
+                                   const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>> &lightCountsBuffers) {
     (void)gColor;
     mGDepthHandle = gDepth;
     mGNormalHandle = gNormal;
@@ -175,7 +178,7 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
 
             mRayAtlasHandle = passData.radianceAtlas;
         },
-        [this](RayTracePassData &passData,
+        [this, &lightManager, &lightCountsBuffers](RayTracePassData &passData,
                const RenderGraph::ExecuteContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
@@ -209,6 +212,14 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             mRayTraceDescriptorSet->BindStorageBuffer(
                 "Materials", MaterialManager::Get().GetMaterialsBuffer(),
                 frameIndex);
+            lightManager.BindToDescriptorSet(mRayTraceDescriptorSet, frameIndex,
+                                             "DirectionalLights", "PointLights",
+                                             "SpotLights");
+            if (frameIndex < lightCountsBuffers.size()) {
+                mRayTraceDescriptorSet->BindUniformBuffer(
+                    "LightCounts", lightCountsBuffers[frameIndex].get(),
+                    frameIndex);
+            }
             mRayTraceDescriptorSet->BindImage("outRadianceAtlas",
                                               atlasImage.get(), frameIndex,
                                               ImageLayout::General);

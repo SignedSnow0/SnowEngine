@@ -5,6 +5,7 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
+#include "Graphics/Lights.h"
 #include "Graphics/ProbePlacer.h"
 #include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
@@ -36,7 +37,10 @@ public:
                    RenderGraph::ResourceID gColor,
                    RenderGraph::ResourceID gNormal,
                    RenderGraph::ResourceID gDepth,
-                   RenderGraph::ResourceID gMotion);
+                   RenderGraph::ResourceID gMotion,
+                   class LightManager &lightManager,
+                   const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
+                       &lightCountsBuffers);
     void Rebuild(u32 imageCount, RenderGraph::RenderGraph &graph);
 
     RayTracing &GetRayTracing() { return mRayTracing; }
