@@ -51,7 +51,7 @@ enum class CompositeDebugView : i32 {
 struct CompositeSettings {
     f32 BloomIntensity{1.0f};
     f32 Exposure{1.0f};
-    i32 DebugView{0}; // See CompositeDebugView
+    i32 DebugView{0};
     f32 MotionScale{20.0f};
     f32 CameraNear{0.1f};
     f32 CameraFar{1000.0f};

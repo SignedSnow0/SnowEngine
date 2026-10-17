@@ -22,6 +22,7 @@ class Texture;
 struct RayTraceCameraData {
     mat4 ViewProj;
     mat4 InvViewProj;
+    vec4 CameraPos;
 };
 
 class GlobalIllumination {

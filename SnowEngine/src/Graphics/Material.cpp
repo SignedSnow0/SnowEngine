@@ -1,39 +1,22 @@
 #include "Material.h"
 
-#include "Core/Logger.h"
 #include "Graphics/MaterialManager.h"
 
 namespace SnowEngine {
-Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex, b8 isPbr)
-    : mPipeline(pipeline), mIsPbr(isPbr), mMaterialSettings(mIsPbr) {
-    mMaterialIndex = MaterialManager::Get().RegisterMaterial(pipeline, isPbr);
+Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex)
+    : mPipeline(pipeline) {
+    (void)setIndex;
+    mMaterialIndex = MaterialManager::Get().RegisterMaterial(pipeline);
 }
 
-void Material::SetMaterialSettings(const PbrMaterialSettings &settings) {
-    if (!mIsPbr) {
-        LOG_WARNING(
-            "Attempted to set PBR material settings on a non-PBR material.");
-        return;
-    }
-
-    mMaterialSettings.Pbr = settings;
-    MaterialManager::Get().SetPbrMaterialSettings(mMaterialIndex, settings);
-}
-
-void Material::SetMaterialSettings(const DefaultMaterialSettings &settings) {
-    if (mIsPbr) {
-        LOG_WARNING(
-            "Attempted to set default material settings on a PBR material.");
-        return;
-    }
-
-    mMaterialSettings.Default = settings;
-    MaterialManager::Get().SetDefaultMaterialSettings(mMaterialIndex, settings);
+void Material::SetMaterialSettings(const MaterialSettings &settings) {
+    mMaterialSettings = settings;
+    MaterialManager::Get().SetMaterialSettings(mMaterialIndex, settings);
 }
 
 void Material::SetTexture(const std::string &binding, Asset<Texture> texture) {
     MaterialManager::Get().SetTexture(mPipeline, mMaterialIndex, binding,
-                                      texture, mIsPbr);
+                                      texture);
 
     mBoundTextures[binding] = texture;
 }

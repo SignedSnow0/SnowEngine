@@ -21,42 +21,30 @@ public:
 
     static MaterialManager &Get();
 
-    u32 RegisterMaterial(const Asset<Pipeline> &pipeline, b8 isPbr);
-    void SetPbrMaterialSettings(u32 index, const PbrMaterialSettings &settings);
-    void SetDefaultMaterialSettings(u32 index,
-                                    const DefaultMaterialSettings &settings);
+    u32 RegisterMaterial(const Asset<Pipeline> &pipeline);
+    void SetMaterialSettings(u32 index, const MaterialSettings &settings);
     void SetTexture(const Asset<Pipeline> &pipeline, u32 index,
-                    const std::string &binding, Asset<Texture> texture,
-                    b8 isPbr);
+                    const std::string &binding, Asset<Texture> texture);
 
-    u32 GetPbrMaterialCount() const { return mPbrMaterialCount; }
-    u32 GetDefaultMaterialCount() const { return mDefaultMaterialCount; }
-    StorageBuffer<PbrMaterialSettings> *GetPbrMaterialsBuffer();
-    StorageBuffer<DefaultMaterialSettings> *GetDefaultMaterialsBuffer();
+    u32 GetMaterialCount() const { return mMaterialCount; }
+    StorageBuffer<MaterialSettings> *GetMaterialsBuffer();
     const std::shared_ptr<DescriptorSet> &
     GetDescriptorSet(const Asset<Pipeline> &spipeline) const;
 
     std::shared_ptr<DescriptorSet>
-    GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline, b8 isPbr);
+    GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline);
 
 private:
     MaterialManager() = default;
 
     std::unordered_map<Asset<Pipeline>, std::shared_ptr<DescriptorSet>>
         mDescriptorSets;
-    std::unordered_map<Asset<Pipeline>, b8> mDescriptorSetIsPbr;
 
     std::unordered_map<u32, std::unordered_map<std::string, Asset<Texture>>>
-        mPbrTextures;
-    std::unordered_map<u32, std::unordered_map<std::string, Asset<Texture>>>
-        mDefaultTextures;
+        mTextures;
 
-    std::shared_ptr<StorageBuffer<PbrMaterialSettings>> mPbrMaterialsBuffer;
-    u32 mPbrMaterialCount{0};
-
-    std::shared_ptr<StorageBuffer<DefaultMaterialSettings>>
-        mDefaultMaterialsBuffer;
-    u32 mDefaultMaterialCount{0};
+    std::shared_ptr<StorageBuffer<MaterialSettings>> mMaterialsBuffer;
+    u32 mMaterialCount{0};
 
     static MaterialManager *sInstance;
 };

@@ -6,6 +6,7 @@ const int SCREEN_PROBE_GRID_SIZE = 16;
 layout(set = 0, binding = 0) uniform CameraFrag {
     mat4 ViewProj;
     mat4 InvViewProj;
+    vec4 CameraPos;
 } uCamera;
 
 layout(set = 0, binding = 1) uniform sampler2D uProbeDepths;
@@ -15,7 +16,7 @@ layout(set = 0, binding = 3) uniform accelerationStructureEXT uTLAS;
 
 layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D outRadianceAtlas;
 
-struct PbrMaterialData {
+struct Material {
     vec3 Color;
     float MetallicFactor;
     vec3 EmissiveColor;
@@ -23,27 +24,12 @@ struct PbrMaterialData {
     float EmissiveFactor;
 };
 
-struct DefaultMaterialData {
-    vec3 AlbedoColor;
-    vec3 SpecularColor;
-    float Shininess;
+layout(std430, set = 0, binding = 5) readonly buffer Materials {
+    Material materials[];
 };
 
-layout(std430, set = 0, binding = 5) readonly buffer PbrMaterials {
-    PbrMaterialData pbrMaterials[];
-};
-
-layout(std430, set = 0, binding = 6) readonly buffer DefaultMaterials {
-    DefaultMaterialData defaultMaterials[];
-};
-
-vec3 EvaluateMaterialColor(uint packedMaterial) {
-    bool isPbr = (packedMaterial & 0x800000u) != 0u;
-    uint materialIndex = packedMaterial & 0x7FFFFFu;
-    if (isPbr) {
-        return pbrMaterials[materialIndex].Color;
-    }
-    return defaultMaterials[materialIndex].AlbedoColor;
+vec3 EvaluateMaterialColor(uint materialIndex) {
+    return materials[materialIndex].Color;
 }
 
 vec2 SignNotZero(vec2 v) {
@@ -122,8 +108,8 @@ void main() {
     if (rayQueryGetIntersectionTypeEXT(rayQuery, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
         hitDistance = rayQueryGetIntersectionTEXT(rayQuery, true);
 
-        uint packedMaterial = rayQueryGetIntersectionInstanceCustomIndexEXT(rayQuery, true);
-        radiance = EvaluateMaterialColor(packedMaterial);
+        uint materialIndex = rayQueryGetIntersectionInstanceCustomIndexEXT(rayQuery, true);
+        radiance = EvaluateMaterialColor(materialIndex);
     } else {
         radiance = vec3(0.0);
     }

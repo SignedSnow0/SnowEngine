@@ -56,6 +56,7 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
     RayTraceCameraData rayTraceCamera{
         .ViewProj = currentViewProj,
         .InvViewProj = glm::inverse(currentViewProj),
+        .CameraPos = vec4(camera->GetPosition(), 1.0f),
     };
     mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
 }
@@ -206,11 +207,8 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             mRayTraceDescriptorSet->BindAccelerationStructure(3u, tlas,
                                                               frameIndex);
             mRayTraceDescriptorSet->BindStorageBuffer(
-                "PbrMaterials", MaterialManager::Get().GetPbrMaterialsBuffer(),
+                "Materials", MaterialManager::Get().GetMaterialsBuffer(),
                 frameIndex);
-            mRayTraceDescriptorSet->BindStorageBuffer(
-                "DefaultMaterials",
-                MaterialManager::Get().GetDefaultMaterialsBuffer(), frameIndex);
             mRayTraceDescriptorSet->BindImage("outRadianceAtlas",
                                               atlasImage.get(), frameIndex,
                                               ImageLayout::General);

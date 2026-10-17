@@ -29,28 +29,21 @@ template <> struct convert<glm::vec3> {
 
 namespace SnowEditor {
 namespace {
-YAML::Node SerializeMaterialNode(const SnowEngine::Asset<SnowEngine::Material> &material) {
+YAML::Node
+SerializeMaterialNode(const SnowEngine::Asset<SnowEngine::Material> &material) {
     YAML::Node node;
     node["unique"] = material->IsUnique();
-    node["isPbr"] = material->IsPbr();
-    if (material->IsPbr()) {
-        const auto &settings = material->GetMaterialSettings().Pbr;
-        node["color"] = settings.Color;
-        node["metallicFactor"] = settings.MetallicFactor;
-        node["emissiveColor"] = settings.EmissiveColor;
-        node["roughnessFactor"] = settings.RoughnessFactor;
-        node["emissiveFactor"] = settings.EmissiveFactor;
-    } else {
-        const auto &settings = material->GetMaterialSettings().Default;
-        node["albedoColor"] = settings.AlbedoColor;
-        node["specularColor"] = settings.SpecularColor;
-        node["shininess"] = settings.Shininess;
-    }
+    const auto &settings = material->GetMaterialSettings();
+    node["color"] = settings.Color;
+    node["metallicFactor"] = settings.MetallicFactor;
+    node["emissiveColor"] = settings.EmissiveColor;
+    node["roughnessFactor"] = settings.RoughnessFactor;
+    node["emissiveFactor"] = settings.EmissiveFactor;
     return node;
 }
 
-void SerializeModelMaterials(YAML::Node &node,
-                             const SnowEngine::Asset<SnowEngine::Model> &model) {
+void SerializeModelMaterials(
+    YAML::Node &node, const SnowEngine::Asset<SnowEngine::Model> &model) {
     node["materials"] = YAML::Node(YAML::NodeType::Sequence);
     for (const auto &material : model->Materials()) {
         node["materials"].push_back(SerializeMaterialNode(material));
@@ -65,33 +58,29 @@ void SerializeModelMaterials(YAML::Node &node,
 
 b8 ApplyMaterialSettings(SnowEngine::Material &material,
                          const YAML::Node &node) {
-    if (!node["isPbr"] || node["isPbr"].as<b8>() != material.IsPbr()) {
+    // New format: PBR fields directly. Legacy files (with isPbr == false)
+    // are converted: albedoColor -> color, others use PBR defaults.
+    SnowEngine::MaterialSettings settings = material.GetMaterialSettings();
+    if (node["color"]) {
+        settings.Color = node["color"].as<vec3>();
+    } else if (node["albedoColor"]) {
+        settings.Color = node["albedoColor"].as<vec3>();
+    } else {
         return false;
     }
-    if (material.IsPbr()) {
-        if (!node["color"] || !node["metallicFactor"] ||
-            !node["emissiveColor"] || !node["roughnessFactor"] ||
-            !node["emissiveFactor"]) {
-            return false;
-        }
-        SnowEngine::PbrMaterialSettings settings;
-        settings.Color = node["color"].as<vec3>();
+    if (node["metallicFactor"]) {
         settings.MetallicFactor = node["metallicFactor"].as<f32>();
-        settings.EmissiveColor = node["emissiveColor"].as<vec3>();
-        settings.RoughnessFactor = node["roughnessFactor"].as<f32>();
-        settings.EmissiveFactor = node["emissiveFactor"].as<f32>();
-        material.SetMaterialSettings(settings);
-    } else {
-        if (!node["albedoColor"] || !node["specularColor"] ||
-            !node["shininess"]) {
-            return false;
-        }
-        SnowEngine::DefaultMaterialSettings settings;
-        settings.AlbedoColor = node["albedoColor"].as<vec3>();
-        settings.SpecularColor = node["specularColor"].as<vec3>();
-        settings.Shininess = node["shininess"].as<f32>();
-        material.SetMaterialSettings(settings);
     }
+    if (node["emissiveColor"]) {
+        settings.EmissiveColor = node["emissiveColor"].as<vec3>();
+    }
+    if (node["roughnessFactor"]) {
+        settings.RoughnessFactor = node["roughnessFactor"].as<f32>();
+    }
+    if (node["emissiveFactor"]) {
+        settings.EmissiveFactor = node["emissiveFactor"].as<f32>();
+    }
+    material.SetMaterialSettings(settings);
     return true;
 }
 
@@ -258,12 +247,11 @@ Project Project::Load(const std::filesystem::path &path) {
                             if (!componentNode.second["path"]) {
                                 continue;
                             }
-                            modelPath = componentNode.second["path"]
-                                            .as<std::string>();
+                            modelPath =
+                                componentNode.second["path"].as<std::string>();
                             overrides = &componentNode.second;
                         } else {
-                            modelPath =
-                                componentNode.second.as<std::string>();
+                            modelPath = componentNode.second.as<std::string>();
                         }
 
                         std::filesystem::path absoluteModelPath =

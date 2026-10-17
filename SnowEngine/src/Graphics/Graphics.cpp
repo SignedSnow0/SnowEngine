@@ -48,7 +48,6 @@ struct PipelineBatch {
     Asset<Pipeline> pipeline;
     u32 start{0};
     u32 count{0};
-    b8 isPbr{false};
 };
 
 void FillIndirectBuffers(
@@ -83,7 +82,7 @@ void FillIndirectBuffers(
             j++;
         }
         outBatches.push_back(
-            {drawData[i].pipeline, i, j - i, drawData[i].material->IsPbr()});
+            {drawData[i].pipeline, i, j - i});
         i = j;
     }
 }
@@ -435,7 +434,7 @@ void Graphics::RebuildRenderGraph() {
                 for (const PipelineBatch &batch : batches) {
                     std::shared_ptr<DescriptorSet> unified =
                         MaterialManager::Get().GetOrCreateDescriptorSet(
-                            batch.pipeline, batch.isPbr);
+                            batch.pipeline);
 
                     batch.pipeline->Bind(cmd, passData.extent, {0, 0});
 
@@ -611,7 +610,7 @@ void Graphics::RebuildRenderGraph() {
                 for (const PipelineBatch &batch : batches) {
                     std::shared_ptr<DescriptorSet> unified =
                         MaterialManager::Get().GetOrCreateDescriptorSet(
-                            batch.pipeline, batch.isPbr);
+                            batch.pipeline);
 
                     batch.pipeline->Bind(cmd, passData.extent, {0, 0});
 

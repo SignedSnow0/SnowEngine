@@ -2,9 +2,11 @@
 #extension GL_EXT_nonuniform_qualifier : require
 
 struct Material {
-    vec3 AlbedoColor;
-    vec3 SpecularColor;
-    float Shininess;
+    vec3 Color;
+    float MetallicFactor;
+    vec3 EmissiveColor;
+    float RoughnessFactor;
+    float EmissiveFactor;
 };
 
 layout(location = 0) in vec3 inPosition;
@@ -30,7 +32,7 @@ layout(set = 0, binding = 10) uniform sampler2D uNormalMap[];
 void main() {
     Material material = materials[inMaterialIndex];
 
-    vec3 albedo = material.AlbedoColor * texture(uAlbedoMap[inMaterialIndex], inUV).rgb;
+    vec3 albedo = material.Color * texture(uAlbedoMap[inMaterialIndex], inUV).rgb;
     vec3 normal = texture(uNormalMap[inMaterialIndex], inUV).rgb * 2.0 - 1.0;
 
     vec3 tangent = normalize(inTangent);

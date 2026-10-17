@@ -63,13 +63,10 @@ void RayTracing::Update() {
                                     mesh->GetIndexBuffer().get()));
                     }
 
-                    u32 packedMaterial =
-                        (material->IsPbr() ? (1u << 23) : 0u) |
-                        (material->GetMaterialIndex() & 0x7FFFFFu);
                     instances.push_back(AccelerationStructureInstance{
                         .Transform = parentTransform,
                         .Blas = mBottomLevelAccelerationStructures[mesh].get(),
-                        .InstanceCustomIndex = packedMaterial,
+                        .InstanceCustomIndex = material->GetMaterialIndex(),
                     });
                 }
                 return instances;

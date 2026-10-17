@@ -86,7 +86,7 @@ b8 DrawComponent(SnowEngine::Entity entity,
     return modified;
 }
 
-b8 DrawPbrMaterialSettings(SnowEngine::PbrMaterialSettings &settings) {
+b8 DrawMaterialSettings(SnowEngine::MaterialSettings &settings) {
     b8 modified = false;
 
     ImGui::TableNextRow();
@@ -133,36 +133,6 @@ b8 DrawPbrMaterialSettings(SnowEngine::PbrMaterialSettings &settings) {
     return modified;
 }
 
-b8 DrawDefaultMaterialSettings(SnowEngine::DefaultMaterialSettings &settings) {
-    b8 modified = false;
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("Albedo Color");
-    ImGui::TableNextColumn();
-    ImGui::PushID("AlbedoColor");
-    modified |= Controls::Color("", settings.AlbedoColor);
-    ImGui::PopID();
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("Specular Color");
-    ImGui::TableNextColumn();
-    ImGui::PushID("SpecularColor");
-    modified |= Controls::Color("", settings.SpecularColor);
-    ImGui::PopID();
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("Shininess");
-    ImGui::TableNextColumn();
-    ImGui::PushID("Shininess");
-    modified |= Controls::Scalar("", settings.Shininess, 1.0f, 1.0f, 0.0f);
-    ImGui::PopID();
-
-    return modified;
-}
-
 b8 DrawMaterialTextures(SnowEngine::Asset<SnowEngine::Material> &material) {
     b8 modified = false;
 
@@ -184,21 +154,10 @@ b8 DrawMaterial(SnowEngine::Asset<SnowEngine::Material> &material) {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
 
-        if (material->IsPbr()) {
-            if (DrawPbrMaterialSettings(material->GetMaterialSettings().Pbr)) {
-                modified = true;
+        if (DrawMaterialSettings(material->GetMaterialSettings())) {
+            modified = true;
 
-                material->SetMaterialSettings(
-                    material->GetMaterialSettings().Pbr);
-            }
-        } else {
-            if (DrawDefaultMaterialSettings(
-                    material->GetMaterialSettings().Default)) {
-                modified = true;
-
-                material->SetMaterialSettings(
-                    material->GetMaterialSettings().Default);
-            }
+            material->SetMaterialSettings(material->GetMaterialSettings());
         }
 
         if (DrawMaterialTextures(material)) {

@@ -72,8 +72,6 @@ private:
                                     const std::string &directory,
                                     const std::string &binding);
     static Asset<Material> CreatePbrMaterial(const std::string &materialName);
-    static Asset<Material>
-    CreateBlinnPhongMaterial(const std::string &materialName);
     static void SetDefaultTextures(Asset<Material> &materialAsset);
     static void LoadPbrMaterialSettings(Asset<Material> &materialAsset,
                                         const aiMaterial *material);
