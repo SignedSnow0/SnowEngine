@@ -51,7 +51,9 @@ public:
     void ChangeLayout(ImageLayout newLayout, u32 baseMipLevel,
                       u32 mipLevels) override;
     void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                Image *dstImage) override;
+                 Image *dstImage) override;
+    void Clear(const std::shared_ptr<CommandBuffer> &commandBuffer,
+               const ClearColorValue &color, ImageLayout layout) override;
 
     inline void ResetLayouts() override {
         mImageLayouts.assign(mMipLevels, VK_IMAGE_LAYOUT_UNDEFINED);

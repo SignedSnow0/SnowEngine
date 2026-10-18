@@ -1,6 +1,7 @@
 #include "Graphics/GlobalIllumination.h"
 
 #include <cmath>
+#include <iterator>
 
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
@@ -17,6 +18,12 @@
 namespace SnowEngine {
 static constexpr u64 kSHProbeBytes = 9u * 16u;
 
+static constexpr u32 kMaxDynamicProbes = 1u << 20;
+
+static u64 DynamicProbeBufferSize() {
+    return sizeof(u32) * 4 + sizeof(u32) * 2 * kMaxDynamicProbes;
+}
+
 static uvec2 ProbeExtent(uvec2 extent) {
     return uvec2(std::ceilf(extent.x / 16.0f), std::ceilf(extent.y / 16.0f));
 }
@@ -25,19 +32,26 @@ GlobalIllumination::GlobalIllumination() = default;
 
 void GlobalIllumination::OnAttach(u32 imageCount) {
     Asset<Shader> rayTraceShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/rayTrace.comp", ShaderStage::Compute);
+        "SnowEngine/assets/shaders/gi/rayTrace.comp", ShaderStage::Compute);
     mRayTracePipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(rayTraceShader));
 
     Asset<Shader> projectToSHShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/projectToSH.comp", ShaderStage::Compute);
+        "SnowEngine/assets/shaders/gi/projectToSH.comp", ShaderStage::Compute);
     mProjectToSHPipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(projectToSHShader));
 
-    Asset<Shader> lightGatherShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/lightGather.comp", ShaderStage::Compute);
-    mLightGatherPipeline = std::shared_ptr<ComputePipeline>(
-        ComputePipeline::Create(lightGatherShader));
+    Asset<Shader> evaluateRadianceShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/gi/evaluateRadiance.comp",
+        ShaderStage::Compute);
+    mEvaluateRadiancePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(evaluateRadianceShader));
+
+    Asset<Shader> dynamicProbeShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/gi/placeDynamicProbes.comp",
+        ShaderStage::Compute);
+    mDynamicProbePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(dynamicProbeShader));
 
     for (u32 i = 0; i < imageCount; ++i) {
         mRayTraceCameraBuffers.push_back(
@@ -62,13 +76,13 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
     mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
 }
 
-void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
-                                   uvec2 extent, RenderGraph::ResourceID gColor,
-                                   RenderGraph::ResourceID gNormal,
-                                   RenderGraph::ResourceID gDepth,
-                                   RenderGraph::ResourceID gMotion,
-                                   LightManager &lightManager,
-                                   const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>> &lightCountsBuffers) {
+void GlobalIllumination::AddPasses(
+    RenderGraph::RenderGraph &graph, uvec2 extent,
+    RenderGraph::ResourceID gColor, RenderGraph::ResourceID gNormal,
+    RenderGraph::ResourceID gDepth, RenderGraph::ResourceID gMotion,
+    LightManager &lightManager,
+    const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
+        &lightCountsBuffers) {
     (void)gColor;
     mGDepthHandle = gDepth;
     mGNormalHandle = gNormal;
@@ -178,9 +192,9 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
 
             mRayAtlasHandle = passData.radianceAtlas;
         },
-        [this, &lightManager, &lightCountsBuffers](RayTracePassData &passData,
-               const RenderGraph::ExecuteContext &ctx,
-               const std::shared_ptr<CommandBuffer> &cmd) {
+        [this, &lightManager, &lightCountsBuffers](
+            RayTracePassData &passData, const RenderGraph::ExecuteContext &ctx,
+            const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
             const TopLevelAccelerationStructure *tlas =
@@ -317,7 +331,7 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
-            if (!mLightGatherDescriptorSet ||
+            if (!mEvaluateRadianceDescriptorSet ||
                 frameIndex >= mRayTraceCameraBuffers.size() ||
                 frameIndex >= mGatherDepthTextures.size() ||
                 frameIndex >= mGatherNormalTextures.size() ||
@@ -338,44 +352,187 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             u64 shBufferSize = static_cast<u64>(probeExtent.x) *
                                static_cast<u64>(probeExtent.y) * kSHProbeBytes;
 
-            mLightGatherDescriptorSet->BindUniformBuffer(
+            mEvaluateRadianceDescriptorSet->BindUniformBuffer(
                 "CameraFrag", mRayTraceCameraBuffers[frameIndex].get(),
                 frameIndex);
-            mLightGatherDescriptorSet->BindTexture(
+            mEvaluateRadianceDescriptorSet->BindTexture(
                 "uDepthTexture", mGatherDepthTextures[frameIndex].get(),
                 frameIndex, ImageLayout::ShaderReadOnly);
-            mLightGatherDescriptorSet->BindTexture(
+            mEvaluateRadianceDescriptorSet->BindTexture(
                 "uNormalTexture", mGatherNormalTextures[frameIndex].get(),
                 frameIndex, ImageLayout::ShaderReadOnly);
-            mLightGatherDescriptorSet->BindTexture(
+            mEvaluateRadianceDescriptorSet->BindTexture(
                 "uProbeDepths", mGatherProbeDepthTextures[frameIndex].get(),
                 frameIndex, ImageLayout::ShaderReadOnly);
-            mLightGatherDescriptorSet->BindTexture(
+            mEvaluateRadianceDescriptorSet->BindTexture(
                 "uProbeNormals", mGatherProbeNormalTextures[frameIndex].get(),
                 frameIndex, ImageLayout::ShaderReadOnly);
-            mLightGatherDescriptorSet->BindStorageBuffer(
+            mEvaluateRadianceDescriptorSet->BindStorageBuffer(
                 "SHBuffer", shBuffer.get(), frameIndex, 0, shBufferSize);
-            mLightGatherDescriptorSet->BindImage(
+            mEvaluateRadianceDescriptorSet->BindImage(
                 "outRadiance", radianceImage.get(), frameIndex,
                 ImageLayout::General);
 
-            mLightGatherPipeline->Bind(cmd);
-            mLightGatherPipeline->BindDescriptorSet(cmd,
-                                                    mLightGatherDescriptorSet);
-            mLightGatherPipeline->Dispatch(cmd,
-                                           uvec2{(passData.extent.x + 7) / 8,
-                                                 (passData.extent.y + 7) / 8});
+            mEvaluateRadiancePipeline->Bind(cmd);
+            mEvaluateRadiancePipeline->BindDescriptorSet(
+                cmd, mEvaluateRadianceDescriptorSet);
+            mEvaluateRadiancePipeline->Dispatch(
+                cmd, uvec2{(passData.extent.x + 7) / 8,
+                           (passData.extent.y + 7) / 8});
         });
+
+    static constexpr u32 kGridSizes[] = {16, 8, 4, 2};
+    static constexpr u32 kLevels = static_cast<u32>(std::size(kGridSizes));
+
+    struct DynamicProbePassData {
+        RenderGraph::ResourceID inMask;
+        RenderGraph::ResourceID outMask;
+        RenderGraph::BufferID probeBuffer;
+        u32 gridSize;
+        u32 maxProbes;
+        uvec2 extent;
+    };
+
+    for (u32 level = 0; level < kLevels; ++level) {
+        u32 gridSize = kGridSizes[level];
+
+        graph.AddPass<DynamicProbePassData>(
+            "Dynamic Probes " + std::to_string(gridSize),
+            RenderGraph::PassType::Compute,
+            [this, extent, level,
+             gridSize](RenderGraph::RenderGraphBuilder &builder,
+                       DynamicProbePassData &passData) {
+                if (level == 0) {
+                    mDynamicProbeIndirectionHandle = builder.CreateTexture(
+                        "ProbeIndirection", {.Size = uvec3(extent, 1),
+                                             .Format = ImageFormat::R32_UINT,
+                                             .MultiWriter = true});
+                    mDynamicProbeBufferHandle = builder.CreateBuffer(
+                        "DynamicProbes", {.Size = DynamicProbeBufferSize(),
+                                          .MultiWriter = true});
+                    mDynamicProbeUnusedMaskHandle = builder.CreateTexture(
+                        "ProbeMaskUnused", {.Size = uvec3(1, 1, 1),
+                                            .Format = ImageFormat::R8_UINT});
+                }
+
+                passData.inMask = level == 0
+                                      ? mDynamicProbeUnusedMaskHandle
+                                      : mDynamicProbeMaskHandles[level - 1];
+                passData.outMask = builder.CreateTexture(
+                    "ProbeMask" + std::to_string(gridSize),
+                    {.Size = uvec3(extent, 1), .Format = ImageFormat::R8_UINT});
+                mDynamicProbeMaskHandles[level] = passData.outMask;
+
+                passData.probeBuffer = mDynamicProbeBufferHandle;
+                passData.gridSize = gridSize;
+                passData.maxProbes = kMaxDynamicProbes;
+                passData.extent = extent;
+
+                builder.ReadTexture(mGDepthHandle,
+                                    RenderGraph::ResourceUsage::ShaderRead);
+                builder.ReadTexture(mGNormalHandle,
+                                    RenderGraph::ResourceUsage::ShaderRead);
+                builder.ReadTexture(
+                    mDynamicProbeIndirectionHandle,
+                    RenderGraph::ResourceUsage::ShaderReadStorage);
+                builder.WriteTexture(mDynamicProbeIndirectionHandle,
+                                     RenderGraph::ResourceUsage::ShaderWrite);
+                builder.ReadTexture(
+                    passData.inMask,
+                    RenderGraph::ResourceUsage::ShaderReadStorage);
+                builder.WriteTexture(passData.outMask,
+                                     RenderGraph::ResourceUsage::ShaderWrite);
+                builder.ReadBuffer(passData.probeBuffer,
+                                   RenderGraph::ResourceUsage::ShaderRead);
+                builder.WriteBuffer(passData.probeBuffer,
+                                    RenderGraph::ResourceUsage::ShaderWrite);
+            },
+            [this, level](DynamicProbePassData &passData,
+                          const RenderGraph::ExecuteContext &ctx,
+                          const std::shared_ptr<CommandBuffer> &cmd) {
+                u32 frameIndex = cmd->GetCurrentFrameIndex();
+
+                if (!mDynamicProbeDescriptorSet ||
+                    frameIndex >= mRayTraceCameraBuffers.size() ||
+                    frameIndex >= mGatherDepthTextures.size() ||
+                    frameIndex >= mGatherNormalTextures.size()) {
+                    return;
+                }
+
+                std::shared_ptr<Image> indirectionImage =
+                    ctx.GetTexture(mDynamicProbeIndirectionHandle);
+                std::shared_ptr<Image> inMaskImage =
+                    ctx.GetTexture(passData.inMask);
+                std::shared_ptr<Image> outMaskImage =
+                    ctx.GetTexture(passData.outMask);
+                std::shared_ptr<StorageBufferImpl> probeBuffer =
+                    ctx.GetBuffer(passData.probeBuffer);
+                if (!indirectionImage || !inMaskImage || !outMaskImage ||
+                    !probeBuffer) {
+                    return;
+                }
+
+                if (level == 0) {
+                    indirectionImage->Clear(cmd,
+                                            ClearColorValue(0u, 0u, 0u, 0u),
+                                            ImageLayout::General);
+                    u32 zeroHeader[4] = {0u, 0u, 0u, 0u};
+                    probeBuffer->Update(zeroHeader, 0, sizeof(zeroHeader));
+                }
+
+                mDynamicProbeDescriptorSet->BindUniformBuffer(
+                    "CameraFrag", mRayTraceCameraBuffers[frameIndex].get(),
+                    frameIndex);
+                mDynamicProbeDescriptorSet->BindTexture(
+                    "gDepthTexture", mGatherDepthTextures[frameIndex].get(),
+                    frameIndex, ImageLayout::ShaderReadOnly);
+                mDynamicProbeDescriptorSet->BindTexture(
+                    "gNormalTexture", mGatherNormalTextures[frameIndex].get(),
+                    frameIndex, ImageLayout::ShaderReadOnly);
+                mDynamicProbeDescriptorSet->BindImage(
+                    "uInErrorMask", inMaskImage.get(), frameIndex,
+                    ImageLayout::General);
+                mDynamicProbeDescriptorSet->BindImage(
+                    "uOutErrorMask", outMaskImage.get(), frameIndex,
+                    ImageLayout::General);
+                mDynamicProbeDescriptorSet->BindImage(
+                    "uProbeIndirection", indirectionImage.get(), frameIndex,
+                    ImageLayout::General);
+                mDynamicProbeDescriptorSet->BindStorageBuffer(
+                    "DynamicProbesBuffer", probeBuffer.get(), frameIndex, 0,
+                    DynamicProbeBufferSize());
+
+                struct DynamicProbePushConstants {
+                    u32 currentGridSize;
+                    u32 maxProbes;
+                } push{passData.gridSize, passData.maxProbes};
+
+                u32 cellsX = (passData.extent.x + passData.gridSize - 1) /
+                             passData.gridSize;
+                u32 cellsY = (passData.extent.y + passData.gridSize - 1) /
+                             passData.gridSize;
+
+                mDynamicProbePipeline->Bind(cmd);
+                mDynamicProbePipeline->PushConstant(cmd, "PushConstants", &push,
+                                                    sizeof(push));
+                mDynamicProbePipeline->BindDescriptorSet(
+                    cmd, mDynamicProbeDescriptorSet);
+                mDynamicProbePipeline->Dispatch(
+                    cmd, uvec2{(cellsX + 7) / 8, (cellsY + 7) / 8});
+            });
+    }
 }
 
 void GlobalIllumination::Rebuild(u32 imageCount,
                                  RenderGraph::RenderGraph &graph) {
     mProjectToSHDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mProjectToSHPipeline.get(), 0, imageCount));
-    mLightGatherDescriptorSet = std::shared_ptr<DescriptorSet>(
-        DescriptorSet::Create(mLightGatherPipeline.get(), 0, imageCount));
+    mEvaluateRadianceDescriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(mEvaluateRadiancePipeline.get(), 0, imageCount));
     mRayTraceDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mRayTracePipeline.get(), 0, imageCount));
+    mDynamicProbeDescriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(mDynamicProbePipeline.get(), 0, imageCount));
 
     mRayProbeDepthTextures.resize(imageCount);
     mRayProbeNormalTextures.resize(imageCount);
@@ -385,6 +542,8 @@ void GlobalIllumination::Rebuild(u32 imageCount,
     mGatherNormalTextures.resize(imageCount);
     mGatherProbeDepthTextures.resize(imageCount);
     mGatherProbeNormalTextures.resize(imageCount);
+    mDynamicProbeDepthTextures.resize(imageCount);
+    mDynamicProbeNormalTextures.resize(imageCount);
     for (u32 i = 0; i < imageCount; ++i) {
         mRayProbeDepthTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mProbeDepthHandle, i));
@@ -401,6 +560,10 @@ void GlobalIllumination::Rebuild(u32 imageCount,
         mGatherProbeDepthTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mProbeDepthHandle, i));
         mGatherProbeNormalTextures[i] =
+            std::make_shared<Texture>(graph.GetTexture(mProbeNormalsHandle, i));
+        mDynamicProbeDepthTextures[i] =
+            std::make_shared<Texture>(graph.GetTexture(mProbeDepthHandle, i));
+        mDynamicProbeNormalTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mProbeNormalsHandle, i));
     }
 }

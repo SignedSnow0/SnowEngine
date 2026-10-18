@@ -43,6 +43,7 @@ enum class ResourceUsage {
     DepthStencilAttachment,
     InputAttachment,
     ShaderRead,
+    ShaderReadStorage,
     ShaderWrite,
     ComputeWrite,
     Resolve,
@@ -62,11 +63,13 @@ struct TextureDesc {
     u32 SampleCount{1};
     b8 SeparateViews{false};
     b8 Persistent{false};
+    b8 MultiWriter{false};
 };
 
 struct BufferDesc {
     u64 Size{0};
     b8 Persistent{false};
+    b8 MultiWriter{false};
 };
 
 /**
@@ -203,7 +206,14 @@ private:
         b8 Live{false};
     };
 
+    enum class BarrierKind {
+        ImageLayout,
+        ImageDependency,
+        BufferDependency,
+    };
+
     struct BarrierOp {
+        BarrierKind Kind;
         ResourceID Handle;
         ImageLayout NewLayout;
     };

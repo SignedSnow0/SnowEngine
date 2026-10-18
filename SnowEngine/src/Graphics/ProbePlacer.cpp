@@ -10,7 +10,8 @@
 namespace SnowEngine {
 ProbePlacer::ProbePlacer() {
     Asset<Shader> probePlacementShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/probePlacer.comp", ShaderStage::Compute);
+        "SnowEngine/assets/shaders/gi/placeFixedProbes.comp",
+        ShaderStage::Compute);
 
     std::shared_ptr<ComputePipeline> probePlacementPipeline =
         std::shared_ptr<ComputePipeline>(

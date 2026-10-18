@@ -288,8 +288,38 @@ void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           mImageLayouts[0], 0, mMipLevels, mArrayLayers);
 }
 
-void VkImage::AllocateImage(VkImageUsageFlags usage) {
-    VkImageCreateInfo imageInfo{
+void VkImage::Clear(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                    const ClearColorValue &color, ImageLayout layout) {
+    VkImageLayout vkLayout = ConvertImageLayout(layout);
+    if (vkLayout != VK_IMAGE_LAYOUT_GENERAL &&
+        vkLayout != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+        LOG_ERROR("Image clear requires GENERAL or TRANSFER_DST_OPTIMAL, got "
+                  "layout {}",
+                  static_cast<int>(layout));
+        return;
+    }
+
+    auto vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+
+    VkClearColorValue clearColor{};
+    for (u32 i = 0; i < 4; ++i) {
+        clearColor.uint32[i] = color.uint32[i];
+    }
+
+    VkImageSubresourceRange subresourceRange{
+        .aspectMask = GetImageAspectFlags(mFormat),
+        .baseMipLevel = 0,
+        .levelCount = mMipLevels,
+        .baseArrayLayer = 0,
+        .layerCount = mArrayLayers,
+    };
+
+    vkCmdClearColorImage(vkCommandBuffer->GetCommandBuffer(), mImage, vkLayout,
+                         &clearColor, 1, &subresourceRange);
+}
+
+void VkImage::AllocateImage(VkImageUsageFlags usage) {    VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = mFormat,

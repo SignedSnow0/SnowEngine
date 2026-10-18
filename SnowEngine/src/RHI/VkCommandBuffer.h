@@ -48,6 +48,7 @@ public:
                        u32 groupCountZ = 1) const override;
 
     void MemoryBarrierIndirect() const override;
+    void BufferMemoryBarrier(const StorageBufferImpl *buffer) const override;
 
 protected:
     void DrawIndirect(const IndirectBufferImpl *buffer, u64 offset,

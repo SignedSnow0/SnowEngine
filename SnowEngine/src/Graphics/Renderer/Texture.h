@@ -45,6 +45,9 @@ public:
     virtual void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
                         Image *dstImage) = 0;
 
+    virtual void Clear(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                       const ClearColorValue &color, ImageLayout layout) = 0;
+
     virtual void ResetLayouts() = 0;
 
 protected:
