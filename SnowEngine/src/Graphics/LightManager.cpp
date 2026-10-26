@@ -25,6 +25,8 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
     mSpotLights = std::unique_ptr<StorageBuffer<SpotLight>>(
         StorageBuffer<SpotLight>::Create(1024));
 
+    mGeneration++;
+
     scene->GlobalOnUpdate<TransformComponent,
                           &LightManager::OnTransformModified>(this);
     scene->GlobalOnUpdate<DirectionalLightComponent,
@@ -38,8 +40,9 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
                           &LightManager::OnDirectionalLightCreated>(this);
     scene->GlobalOnCreate<PointLightComponent,
                           &LightManager::OnPointLightCreated>(this);
-    scene->GlobalOnCreate<SpotLightComponent,
-                          &LightManager::OnSpotLightCreated>(this);
+    scene
+        ->GlobalOnCreate<SpotLightComponent, &LightManager::OnSpotLightCreated>(
+            this);
 
     scene->GlobalOnRemove<DirectionalLightComponent,
                           &LightManager::OnDirectionalLightRemoved>(this);

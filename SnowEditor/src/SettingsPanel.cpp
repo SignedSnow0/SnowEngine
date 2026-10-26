@@ -39,39 +39,31 @@ void SettingsPanel::Render() {
                              compositeSettings.BloomIntensity, 1.0f, 0.1f,
                              0.0f);
             Controls::Scalar("Exposure", compositeSettings.Exposure, 1.0f,
-                              0.01f, 0.0, FLT_MAX, 0, "%.3f");
+                             0.01f, 0.0, FLT_MAX, 0, "%.3f");
 
-            const char *debugViews[] = {
-                "Final",         "Motion Vectors", "Albedo (G-Buffer)",
-                "Normal (G-Buffer)", "G-Buffer Depth", "Scene Color",
-                "Scene Depth",   "Bloom",          "Indirect Light"};
-            static_assert(IM_ARRAYSIZE(debugViews) ==
-                              static_cast<size_t>(
-                                  SnowEngine::CompositeDebugView::Indirect) +
-                                  1,
-                          "Debug view list out of sync with CompositeDebugView");
-            ImGui::Combo("Debug View", &compositeSettings.DebugView,
-                         debugViews, IM_ARRAYSIZE(debugViews));
+            const char *debugViews[] = {"Final",
+                                        "Motion Vectors",
+                                        "Albedo (G-Buffer)",
+                                        "Normal (G-Buffer)",
+                                        "G-Buffer Depth",
+                                        "Scene Color",
+                                        "Scene Depth",
+                                        "Bloom",
+                                        "Indirect Light"};
+            static_assert(
+                IM_ARRAYSIZE(debugViews) ==
+                    static_cast<size_t>(
+                        SnowEngine::CompositeDebugView::Indirect) +
+                        1,
+                "Debug view list out of sync with CompositeDebugView");
+            ImGui::Combo("Debug View", &compositeSettings.DebugView, debugViews,
+                         IM_ARRAYSIZE(debugViews));
             if (compositeSettings.DebugView ==
-                static_cast<::i32>(
-                    SnowEngine::CompositeDebugView::Motion)) {
-                Controls::Scalar("Motion Scale",
-                                 compositeSettings.MotionScale, 20.0f, 0.5f,
-                                 0.0f, FLT_MAX, 0, "%.1f");
+                static_cast<::i32>(SnowEngine::CompositeDebugView::Motion)) {
+                Controls::Scalar("Motion Scale", compositeSettings.MotionScale,
+                                 20.0f, 0.5f, 0.0f, FLT_MAX, 0, "%.1f");
             }
             graphics->SetCompositeSettings(compositeSettings);
-        }
-
-        if (ImGui::CollapsingHeader("Lighting")) {
-            SnowEngine::Graphics *graphics =
-                SnowEngine::Application::Get()->GetGraphicsLayer();
-
-            SnowEngine::AmbientLight ambientLight =
-                graphics->GetAmbientLightSettings();
-            Controls::Color("Color", ambientLight.Color);
-            Controls::Scalar("Intensity", ambientLight.Intensity, 1.0f, 0.1f,
-                             0.0f);
-            graphics->SetAmbientLightSettings(ambientLight);
         }
 
         if (ImGui::CollapsingHeader("Shadows")) {

@@ -88,6 +88,8 @@ VkFormat ConvertImageFormat(ImageFormat format) {
         return VK_FORMAT_R16G16B16A16_UNORM;
     case ImageFormat::R16G16B16_SFLOAT:
         return VK_FORMAT_R16G16B16_SFLOAT;
+    case ImageFormat::R16_SFLOAT:
+        return VK_FORMAT_R16_SFLOAT;
     case ImageFormat::R16G16B16A16_SFLOAT:
         return VK_FORMAT_R16G16B16A16_SFLOAT;
     case ImageFormat::R8_UINT:

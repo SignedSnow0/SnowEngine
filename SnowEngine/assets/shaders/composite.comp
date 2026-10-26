@@ -20,6 +20,8 @@ layout(push_constant) uniform Settings {
     float CameraFar;
 } pc;
 
+const float PI = 3.14159265359;
+
 vec3 ACESFilm(vec3 x) {
     const float a = 2.51;
     const float b = 0.03;
@@ -30,7 +32,6 @@ vec3 ACESFilm(vec3 x) {
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
-// Vulkan perspective depth is in [0, 1]. Returns linear 0 (near) .. 1 (far).
 float LinearizeDepth01(float depth) {
     float zNear = max(pc.CameraNear, 1e-4);
     float zFar = max(pc.CameraFar, zNear + 1e-4);
@@ -51,10 +52,8 @@ void main() {
     vec2 uv = (vec2(outputCoords) + vec2(0.5)) / vec2(outputSize);
 
     switch (pc.DebugView) {
-        case 1: {
-            // Motion vectors are stored in UV-space delta (see gBuffers.frag).
-            // Center static pixels at mid grey/white so direction is visible:
-            // R = x, G = y, dark blue fades in with magnitude.
+        case 1:
+        {
             vec2 motion = texture(uMotionTexture, uv).rg;
             vec2 v = motion * pc.MotionScale;
             float mag = clamp(length(v), 0.0, 1.0);
@@ -62,53 +61,61 @@ void main() {
             imageStore(uOutputImage, outputCoords, vec4(motionDebug, 1.0));
             return;
         }
-        case 2: {
+        case 2:
+        {
             vec3 albedo = texture(uAlbedoTexture, uv).rgb;
             imageStore(uOutputImage, outputCoords, vec4(ACESFilm(albedo * pc.Exposure), 1.0));
             return;
         }
-        case 3: {
+        case 3:
+        {
             vec3 normal = texture(uNormalTexture, uv).rgb;
             imageStore(uOutputImage, outputCoords, vec4(normal * 0.5 + 0.5, 1.0));
             return;
         }
-        case 4: {
+        case 4:
+        {
             float depth = texture(uGDepthTexture, uv).r;
             float linear01 = LinearizeDepth01(depth);
             imageStore(uOutputImage, outputCoords, vec4(vec3(1.0 - linear01), 1.0));
             return;
         }
-        case 5: {
+        case 5:
+        {
             vec3 sceneColor = texture(uSceneColorTexture, uv).rgb;
             imageStore(uOutputImage, outputCoords, vec4(ACESFilm(sceneColor * pc.Exposure), 1.0));
             return;
         }
-        case 6: {
+        case 6:
+        {
             float depth = texture(uSceneDepthTexture, uv).r;
             float linear01 = LinearizeDepth01(depth);
             imageStore(uOutputImage, outputCoords, vec4(vec3(1.0 - linear01), 1.0));
             return;
         }
-        case 7: {
+        case 7:
+        {
             vec3 bloom = texture(uBloomTexture, uv).rgb;
             imageStore(uOutputImage, outputCoords, vec4(ACESFilm(bloom * pc.Exposure), 1.0));
             return;
         }
-        case 8: {
+        case 8:
+        {
             vec3 indirect = texture(uIndirectLight, uv).rgb;
             imageStore(uOutputImage, outputCoords, vec4(ACESFilm(indirect * pc.Exposure), 1.0));
             return;
         }
         default:
-            break;
+        break;
     }
 
     vec3 sceneColor = texture(uSceneColorTexture, uv).rgb;
     vec3 bloomColor = texture(uBloomTexture, uv).rgb;
     vec3 indirectLight = texture(uIndirectLight, uv).rgb;
+    vec3 albedo = texture(uAlbedoTexture, uv).rgb;
 
     sceneColor += bloomColor * pc.BloomIntensity;
-    sceneColor += indirectLight;
+    sceneColor += albedo * indirectLight / PI;
     sceneColor *= pc.Exposure;
 
     vec3 sdrColor = ACESFilm(sceneColor);

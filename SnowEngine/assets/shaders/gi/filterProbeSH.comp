@@ -1,0 +1,130 @@
+#version 460
+
+const int SCREEN_PROBE_GRID_SIZE = 16;
+const float NORMAL_EXPONENT = 8.0;
+
+struct SphericalHarmonic {
+    vec3 coeff[9];
+};
+
+layout(set = 0, binding = 0) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+    vec4 CameraPos;
+} uCamera;
+
+layout(set = 0, binding = 1) uniform sampler2D gDepthTexture;
+layout(set = 0, binding = 2) uniform sampler2D gNormalTexture;
+
+layout(set = 0, binding = 3) uniform usampler2D uProbeIndirectionMap;
+
+layout(std430, set = 0, binding = 4) readonly buffer ProbesBuffer {
+    uint count;
+    uvec3 _padding;
+    uvec2 probeCoords[];
+} inProbes;
+
+layout(std430, set = 0, binding = 5) readonly buffer SHBuffer {
+    SphericalHarmonic probeSH[];
+} inSH;
+
+layout(std430, set = 0, binding = 6) writeonly buffer FilteredSHBuffer {
+    SphericalHarmonic probeSH[];
+} outSH;
+
+vec3 GetWorldPos(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
+    return worldSpacePos.xyz / worldSpacePos.w;
+}
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+void main() {
+    uint probeId = gl_GlobalInvocationID.x;
+
+    if (probeId >= inProbes.count) return;
+
+    ivec2 screenSize = textureSize(gDepthTexture, 0);
+    uvec2 probePixelCoord = inProbes.probeCoords[probeId];
+
+    float depth = texelFetch(gDepthTexture, ivec2(probePixelCoord), 0).r;
+
+    if (depth >= 0.99999) return;
+
+    vec2 uv = (vec2(probePixelCoord) + 0.5) / vec2(screenSize);
+    vec3 probeWorldPos = GetWorldPos(uv, depth);
+    vec3 probeNormal =
+        normalize(texelFetch(gNormalTexture, ivec2(probePixelCoord), 0).xyz);
+
+    vec3 viewDir = normalize(uCamera.CameraPos.xyz - probeWorldPos);
+    float distToCamera = length(probeWorldPos - uCamera.CameraPos.xyz);
+    float NdotV = max(0.15, abs(dot(probeNormal, viewDir)));
+    float planeThreshold =
+        max(0.02, (0.0015 * distToCamera * float(SCREEN_PROBE_GRID_SIZE)) /
+                NdotV);
+
+    SphericalHarmonic accum = inSH.probeSH[probeId];
+    float totalWeight = 1.0;
+
+    ivec2 gridCenter = (ivec2(probePixelCoord) / SCREEN_PROBE_GRID_SIZE) *
+            SCREEN_PROBE_GRID_SIZE;
+
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            ivec2 neighborPixel =
+                clamp(gridCenter + ivec2(x, y) * SCREEN_PROBE_GRID_SIZE,
+                    ivec2(0), screenSize - ivec2(1));
+
+            uint packed = texelFetch(uProbeIndirectionMap, neighborPixel, 0).r;
+
+            if (packed == 0u) continue;
+
+            uint neighborId = packed - 1u;
+
+            if (neighborId == probeId || neighborId >= inProbes.count) {
+                continue;
+            }
+
+            uvec2 neighborCoord = inProbes.probeCoords[neighborId];
+            float neighborDepth =
+                texelFetch(gDepthTexture, ivec2(neighborCoord), 0).r;
+
+            if (neighborDepth >= 0.99999) continue;
+
+            vec2 neighborUV = (vec2(neighborCoord) + 0.5) / vec2(screenSize);
+            vec3 neighborWorldPos = GetWorldPos(neighborUV, neighborDepth);
+            vec3 neighborNormal =
+                normalize(texelFetch(gNormalTexture, ivec2(neighborCoord), 0)
+                    .xyz);
+
+            float normalWeight =
+                pow(max(0.0, dot(probeNormal, neighborNormal)), NORMAL_EXPONENT);
+
+            vec3 probeToNeighbor = neighborWorldPos - probeWorldPos;
+            float distToProbePlane = abs(dot(probeToNeighbor, probeNormal));
+            float distToNeighborPlane =
+                abs(dot(probeToNeighbor, neighborNormal));
+            float distanceToPlane =
+                max(distToProbePlane, distToNeighborPlane);
+
+            float planeWeight =
+                1.0 - clamp(distanceToPlane / planeThreshold, 0.0, 1.0);
+            planeWeight *= planeWeight;
+
+            float weight = normalWeight * planeWeight;
+
+            if (!(weight > 0.0001)) continue;
+
+            SphericalHarmonic neighborSH = inSH.probeSH[neighborId];
+
+            for (int i = 0; i < 9; ++i) {
+                accum.coeff[i] += neighborSH.coeff[i] * weight;
+            }
+            totalWeight += weight;
+        }
+    }
+
+    for (int i = 0; i < 9; ++i) {
+        outSH.probeSH[probeId].coeff[i] = accum.coeff[i] / totalWeight;
+    }
+}

@@ -90,6 +90,8 @@ public:
     VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data, u32 size);
 
     void Update(const void *data, u32 offset, u32 size) override;
+    void Invalidate() const override;
+    const void *GetDataPointer() const override { return GetMappedData(); }
     void CopyTo(const StorageBufferImpl *dst, u32 srcOffset, u32 dstOffset,
                 u32 size) const override;
     u64 GetDeviceAddress() const override { return VkBuffer::GetDeviceAddress(); }

@@ -248,6 +248,26 @@ void VkCommandBuffer::MemoryBarrierIndirect() const {
                           &dependencyInfo);
 }
 
+void VkCommandBuffer::MemoryBarrier() const {
+    VkMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        .dstAccessMask =
+            VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+    };
+
+    VkDependencyInfo dependencyInfo{
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .memoryBarrierCount = 1,
+        .pMemoryBarriers = &barrier,
+    };
+
+    vkCmdPipelineBarrier2(mCommandBuffers[mCurrentCommandBufferIndex],
+                          &dependencyInfo);
+}
+
 void VkCommandBuffer::BufferMemoryBarrier(
     const StorageBufferImpl *buffer) const {
     const auto *vkBuffer = reinterpret_cast<const VkStorageBuffer *>(buffer);
@@ -283,6 +303,14 @@ void VkCommandBuffer::BufferMemoryBarrier(
 
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentCommandBufferIndex],
                           &dependencyInfo);
+}
+
+void VkCommandBuffer::FillBuffer(const StorageBufferImpl *buffer, u64 offset,
+                                 u64 size, u32 data) const {
+    const auto *vkBuffer = reinterpret_cast<const VkStorageBuffer *>(buffer);
+
+    vkCmdFillBuffer(mCommandBuffers[mCurrentCommandBufferIndex],
+                    vkBuffer->GetBuffer(), offset, size, data);
 }
 
 void VkCommandBuffer::CreateCommandPool(VkDevice device, u32 queueFamilyIndex) {

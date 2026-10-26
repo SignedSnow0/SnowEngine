@@ -185,17 +185,6 @@ Project Project::Load(const std::filesystem::path &path) {
                             .as<f32>();
                 }
                 graphics->SetCompositeSettings(compositeSettings);
-
-                if (sceneNode["settings"]["ambientLight"]) {
-                    SnowEngine::AmbientLight ambientLight;
-                    ambientLight.Color =
-                        sceneNode["settings"]["ambientLight"]["color"]
-                            .as<vec3>();
-                    ambientLight.Intensity =
-                        sceneNode["settings"]["ambientLight"]["intensity"]
-                            .as<f32>();
-                    graphics->SetAmbientLightSettings(ambientLight);
-                }
             }
 
             if (sceneNode["editorCamera"]) {
@@ -377,11 +366,6 @@ void Project::Serialize() const {
                 compositeSettings.Exposure;
             sceneNode["settings"]["composite"]["bloomIntensity"] =
                 compositeSettings.BloomIntensity;
-
-            const auto ambientLight = graphics->GetAmbientLightSettings();
-            sceneNode["settings"]["ambientLight"]["color"] = ambientLight.Color;
-            sceneNode["settings"]["ambientLight"]["intensity"] =
-                ambientLight.Intensity;
 
             const auto bloomSettings = graphics->GetBloomSettings();
             sceneNode["settings"]["bloom"]["radius"] = bloomSettings.Radius;

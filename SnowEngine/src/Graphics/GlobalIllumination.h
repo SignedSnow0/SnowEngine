@@ -5,8 +5,8 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
+#include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
-#include "Graphics/ProbePlacer.h"
 #include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
 #include "Graphics/Renderer/Buffers.hpp"
@@ -20,86 +20,97 @@ class ICamera;
 class Image;
 class Texture;
 
-struct RayTraceCameraData {
-    mat4 ViewProj;
-    mat4 InvViewProj;
-    vec4 CameraPos;
-};
-
 class GlobalIllumination {
 public:
-    GlobalIllumination();
+    GlobalIllumination() = default;
 
     void OnAttach(u32 imageCount);
     void OnUpdate(const std::shared_ptr<ICamera> &camera, u32 frameIndex);
 
-    void
-    AddPasses(RenderGraph::RenderGraph &graph, uvec2 extent,
-              RenderGraph::ResourceID gColor, RenderGraph::ResourceID gNormal,
-              RenderGraph::ResourceID gDepth, RenderGraph::ResourceID gMotion,
-              class LightManager &lightManager,
-              const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
-                  &lightCountsBuffers);
-    void Rebuild(u32 imageCount, RenderGraph::RenderGraph &graph);
+    void AddPasses(RenderGraph::RenderGraph &graph, uvec2 extent,
+                   RenderGraph::ResourceID gNormal,
+                   RenderGraph::ResourceID gDepth,
+                   RenderGraph::ResourceID gMotion);
+
+    void Rebuild(u32 imageCount, RenderGraph::RenderGraph &graph,
+                 LightManager &lightManager,
+                 const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
+                     &lightCountsBuffers);
 
     RayTracing &GetRayTracing() { return mRayTracing; }
 
-    RenderGraph::ResourceID GetProbeDepthHandle() const {
-        return mProbeDepthHandle;
-    }
-    RenderGraph::ResourceID GetProbeNormalsHandle() const {
-        return mProbeNormalsHandle;
-    }
-    RenderGraph::ResourceID GetRayAtlasHandle() const {
-        return mRayAtlasHandle;
-    }
     RenderGraph::ResourceID GetGatherRadianceHandle() const {
         return mGatherRadianceHandle;
     }
 
 private:
+    struct RayTraceCameraData {
+        mat4 ViewProj;
+        mat4 InvViewProj;
+        vec4 CameraPos;
+    };
+
+    struct Settings {
+        u32 MaxProbes{16384};
+        u32 ProbeTexelSize{8};
+        u32 ProbesPerAtlasRow{128};
+        u32 ProbeGridSizes[3]{16, 8, 4};
+        u32 ProbeGridLevels{static_cast<u32>(std::size(ProbeGridSizes))};
+        u32 FloodFillStep{ProbeGridSizes[0]};
+        u32 SHProbeBytes{9u * 16u};
+
+        uvec2 AtlasExtent() const;
+        u64 ProbesBufferSize() const;
+        u64 SHBufferSize() const;
+    } mSettings;
+
     RenderGraph::ResourceID mGDepthHandle{0};
     RenderGraph::ResourceID mGNormalHandle{0};
     RenderGraph::ResourceID mGMotionHandle{0};
-    RenderGraph::ResourceID mProbeDepthHandle{0};
-    RenderGraph::ResourceID mProbeNormalsHandle{0};
     RenderGraph::ResourceID mRayAtlasHandle{0};
     RenderGraph::BufferID mSHBufferHandle{0};
-        RenderGraph::ResourceID mGatherRadianceHandle{0};
-    RenderGraph::ResourceID mDynamicProbeIndirectionHandle{0};
-    RenderGraph::ResourceID mDynamicProbeUnusedMaskHandle{0};
-    RenderGraph::ResourceID mDynamicProbeMaskHandles[4]{};
-    RenderGraph::BufferID mDynamicProbeBufferHandle{0};
+    RenderGraph::BufferID mFilteredSHBufferHandle{0};
+    RenderGraph::ResourceID mGatherRadianceHandle{0};
 
-    ProbePlacer mProbePlacer;
+    RenderGraph::ResourceID mProbeIndirectionHandle{0};
+    RenderGraph::ResourceID mProbeIndirectionDensifiedHandle{0};
+    RenderGraph::ResourceID mProbeErrorMaskHandle{0};
+    RenderGraph::BufferID mProbesBufferHandle{0};
+
     RayTracing mRayTracing;
+
+    std::shared_ptr<ComputePipeline> mPlaceProbesPipeline;
+    std::shared_ptr<DescriptorSet> mPlaceProbesDescriptorSet;
+
+    std::shared_ptr<ComputePipeline> mFloodFillPipeline;
+    std::shared_ptr<DescriptorSet> mFloodFillDescriptorSet;
 
     std::shared_ptr<ComputePipeline> mRayTracePipeline;
     std::shared_ptr<DescriptorSet> mRayTraceDescriptorSet;
 
-    std::vector<std::unique_ptr<UniformBuffer<RayTraceCameraData>>>
-        mRayTraceCameraBuffers;
-    std::vector<std::shared_ptr<Texture>> mRayProbeDepthTextures;
-    std::vector<std::shared_ptr<Texture>> mRayProbeNormalTextures;
-    std::vector<std::shared_ptr<Texture>> mRayAtlasTextures;
-    std::vector<std::shared_ptr<Texture>> mMotionTextures;
-
     std::shared_ptr<ComputePipeline> mProjectToSHPipeline;
     std::shared_ptr<DescriptorSet> mProjectToSHDescriptorSet;
+
+    std::shared_ptr<ComputePipeline> mFilterProbeSHPipeline;
+    std::shared_ptr<DescriptorSet> mFilterProbeSHDescriptorSet;
 
     std::shared_ptr<ComputePipeline> mEvaluateRadiancePipeline;
     std::shared_ptr<DescriptorSet> mEvaluateRadianceDescriptorSet;
 
-    std::shared_ptr<ComputePipeline> mDynamicProbePipeline;
-    std::shared_ptr<DescriptorSet> mDynamicProbeDescriptorSet;
+    std::vector<std::unique_ptr<UniformBuffer<RayTraceCameraData>>>
+        mRayTraceCameraBuffers;
+    std::vector<std::shared_ptr<Texture>> mMotionTextures;
+    std::vector<std::shared_ptr<Texture>> mRayAtlasTextures;
 
     std::vector<std::shared_ptr<Texture>> mGatherDepthTextures;
     std::vector<std::shared_ptr<Texture>> mGatherNormalTextures;
-    std::vector<std::shared_ptr<Texture>> mGatherProbeDepthTextures;
-    std::vector<std::shared_ptr<Texture>> mGatherProbeNormalTextures;
-    std::vector<std::shared_ptr<Texture>> mGatherRadianceTextures;
+    std::vector<std::shared_ptr<Texture>> mGatherIndirectionTextures;
 
-    std::vector<std::shared_ptr<Texture>> mDynamicProbeDepthTextures;
-    std::vector<std::shared_ptr<Texture>> mDynamicProbeNormalTextures;
+    std::vector<const TopLevelAccelerationStructure *> mBoundTlas;
+    LightManager *mLightManager{nullptr};
+    std::vector<u32> mBoundLightGeneration;
+
+    // TODO: GPU only storage buffer class
+    std::vector<std::shared_ptr<StorageBufferImpl>> mProbesBuffers;
 };
 } // namespace SnowEngine

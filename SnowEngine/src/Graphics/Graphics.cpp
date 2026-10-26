@@ -81,8 +81,7 @@ void FillIndirectBuffers(
         while (j < drawCount && drawData[j].pipeline == drawData[i].pipeline) {
             j++;
         }
-        outBatches.push_back(
-            {drawData[i].pipeline, i, j - i});
+        outBatches.push_back({drawData[i].pipeline, i, j - i});
         i = j;
     }
 }
@@ -103,11 +102,6 @@ void Graphics::SetSkySettings(const SkySettings &skySettings) {
     mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
 
     mLightManager.UpdateDirectionalLight(*mSkyDirectionalLight);
-}
-
-void Graphics::SetAmbientLightSettings(const AmbientLight &ambientLight) {
-    mAmbientLight = ambientLight;
-    mAmbientLightUniformBuffer->Update(&mAmbientLight);
 }
 
 void Graphics::OnAttach() {
@@ -137,10 +131,6 @@ void Graphics::OnAttach() {
     }
 
     mGI.OnAttach(Application::Get()->GetSurface()->GetImageCount());
-
-    mAmbientLightUniformBuffer = std::unique_ptr<UniformBuffer<AmbientLight>>(
-        UniformBuffer<AmbientLight>::Create());
-    mAmbientLightUniformBuffer->Update(&mAmbientLight);
 
     Asset<Shader> skyVertexShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/sky.vert", ShaderStage::Vertex);
@@ -471,9 +461,8 @@ void Graphics::RebuildRenderGraph() {
             cmd->EndRendering();
         });
 
-    mGI.AddPasses(mRenderGraph, extent, mGColorHandle, mGNormalHandle,
-                  mGDepthHandle, mGMotionHandle, mLightManager,
-                  mLightCountsBuffers);
+    mGI.AddPasses(mRenderGraph, extent, mGNormalHandle, mGDepthHandle,
+                  mGMotionHandle);
 
     struct ShadowPassData {
         RenderGraph::ResourceID shadowMap;
@@ -623,10 +612,6 @@ void Graphics::RebuildRenderGraph() {
                         "CameraFrag",
                         mCameraFragUniformBuffers[frameIndex].get(),
                         frameIndex);
-
-                    unified->BindUniformBuffer("AmbientLight",
-                                               mAmbientLightUniformBuffer.get(),
-                                               frameIndex);
 
                     mLightManager.BindToDescriptorSet(
                         unified, frameIndex, "DirectionalLights", "PointLights",
@@ -813,7 +798,7 @@ void Graphics::RebuildRenderGraph() {
 
     mBloomPass.Setup(mSceneTextures, mBloomTextures, extent);
 
-    mGI.Rebuild(imageCount, mRenderGraph);
+    mGI.Rebuild(imageCount, mRenderGraph, mLightManager, mLightCountsBuffers);
 
     mCompositeDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mCompositePipeline.get(), 0, imageCount));

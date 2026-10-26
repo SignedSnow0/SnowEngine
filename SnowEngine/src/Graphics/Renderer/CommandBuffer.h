@@ -63,7 +63,10 @@ public:
     }
 
     virtual void MemoryBarrierIndirect() const = 0;
+    virtual void MemoryBarrier() const = 0;
     virtual void BufferMemoryBarrier(const StorageBufferImpl *buffer) const = 0;
+    virtual void FillBuffer(const StorageBufferImpl *buffer, u64 offset,
+                            u64 size, u32 data) const = 0;
 
     template <typename T>
     void DrawMeshTasksIndirect(const IndirectBuffer<T> &buffer, u32 drawCount,

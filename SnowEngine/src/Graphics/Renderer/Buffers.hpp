@@ -82,6 +82,8 @@ public:
     virtual ~StorageBufferImpl() = default;
 
     virtual void Update(const void *data, u32 offset, u32 size) = 0;
+    virtual void Invalidate() const = 0;
+    virtual const void *GetDataPointer() const = 0;
     virtual void CopyTo(const StorageBufferImpl *dst, u32 srcOffset,
                         u32 dstOffset, u32 size) const = 0;
     virtual u64 GetDeviceAddress() const = 0;

@@ -223,6 +223,7 @@ void RenderGraph::RecordBufferAccess(PassID pass, BufferID resource,
 void RenderGraph::AddDependencyEdge(PassID producer, PassID consumer) {
     if (producer != static_cast<PassID>(-1) && producer != consumer) {
         mPasses[producer].Consumers.push_back(consumer);
+        mPasses[consumer].Producers.push_back(producer);
     }
 }
 
@@ -491,19 +492,8 @@ std::vector<PassID> RenderGraph::CullDeadPasses() {
         PassID current = stack.back();
         stack.pop_back();
 
-        for (const auto &access : mPasses[current].TextureAccesses) {
-            PassID producer = GetTextureProducer(access.Handle);
-
-            if (producer != static_cast<PassID>(-1) && !keep[producer]) {
-                keep[producer] = true;
-                stack.push_back(producer);
-            }
-        }
-
-        for (const auto &access : mPasses[current].BufferAccesses) {
-            PassID producer = GetBufferProducer(access.Handle);
-
-            if (producer != static_cast<PassID>(-1) && !keep[producer]) {
+        for (PassID producer : mPasses[current].Producers) {
+            if (!keep[producer]) {
                 keep[producer] = true;
                 stack.push_back(producer);
             }

@@ -58,11 +58,6 @@ layout(set = 0, binding = 1) uniform CameraFrag {
     vec3 Position;
 } uCamera;
 
-layout(set = 0, binding = 2) uniform AmbientLight {
-    vec3 Color;
-    float Intensity;
-} uAmbientLight;
-
 layout(std430, set = 0, binding = 3) readonly buffer DirectionalLights {
     DirectionalLight directionalLights[];
 };
@@ -198,7 +193,6 @@ void main() {
             * texture(uMetallicRoughnessMap[materialIndex], inUV).b;
     float roughness = material.RoughnessFactor
             * texture(uMetallicRoughnessMap[materialIndex], inUV).g;
-
     float ao = texture(uAmbientOcclusionMap[materialIndex], inUV).r;
 
     vec3 emissionLight = texture(uEmissionMap[materialIndex], inUV).rgb
@@ -282,7 +276,7 @@ void main() {
         Lo += CalculateDirectLight(L, V, N, radiance, albedoColor, metallic, roughness, F0);
     }
 
-    vec3 ambient = uAmbientLight.Color * uAmbientLight.Intensity * albedoColor * ao;
+    vec3 ambient = albedoColor * ao;
     vec3 finalColor = ambient + Lo + emissionLight;
 
     outColor = vec4(finalColor, 1.0);

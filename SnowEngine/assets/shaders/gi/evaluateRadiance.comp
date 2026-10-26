@@ -15,14 +15,14 @@ layout(set = 0, binding = 0) uniform CameraFrag {
 
 layout(set = 0, binding = 1) uniform sampler2D uDepthTexture;
 layout(set = 0, binding = 2) uniform sampler2D uNormalTexture;
-layout(set = 0, binding = 3) uniform sampler2D uProbeDepths;
-layout(set = 0, binding = 4) uniform sampler2D uProbeNormals;
 
-layout(std430, set = 0, binding = 5) readonly buffer SHBuffer {
+layout(set = 0, binding = 3) uniform usampler2D uProbeIndirectionMap;
+
+layout(std430, set = 0, binding = 4) readonly buffer SHBuffer {
     SphericalHarmonic probeSH[];
 };
 
-layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D outRadiance;
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D outRadiance;
 
 vec3 EvalSHIrradiance(vec3 normal, SphericalHarmonic sh) {
     const float c1 = 0.429043;
@@ -48,27 +48,13 @@ vec3 EvalSHIrradiance(vec3 normal, SphericalHarmonic sh) {
     return max(result, vec3(0.0));
 }
 
-vec3 GetWorldPos(vec2 uv) {
-    float depth = texture(uDepthTexture, uv).r;
-    vec4 clipSpacePos = vec4(uv * 2.0 - 1.0, depth, 1.0);
+vec3 GetWorldPos(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
     vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
     return worldSpacePos.xyz / worldSpacePos.w;
 }
 
-vec3 GetProbeNormal(ivec2 probeCoord) {
-    return texelFetch(uProbeNormals, probeCoord, 0).xyz;
-}
-
-vec3 GetProbeWorldPos(ivec2 probeCoord) {
-    float depth = texelFetch(uProbeDepths, probeCoord, 0).r;
-    vec2 uv = (vec2(probeCoord * SCREEN_PROBE_GRID_SIZE) + (float(SCREEN_PROBE_GRID_SIZE) * 0.5)) / vec2(textureSize(uDepthTexture, 0));
-
-    vec4 clipSpacePos = vec4(uv * 2.0 - 1.0, depth, 1.0);
-    vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
-    return worldSpacePos.xyz / worldSpacePos.w;
-}
-
-layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 void main() {
     ivec2 pixelCoord = ivec2(gl_GlobalInvocationID.xy);
     ivec2 screenSize = imageSize(outRadiance);
@@ -79,18 +65,31 @@ void main() {
 
     vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(screenSize);
 
-    vec3 sampleNormal = texture(uNormalTexture, uv).xyz;
-    vec3 sampleWorldPos = GetWorldPos(uv);
+    float depth = texture(uDepthTexture, uv).r;
+
+    if (depth >= 0.99999) {
+        imageStore(outRadiance, pixelCoord, vec4(0.0));
+        return;
+    }
+
+    vec3 sampleNormal = normalize(texture(uNormalTexture, uv).xyz);
+
+    if (dot(sampleNormal, sampleNormal) < 0.5) {
+        imageStore(outRadiance, pixelCoord, vec4(0.0));
+        return;
+    }
+
+    vec3 sampleWorldPos = GetWorldPos(uv, depth);
 
     vec2 gridPosition = vec2(pixelCoord) / float(SCREEN_PROBE_GRID_SIZE);
-    ivec2 gridCoord = ivec2(floor(gridPosition - 0.5));
-    vec2 fractionalCoord = fract(gridPosition - 0.5);
+    ivec2 gridCoord = ivec2(floor(gridPosition));
+    vec2 fractionalCoord = fract(gridPosition);
 
-    ivec2 maxProbeCoord = textureSize(uProbeDepths, 0) - ivec2(1);
-    ivec2 shGridSize = textureSize(uProbeDepths, 0);
-
+    vec3 viewDir = normalize(uCamera.CameraPos.xyz - sampleWorldPos);
     float distToCamera = length(sampleWorldPos - uCamera.CameraPos.xyz);
-    float dynamicDepthThreshold = max(distToCamera * 0.08, 0.05);
+    float NdotV = max(0.15, abs(dot(sampleNormal, viewDir)));
+
+    float dynamicDepthThreshold = max(0.02, (0.0015 * distToCamera * float(SCREEN_PROBE_GRID_SIZE)) / NdotV);
 
     vec3 totalRadiance = vec3(0.0);
     float totalWeight = 0.0;
@@ -98,18 +97,34 @@ void main() {
     vec3 fallbackRadiance = vec3(0.0);
     float fallbackWeight = 0.0;
 
+    uint maxValidProbeIndex = probeSH.length() - 1u;
+
     for (int y = 0; y <= 1; y++) {
         for (int x = 0; x <= 1; x++) {
-            ivec2 probeCoord = clamp(gridCoord + ivec2(x, y), ivec2(0), maxProbeCoord);
+            ivec2 probeGridCoord = gridCoord + ivec2(x, y);
+            ivec2 probePixelCoord = clamp(probeGridCoord * SCREEN_PROBE_GRID_SIZE, ivec2(0), screenSize - ivec2(1));
 
-            vec3 probeWorldPos = GetProbeWorldPos(probeCoord);
-            vec3 probeNormal = GetProbeNormal(probeCoord);
+            uint probeIdPacked = texelFetch(uProbeIndirectionMap, probePixelCoord, 0).r;
+
+            if (probeIdPacked == 0u) {
+                continue;
+            }
+
+            uint probeId = probeIdPacked - 1u;
+
+            if (probeId > maxValidProbeIndex) {
+                continue;
+            }
+
+            float probeDepth = texelFetch(uDepthTexture, probePixelCoord, 0).r;
+            vec2 probeUV = (vec2(probePixelCoord) + 0.5) / vec2(screenSize);
+            vec3 probeWorldPos = GetWorldPos(probeUV, probeDepth);
+            vec3 probeNormal = normalize(texelFetch(uNormalTexture, probePixelCoord, 0).xyz);
 
             vec2 bilinearWeights = mix(1.0 - fractionalCoord, fractionalCoord, vec2(x, y));
             float screenWeight = bilinearWeights.x * bilinearWeights.y;
 
-            int probeIndex = probeCoord.y * shGridSize.x + probeCoord.x;
-            SphericalHarmonic sh = probeSH[probeIndex];
+            SphericalHarmonic sh = probeSH[probeId];
             vec3 probeRadiance = EvalSHIrradiance(sampleNormal, sh);
 
             fallbackRadiance += probeRadiance * screenWeight;
@@ -138,8 +153,15 @@ void main() {
     vec3 finalRadiance;
     if (totalWeight > 0.0001) {
         finalRadiance = totalRadiance / totalWeight;
+    } else if (fallbackWeight > 0.0001) {
+        finalRadiance = fallbackRadiance / fallbackWeight;
     } else {
-        finalRadiance = fallbackRadiance / max(fallbackWeight, 0.0001);
+        uint directPacked = texelFetch(uProbeIndirectionMap, pixelCoord, 0).r;
+        if (directPacked > 0u && (directPacked - 1u) <= maxValidProbeIndex) {
+            finalRadiance = EvalSHIrradiance(sampleNormal, probeSH[directPacked - 1u]);
+        } else {
+            finalRadiance = vec3(0.0);
+        }
     }
 
     imageStore(outRadiance, pixelCoord, vec4(finalRadiance, 1.0));

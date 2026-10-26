@@ -57,8 +57,6 @@ struct CompositeSettings {
     f32 CameraFar{1000.0f};
 };
 
-
-
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 
 class Graphics : public ILayer {
@@ -93,8 +91,6 @@ public:
         return mRenderGraph.GetTexture(mGMotionHandle, frameIndex);
     }
 
-    AmbientLight GetAmbientLightSettings() const { return mAmbientLight; }
-    void SetAmbientLightSettings(const AmbientLight &ambientLight);
     ShadowMapping *GetShadowMapping() { return &mShadowMapping; }
     LightManager &GetLightManager() { return mLightManager; }
 
@@ -160,11 +156,9 @@ private:
 
     LightManager mLightManager;
     std::shared_ptr<ICamera> mCamera{nullptr};
-    AmbientLight mAmbientLight;
     SkySettings mSkySettings;
     DirectionalLightComponent *mSkyDirectionalLight{nullptr};
 
-    std::unique_ptr<UniformBuffer<AmbientLight>> mAmbientLightUniformBuffer;
     std::shared_ptr<Pipeline> mSkyPipeline;
     std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;

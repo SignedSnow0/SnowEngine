@@ -126,6 +126,7 @@ struct PassNode {
     std::vector<ResourceAccess> TextureAccesses;
     std::vector<ResourceAccess> BufferAccesses;
     std::vector<PassID> Consumers;
+    std::vector<PassID> Producers;
 
     std::vector<ResourceID> ColorOutputs;
     std::optional<ResourceID> DepthOutput;
