@@ -42,13 +42,11 @@ void SettingsPanel::Render() {
                              0.01f, 0.0, FLT_MAX, 0, "%.3f");
 
             const char *debugViews[] = {"Final",
-                                        "Motion Vectors",
-                                        "Albedo (G-Buffer)",
-                                        "Normal (G-Buffer)",
-                                        "G-Buffer Depth",
-                                        "Scene Color",
-                                        "Scene Depth",
-                                        "Bloom",
+                                        "Motion",
+                                        "Albedo",
+                                        "Normal",
+                                        "Metallic/Roughness/AO",
+                                        "Emissive",
                                         "Indirect Light"};
             static_assert(
                 IM_ARRAYSIZE(debugViews) ==
@@ -62,6 +60,27 @@ void SettingsPanel::Render() {
                 static_cast<::i32>(SnowEngine::CompositeDebugView::Motion)) {
                 Controls::Scalar("Motion Scale", compositeSettings.MotionScale,
                                  20.0f, 0.5f, 0.0f, FLT_MAX, 0, "%.1f");
+            }
+            if (compositeSettings.DebugView ==
+                static_cast<::i32>(
+                    SnowEngine::CompositeDebugView::MetallicRoughnessAo)) {
+                bool showAO = compositeSettings.ShowAOMetalnessRoughness.x != 0;
+                bool showMetalness =
+                    compositeSettings.ShowAOMetalnessRoughness.y != 0;
+                bool showRoughness =
+                    compositeSettings.ShowAOMetalnessRoughness.z != 0;
+                if ( ImGui::Checkbox("Show Ambient Occlusion", &showAO)) {
+                    compositeSettings.ShowAOMetalnessRoughness.x =
+                        showAO ? 1 : 0;
+                }
+                if ( ImGui::Checkbox("Show Metalness", &showMetalness)) {
+                    compositeSettings.ShowAOMetalnessRoughness.y =
+                        showMetalness ? 1 : 0;
+                }
+                if ( ImGui::Checkbox("Show Roughness", &showRoughness)) {
+                    compositeSettings.ShowAOMetalnessRoughness.z =
+                        showRoughness ? 1 : 0;
+                }
             }
             graphics->SetCompositeSettings(compositeSettings);
         }

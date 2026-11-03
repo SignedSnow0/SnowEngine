@@ -47,7 +47,7 @@ void main() {
     vec3 pixelWorldPos = GetWorldPos(uv, depth);
     vec3 pixelNormal = texelFetch(gNormalTexture, ivec2(pixelCoord), 0).xyz;
 
-    if (dot(pixelNormal, pixelNormal) < 0.5) {
+    if (dot(pixelNormal, pixelNormal) < 0.1) {
         imageStore(uProbeIndirectionMapOut, ivec2(pixelCoord), uvec4(0u));
         return;
     }

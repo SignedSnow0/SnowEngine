@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Core/Types.h"
+#include "Graphics/DrawBufferSet.hpp"
 #include "Graphics/Mesh.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/Types.h"
@@ -74,10 +75,7 @@ private:
     std::unique_ptr<StorageBuffer<MeshBufferAddresses>> mAddressBuffer;
     std::vector<MeshBuffers> mMeshes;
 
-    std::vector<std::shared_ptr<StorageBuffer<MeshDrawInstance>>>
-        mInstanceBuffers;
-    std::vector<std::unique_ptr<IndirectBuffer<MeshTasksIndirectCommand>>>
-        mIndirectBuffers;
+    DrawBufferSet<MeshDrawInstance, MeshTasksIndirectCommand> mDrawBuffers;
 
     static MeshManager *sInstance;
 };

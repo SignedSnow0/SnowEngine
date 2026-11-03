@@ -56,7 +56,6 @@ void FillIndirectBuffers(
     IndirectBuffer<MeshTasksIndirectCommand> *indirectBuffer,
     std::vector<PipelineBatch> &outBatches) {
     u32 drawCount = static_cast<u32>(drawData.size());
-
     std::vector<MeshDrawInstance> instances(drawCount);
     std::vector<MeshTasksIndirectCommand> commands(drawCount);
     for (u32 i = 0; i < drawCount; i++) {
@@ -132,43 +131,20 @@ void Graphics::OnAttach() {
 
     mGI.OnAttach(Application::Get()->GetSurface()->GetImageCount());
 
-    Asset<Shader> skyVertexShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/sky.vert", ShaderStage::Vertex);
-    Asset<Shader> skyFragmentShader = AssetLoader::LoadShader(
-        "SnowEngine/assets/shaders/sky.frag", ShaderStage::Fragment);
-
-    PipelineSettings skySettings{};
-    skySettings.CullMode = CullMode::None;
-    skySettings.DepthTest = DepthTest::LessEqual;
-    skySettings.DepthWrite = DepthWrite::None;
-    skySettings.VertexDescription = {};
-
-    PipelineDynamicInfo dynamicInfo{
-        .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
-        .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
-    };
-
-    Pipeline *skyPipeline = Pipeline::CreateDynamic(
-        {skyVertexShader, skyFragmentShader}, dynamicInfo, skySettings);
-    mSkyPipeline = std::shared_ptr<Pipeline>(std::move(skyPipeline));
-
     mSkyUniformBuffer = std::unique_ptr<UniformBuffer<SkySettings>>(
         UniformBuffer<SkySettings>::Create());
-    mSkyDescriptorSet = std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
-        mSkyPipeline.get(), 0,
-        Application::Get()->GetSurface()->GetImageCount()));
-
-    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
-         i++) {
-        mSkyDescriptorSet->BindUniformBuffer("Settings",
-                                             mSkyUniformBuffer.get(), i);
-    }
 
     Asset<Shader> compositeShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/composite.comp", ShaderStage::Compute);
 
     mCompositePipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(compositeShader));
+
+    Asset<Shader> pbrShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/pbrDeferred.comp", ShaderStage::Compute);
+
+    mPbrPipeline =
+        std::shared_ptr<ComputePipeline>(ComputePipeline::Create(pbrShader));
 
     for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
          i++) {
@@ -207,6 +183,7 @@ void Graphics::OnUpdate(f32 dt) {
 
     FragmentCameraData cameraFrag{
         .View = mCamera->GetViewMatrix(),
+        .InverseViewProjection = glm::inverse(cameraData.ViewProj),
         .Position = mCamera->GetPosition(),
     };
     mCameraFragUniformBuffers[frameIndex]->Update(&cameraFrag);
@@ -278,6 +255,8 @@ void Graphics::RebuildRenderGraph() {
         RenderGraph::ResourceID normal;
         RenderGraph::ResourceID motion;
         RenderGraph::ResourceID depth;
+        RenderGraph::ResourceID metallicRoughnessAo;
+        RenderGraph::ResourceID emissive;
         uvec2 extent;
         Asset<Pipeline> pipeline{};
     };
@@ -298,6 +277,14 @@ void Graphics::RebuildRenderGraph() {
             passData.depth = builder.CreateTexture(
                 "GPassDepth",
                 {.Size = uvec3(extent, 1), .Format = ImageFormat::D32_SFLOAT});
+            passData.metallicRoughnessAo = builder.CreateTexture(
+                "GPassMetallicRoughnessAo",
+                {.Size = uvec3(extent, 1),
+                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
+            passData.emissive = builder.CreateTexture(
+                "GPassEmissive", {.Size = uvec3(extent, 1),
+                                  .Format = ImageFormat::R16G16B16A16_SFLOAT});
+
             builder.WriteTexture(passData.color,
                                  RenderGraph::ResourceUsage::ColorAttachment);
             builder.WriteTexture(passData.normal,
@@ -307,6 +294,10 @@ void Graphics::RebuildRenderGraph() {
             builder.WriteTexture(
                 passData.depth,
                 RenderGraph::ResourceUsage::DepthStencilAttachment);
+            builder.WriteTexture(passData.metallicRoughnessAo,
+                                 RenderGraph::ResourceUsage::ColorAttachment);
+            builder.WriteTexture(passData.emissive,
+                                 RenderGraph::ResourceUsage::ColorAttachment);
 
             passData.extent = extent;
 
@@ -314,6 +305,8 @@ void Graphics::RebuildRenderGraph() {
             mGNormalHandle = passData.normal;
             mGMotionHandle = passData.motion;
             mGDepthHandle = passData.depth;
+            mGMetallicRoughnessAoHandle = passData.metallicRoughnessAo;
+            mGEmissiveHandle = passData.emissive;
 
             Asset<Shader> gPassTaskShader = AssetLoader::LoadShader(
                 "SnowEngine/assets/shaders/meshletCuller.task",
@@ -331,9 +324,13 @@ void Graphics::RebuildRenderGraph() {
                     {gPassTaskShader, gPassMeshShader, gPassFragmentShader},
                     {
                         .ColorAttachmentFormats =
-                            {ImageFormat::R16G16B16A16_SFLOAT,
-                             ImageFormat::R16G16B16A16_SFLOAT,
-                             ImageFormat::R16G16B16A16_SFLOAT},
+                            {
+                                ImageFormat::R16G16B16A16_SFLOAT,
+                                ImageFormat::R16G16B16A16_SFLOAT,
+                                ImageFormat::R16G16B16A16_SFLOAT,
+                                ImageFormat::R16G16B16A16_SFLOAT,
+                                ImageFormat::R16G16B16A16_SFLOAT,
+                            },
                         .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
                     });
                 passData.pipeline = AssetLoader::LoadPipeline(
@@ -359,6 +356,16 @@ void Graphics::RebuildRenderGraph() {
                         {
                             .Image = ctx.GetTexture(passData.motion).get(),
                             .ClearValue = {{0.0f, 0.0f, 0.0f, 0.0f}},
+                        },
+                        {
+                            .Image =
+                                ctx.GetTexture(passData.metallicRoughnessAo)
+                                    .get(),
+                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
+                        },
+                        {
+                            .Image = ctx.GetTexture(passData.emissive).get(),
+                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
                         }},
                     .DepthTarget{
                         .Image = ctx.GetTexture(passData.depth).get(),
@@ -499,172 +506,57 @@ void Graphics::RebuildRenderGraph() {
             mCascadeDataUniformBuffers[frameIndex]->Update(&cascadeData);
         });
 
-    struct ScenePassData {
+    struct DeferredLightingPassData {
         RenderGraph::ResourceID color;
-        RenderGraph::ResourceID depth;
         uvec2 extent;
     };
 
-    mRenderGraph.AddPass<ScenePassData>(
-        "Scene", RenderGraph::PassType::Graphics,
+    mRenderGraph.AddPass<DeferredLightingPassData>(
+        "Pbr (Deferred)", RenderGraph::PassType::Compute,
         [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       ScenePassData &passData) {
+                       DeferredLightingPassData &passData) {
             passData.color = builder.CreateTexture(
                 "SceneColor", {.Size = uvec3(extent, 1),
                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
-            passData.depth = builder.CreateTexture(
-                "SceneDepth",
-                {.Size = uvec3(extent, 1), .Format = ImageFormat::D32_SFLOAT});
+
+            builder.ReadTexture(mGColorHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGMetallicRoughnessAoHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGEmissiveHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mShadowMapHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
+            // The lighting pass is a compute pass: declare the target as a
+            // compute write only. Declaring a color-attachment use first
+            // would create the image without VK_IMAGE_USAGE_STORAGE_BIT.
             builder.WriteTexture(passData.color,
-                                 RenderGraph::ResourceUsage::ColorAttachment);
-            builder.WriteTexture(
-                passData.depth,
-                RenderGraph::ResourceUsage::DepthStencilAttachment);
-            passData.extent = extent;
+                                 RenderGraph::ResourceUsage::ComputeWrite);
+
             mSceneColorHandle = passData.color;
-            mSceneDepthHandle = passData.depth;
+
+            passData.extent = extent;
         },
-        [this](ScenePassData &passData, const RenderGraph::ExecuteContext &ctx,
+        [this](DeferredLightingPassData &passData,
+               const RenderGraph::ExecuteContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
-            auto scene = Application::Get()->GetActiveScene();
 
-            cmd->BeginRendering(
-                {
-                    .ColorTargets{{
-                        .Image = ctx.GetTexture(passData.color).get(),
-                        .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                    }},
-                    .DepthTarget{.Image = ctx.GetTexture(passData.depth).get(),
-                                 .ClearValue = {{1.0f, 0}}},
-                },
-                passData.extent);
+            mLightingDescriptorSet->BindImage(
+                "uOutputImage", ctx.GetTexture(passData.color).get(),
+                frameIndex, ImageLayout::General);
 
-            std::vector<DrawData> drawData;
-            scene->ForEach<TransformComponent, ModelComponent>(
-                [&](Entity entity, const TransformComponent &transform,
-                    const ModelComponent &model) {
-                    const mat4 currentModel = transform.Model();
-                    const mat4 transposeInverse =
-                        glm::transpose(glm::inverse(currentModel));
-                    mat4 prevModel = currentModel;
-                    auto prevIt = mPrevModelMatrices.find(
-                        static_cast<u32>(entity.GetHandle()));
-                    if (prevIt != mPrevModelMatrices.end()) {
-                        prevModel = prevIt->second;
-                    }
-                    auto modelDrawData = ModelVisitor::TraverseModel<DrawData>(
-                        model.Model, [&](const Asset<Model> &model) {
-                            std::vector<DrawData> result;
-                            for (u32 i{0}; i < model->Meshes().size(); i++) {
-                                const auto &mesh = model->Meshes()[i];
-                                const auto &material = model->Materials()[i];
-                                const auto &pipeline = material->GetPipeline();
+            mPbrPipeline->Bind(cmd);
 
-                                DrawData data{
-                                    .pipeline = pipeline,
-                                    .material = material,
-                                    .mesh = mesh,
-                                    .model = currentModel,
-                                    .transposeInverseModel = transposeInverse,
-                                    .prevModel = prevModel,
-                                };
-                                result.push_back(data);
-                            }
-                            return result;
-                        });
+            mPbrPipeline->BindDescriptorSet(cmd, mLightingDescriptorSet);
 
-                    drawData.insert(drawData.end(), modelDrawData.begin(),
-                                    modelDrawData.end());
-                });
-
-            if (!drawData.empty()) {
-                SortDrawData(drawData);
-
-                u32 drawCount = static_cast<u32>(drawData.size());
-                u32 imageCount =
-                    Application::Get()->GetSurface()->GetImageCount();
-                MeshManager::Get().EnsureIndirectCapacity(
-                    frameIndex, imageCount, drawCount);
-
-                std::vector<PipelineBatch> batches;
-                FillIndirectBuffers(
-                    drawData, MeshManager::Get().GetInstanceBuffer(frameIndex),
-                    MeshManager::Get().GetIndirectBuffer(frameIndex), batches);
-
-                StorageBuffer<MeshBufferAddresses> *meshAddresses =
-                    MeshManager::Get().GetAddressBuffer();
-
-                for (const PipelineBatch &batch : batches) {
-                    std::shared_ptr<DescriptorSet> unified =
-                        MaterialManager::Get().GetOrCreateDescriptorSet(
-                            batch.pipeline);
-
-                    batch.pipeline->Bind(cmd, passData.extent, {0, 0});
-
-                    unified->BindUniformBuffer(
-                        "Camera", mCameraUniformBuffers[frameIndex].get(),
-                        frameIndex);
-
-                    unified->BindUniformBuffer(
-                        "CameraFrag",
-                        mCameraFragUniformBuffers[frameIndex].get(),
-                        frameIndex);
-
-                    mLightManager.BindToDescriptorSet(
-                        unified, frameIndex, "DirectionalLights", "PointLights",
-                        "SpotLights");
-
-                    unified->BindUniformBuffer(
-                        "CascadeData",
-                        mCascadeDataUniformBuffers[frameIndex].get(),
-                        frameIndex);
-
-                    unified->BindTexture(
-                        "uShadowMap", mShadowMapTextures[frameIndex].get(),
-                        frameIndex, ImageLayout::ShaderReadOnly);
-
-                    unified->BindStorageBuffer(
-                        "DrawInstances", 0,
-                        MeshManager::Get().GetInstanceBuffer(frameIndex),
-                        frameIndex, batch.start, batch.count);
-
-                    if (meshAddresses) {
-                        unified->BindStorageBuffer("MeshAddresses",
-                                                   meshAddresses, frameIndex);
-                    }
-
-                    if (frameIndex < mTaskCameraBuffers.size()) {
-                        unified->BindUniformBuffer(
-                            "TaskCamera", mTaskCameraBuffers[frameIndex].get(),
-                            frameIndex);
-                    }
-
-                    if (frameIndex < mLightCountsBuffers.size()) {
-                        unified->BindUniformBuffer(
-                            "LightCounts",
-                            mLightCountsBuffers[frameIndex].get(), frameIndex);
-                    }
-
-                    batch.pipeline->BindDescriptorSet(cmd, unified, frameIndex);
-
-                    cmd->DrawMeshTasksIndirect(
-                        *MeshManager::Get().GetIndirectBuffer(frameIndex),
-                        batch.count,
-                        static_cast<u64>(batch.start) *
-                            sizeof(MeshTasksIndirectCommand));
-                }
-            }
-
-            mSkyPipeline->Bind(cmd, passData.extent, {0, 0});
-
-            mSkyPipeline->BindDescriptorSet(cmd, mSkyDescriptorSet, frameIndex);
-
-            cmd->Draw(3);
-
-            cmd->EndRendering();
+            u32 groupCountX = (passData.extent.x + 15) / 16;
+            u32 groupCountY = (passData.extent.y + 15) / 16;
+            mPbrPipeline->Dispatch(cmd, uvec3(groupCountX, groupCountY, 1));
         });
 
     struct BloomPassData {};
@@ -703,8 +595,6 @@ void Graphics::RebuildRenderGraph() {
 
             builder.ReadTexture(mSceneColorHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mSceneDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mBloomHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGColorHandle,
@@ -713,9 +603,11 @@ void Graphics::RebuildRenderGraph() {
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGMotionHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGI.GetGatherRadianceHandle(),
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGMetallicRoughnessAoHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGEmissiveHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
 
             builder.WriteTexture(mCompositeHandle,
@@ -764,8 +656,9 @@ void Graphics::RebuildRenderGraph() {
     mMotionTextures.resize(imageCount);
     mGColorTextures.resize(imageCount);
     mGNormalTextures.resize(imageCount);
+    mGMetallicRoughnessAoTextures.resize(imageCount);
+    mGEmissiveTextures.resize(imageCount);
     mGDepthTextures.resize(imageCount);
-    mSceneDepthTextures.resize(imageCount);
     for (u32 i = 0; i < imageCount; ++i) {
         mSceneTextures[i] = std::make_shared<Texture>(
             mRenderGraph.GetTexture(mSceneColorHandle, i));
@@ -790,15 +683,65 @@ void Graphics::RebuildRenderGraph() {
             mRenderGraph.GetTexture(mGNormalHandle, i));
 
         mGDepthTextures[i] = std::make_shared<Texture>(
-            mRenderGraph.GetTexture(mGDepthHandle, i));
+            mRenderGraph.GetTexture(mGDepthHandle, i),
+            ImageSampler::Create(AddressMode::ClampToEdge, FilterMode::Nearest,
+                                 BorderColor::OpaqueBlack, CompareOp::Always));
 
-        mSceneDepthTextures[i] = std::make_shared<Texture>(
-            mRenderGraph.GetTexture(mSceneDepthHandle, i));
+        mGMetallicRoughnessAoTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGMetallicRoughnessAoHandle, i));
+        mGEmissiveTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGEmissiveHandle, i));
     }
 
     mBloomPass.Setup(mSceneTextures, mBloomTextures, extent);
 
     mGI.Rebuild(imageCount, mRenderGraph, mLightManager, mLightCountsBuffers);
+
+    mLightingDescriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(mPbrPipeline.get(), 0, imageCount));
+
+    for (u32 i = 0; i < imageCount; ++i) {
+        mLightingDescriptorSet->BindUniformBuffer(
+            "CameraData", mCameraFragUniformBuffers[i].get(), i);
+
+        mLightingDescriptorSet->BindUniformBuffer(
+            "CascadeData", mCascadeDataUniformBuffers[i].get(), i);
+
+        if (i < mLightCountsBuffers.size()) {
+            mLightingDescriptorSet->BindUniformBuffer(
+                "LightCounts", mLightCountsBuffers[i].get(), i);
+        }
+
+        mLightManager.BindToDescriptorSet(mLightingDescriptorSet, i,
+                                          "DirectionalLights", "PointLights",
+                                          "SpotLights");
+
+        mLightingDescriptorSet->BindUniformBuffer("Settings",
+                                                  mSkyUniformBuffer.get(), i);
+
+        mLightingDescriptorSet->BindTexture("uShadowMap",
+                                            mShadowMapTextures[i].get(), i,
+                                            ImageLayout::ShaderReadOnly);
+
+        mLightingDescriptorSet->BindTexture("uGAlbedo",
+                                            mGColorTextures[i].get(), i,
+                                            ImageLayout::ShaderReadOnly);
+
+        mLightingDescriptorSet->BindTexture("uGNormal",
+                                            mGNormalTextures[i].get(), i,
+                                            ImageLayout::ShaderReadOnly);
+
+        mLightingDescriptorSet->BindTexture(
+            "uGMetallicRoughnessAo", mGMetallicRoughnessAoTextures[i].get(), i,
+            ImageLayout::ShaderReadOnly);
+
+        mLightingDescriptorSet->BindTexture("uGEmissive",
+                                            mGEmissiveTextures[i].get(), i,
+                                            ImageLayout::ShaderReadOnly);
+
+        mLightingDescriptorSet->BindTexture("uGDepth", mGDepthTextures[i].get(),
+                                            i, ImageLayout::ShaderReadOnly);
+    }
 
     mCompositeDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mCompositePipeline.get(), 0, imageCount));
@@ -827,12 +770,13 @@ void Graphics::RebuildRenderGraph() {
                                              mGNormalTextures[i].get(), i,
                                              ImageLayout::ShaderReadOnly);
 
-        mCompositeDescriptorSet->BindTexture("uGDepthTexture",
-                                             mGDepthTextures[i].get(), i,
-                                             ImageLayout::ShaderReadOnly);
+        mCompositeDescriptorSet->BindTexture(
+            "uMetallicRoughnessAoTexture",
+            mGMetallicRoughnessAoTextures[i].get(), i,
+            ImageLayout::ShaderReadOnly);
 
-        mCompositeDescriptorSet->BindTexture("uSceneDepthTexture",
-                                             mSceneDepthTextures[i].get(), i,
+        mCompositeDescriptorSet->BindTexture("uEmissiveTexture",
+                                             mGEmissiveTextures[i].get(), i,
                                              ImageLayout::ShaderReadOnly);
 
         mCompositeDescriptorSet->BindImage(

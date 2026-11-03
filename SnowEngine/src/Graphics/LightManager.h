@@ -32,10 +32,10 @@ public:
     u32 GetSpotLightCount() const;
 
     /**
-     * @brief Bumped whenever ChangeScene recreates the light buffers.
+     * @brief Bumped whenever ChangeScene resets the light buffers.
      *
-     * Lets consumers that bound the buffers once know when the bound
-     * descriptors have gone stale.
+     * Lets consumers that bound the buffers once know when the contents
+     * have been invalidated.
      * TODO: Directly use the event
      */
     u32 GetGeneration() const { return mGeneration; }

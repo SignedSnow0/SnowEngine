@@ -212,6 +212,11 @@ public:
         mCount--;
     }
 
+    /**
+     * @brief Removes all elements without changing the buffer capacity.
+     */
+    void Clear() { mCount = 0; }
+
     u64 GetDeviceAddress() const { return mImpl->GetDeviceAddress(); }
 
     /**

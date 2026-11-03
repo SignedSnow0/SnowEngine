@@ -72,7 +72,7 @@ void main() {
         return;
     }
 
-    vec3 sampleNormal = normalize(texture(uNormalTexture, uv).xyz);
+    vec3 sampleNormal = texture(uNormalTexture, uv).xyz;
 
     if (dot(sampleNormal, sampleNormal) < 0.5) {
         imageStore(outRadiance, pixelCoord, vec4(0.0));
@@ -89,7 +89,7 @@ void main() {
     float distToCamera = length(sampleWorldPos - uCamera.CameraPos.xyz);
     float NdotV = max(0.15, abs(dot(sampleNormal, viewDir)));
 
-    float dynamicDepthThreshold = max(0.02, (0.0015 * distToCamera * float(SCREEN_PROBE_GRID_SIZE)) / NdotV);
+    float dynamicDepthThreshold = max(0.03, (0.002 * distToCamera * float(SCREEN_PROBE_GRID_SIZE)) / NdotV);
 
     vec3 totalRadiance = vec3(0.0);
     float totalWeight = 0.0;
@@ -119,7 +119,7 @@ void main() {
             float probeDepth = texelFetch(uDepthTexture, probePixelCoord, 0).r;
             vec2 probeUV = (vec2(probePixelCoord) + 0.5) / vec2(screenSize);
             vec3 probeWorldPos = GetWorldPos(probeUV, probeDepth);
-            vec3 probeNormal = normalize(texelFetch(uNormalTexture, probePixelCoord, 0).xyz);
+            vec3 probeNormal = texelFetch(uNormalTexture, probePixelCoord, 0).xyz;
 
             vec2 bilinearWeights = mix(1.0 - fractionalCoord, fractionalCoord, vec2(x, y));
             float screenWeight = bilinearWeights.x * bilinearWeights.y;

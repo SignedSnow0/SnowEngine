@@ -41,11 +41,9 @@ enum class CompositeDebugView : i32 {
     Motion = 1,
     Albedo = 2,
     Normal = 3,
-    GDepth = 4,
-    SceneColor = 5,
-    SceneDepth = 6,
-    Bloom = 7,
-    Indirect = 8,
+    MetallicRoughnessAo = 4,
+    Emissive = 5,
+    Indirect = 6,
 };
 
 struct CompositeSettings {
@@ -55,6 +53,8 @@ struct CompositeSettings {
     f32 MotionScale{20.0f};
     f32 CameraNear{0.1f};
     f32 CameraFar{1000.0f};
+    vec2 _padding{0.0f, 0.0f};
+    ivec3 ShowAOMetalnessRoughness{1, 1, 1};
 };
 
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
@@ -107,6 +107,7 @@ private:
 
     struct FragmentCameraData {
         mat4 View;
+        mat4 InverseViewProjection;
         vec3 Position;
     };
 
@@ -122,7 +123,6 @@ private:
 
     RenderGraph::RenderGraph mRenderGraph;
     RenderGraph::ResourceID mSceneColorHandle{0};
-    RenderGraph::ResourceID mSceneDepthHandle{0};
     RenderGraph::ResourceID mShadowMapHandle{0};
     RenderGraph::ResourceID mBloomHandle{0};
     RenderGraph::ResourceID mCompositeHandle{0};
@@ -131,6 +131,8 @@ private:
     RenderGraph::ResourceID mGNormalHandle{0};
     RenderGraph::ResourceID mGMotionHandle{0};
     RenderGraph::ResourceID mGDepthHandle{0};
+    RenderGraph::ResourceID mGMetallicRoughnessAoHandle{0};
+    RenderGraph::ResourceID mGEmissiveHandle{0};
 
     mat4 mPrevViewProj{1.0f};
     mat4 mCurrentViewProj{1.0f};
@@ -159,8 +161,7 @@ private:
     SkySettings mSkySettings;
     DirectionalLightComponent *mSkyDirectionalLight{nullptr};
 
-    std::shared_ptr<Pipeline> mSkyPipeline;
-    std::shared_ptr<DescriptorSet> mSkyDescriptorSet;
+    std::shared_ptr<DescriptorSet> mLightingDescriptorSet;
     std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
     std::vector<std::shared_ptr<Texture>> mSceneTextures;
 
@@ -171,9 +172,11 @@ private:
     std::vector<std::shared_ptr<Texture>> mGColorTextures;
     std::vector<std::shared_ptr<Texture>> mGNormalTextures;
     std::vector<std::shared_ptr<Texture>> mGDepthTextures;
-    std::vector<std::shared_ptr<Texture>> mSceneDepthTextures;
+    std::vector<std::shared_ptr<Texture>> mGMetallicRoughnessAoTextures;
+    std::vector<std::shared_ptr<Texture>> mGEmissiveTextures;
 
     CompositeSettings mCompositeSettings;
+    std::shared_ptr<ComputePipeline> mPbrPipeline;
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
 

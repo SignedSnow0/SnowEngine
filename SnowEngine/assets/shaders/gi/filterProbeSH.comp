@@ -1,7 +1,7 @@
 #version 460
 
 const int SCREEN_PROBE_GRID_SIZE = 16;
-const float NORMAL_EXPONENT = 8.0;
+const float NORMAL_EXPONENT = 4.0;
 
 struct SphericalHarmonic {
     vec3 coeff[9];
@@ -54,7 +54,7 @@ void main() {
     vec2 uv = (vec2(probePixelCoord) + 0.5) / vec2(screenSize);
     vec3 probeWorldPos = GetWorldPos(uv, depth);
     vec3 probeNormal =
-        normalize(texelFetch(gNormalTexture, ivec2(probePixelCoord), 0).xyz);
+        texelFetch(gNormalTexture, ivec2(probePixelCoord), 0).xyz;
 
     vec3 viewDir = normalize(uCamera.CameraPos.xyz - probeWorldPos);
     float distToCamera = length(probeWorldPos - uCamera.CameraPos.xyz);
@@ -94,8 +94,7 @@ void main() {
             vec2 neighborUV = (vec2(neighborCoord) + 0.5) / vec2(screenSize);
             vec3 neighborWorldPos = GetWorldPos(neighborUV, neighborDepth);
             vec3 neighborNormal =
-                normalize(texelFetch(gNormalTexture, ivec2(neighborCoord), 0)
-                    .xyz);
+                texelFetch(gNormalTexture, ivec2(neighborCoord), 0).xyz;
 
             float normalWeight =
                 pow(max(0.0, dot(probeNormal, neighborNormal)), NORMAL_EXPONENT);

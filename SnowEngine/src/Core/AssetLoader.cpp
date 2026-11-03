@@ -405,17 +405,20 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
                                     "SnowEngine/assets/shaders/default.mesh",
                                     ShaderStage::Mesh)));
         }
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.frag")) {
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/gBuffers.frag")) {
             fragmentShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/pbr.frag");
+                sShaderPool.Get("SnowEngine/assets/shaders/gBuffers.frag");
         } else {
             fragmentShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/pbr.frag",
+                sShaderPool.Add("SnowEngine/assets/shaders/gBuffers.frag",
                                 std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/pbr.frag",
+                                    "SnowEngine/assets/shaders/gBuffers.frag",
                                     ShaderStage::Fragment)));
         }
 
+        // Rendering is deferred: materials run through the G-buffer pass and
+        // lighting happens in the deferred lighting shader. The pipeline only
+        // carries the material descriptor layout for the G-buffer stage.
         Asset<Pipeline> pipeline = Asset<Pipeline>();
         if (sGraphicsPipelinePool.Contains(
                 "SnowEngine/assets/pipelines/pbr.pipeline")) {
@@ -423,7 +426,14 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
                 "SnowEngine/assets/pipelines/pbr.pipeline");
         } else {
             PipelineDynamicInfo dynamicInfo{
-                .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
+                .ColorAttachmentFormats =
+                    {
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                    },
                 .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
             };
 

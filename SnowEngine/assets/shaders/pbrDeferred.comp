@@ -1,0 +1,356 @@
+#version 460
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+#define CASCADE_COUNT 4
+
+struct DirectionalLight {
+    vec3 Direction;
+    vec3 Color;
+    float Intensity;
+    int ShadowMapIndex;
+};
+
+struct PointLight {
+    vec3 Position;
+    vec3 Color;
+    float Radius;
+    float Intensity;
+    float Falloff;
+};
+
+struct SpotLight {
+    vec3 Position;
+    vec3 Direction;
+    vec3 Color;
+    float InnerCutoff;
+    float OuterCutoff;
+    float Intensity;
+    float Radius;
+    float Falloff;
+};
+
+layout(set = 0, binding = 0) uniform CameraData {
+    mat4 View;
+    mat4 InverseViewProjection;
+    vec3 Position;
+} uCamera;
+
+layout(std430, set = 0, binding = 1) readonly buffer DirectionalLights {
+    DirectionalLight directionalLights[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer PointLights {
+    PointLight pointLights[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer SpotLights {
+    SpotLight spotLights[];
+};
+
+layout(set = 0, binding = 4) uniform sampler2DArray uShadowMap;
+
+layout(set = 0, binding = 5) uniform CascadeData {
+    mat4 LightSpaceMatrices[CASCADE_COUNT];
+    vec4 SplitDepths[CASCADE_COUNT];
+    float CascadeWorldSize[CASCADE_COUNT];
+} uCascades;
+
+layout(set = 0, binding = 6) uniform LightCounts {
+    uint NumDirectionalLights;
+    uint NumPointLights;
+    uint NumSpotLights;
+} uLightCounts;
+
+layout(set = 0, binding = 7) uniform Settings {
+    mat4 InverseViewProjection;
+    vec3 SunDirection;
+    float Time;
+    float SunIntensity;
+} uSky;
+
+layout(set = 0, binding = 8) uniform sampler2D uGAlbedo;
+layout(set = 0, binding = 9) uniform sampler2D uGNormal;
+layout(set = 0, binding = 10) uniform sampler2D uGMetallicRoughnessAo;
+layout(set = 0, binding = 11) uniform sampler2D uGEmissive;
+layout(set = 0, binding = 12) uniform sampler2D uGDepth;
+
+layout(rgba16f, set = 0, binding = 13) uniform writeonly image2D uOutputImage;
+
+const float PI = 3.14159265359;
+const float SKY_DEPTH = 0.999999;
+const mat4 BIAS_MAT = mat4(
+        0.5, 0.0, 0.0, 0.0,
+        0.0, -0.5, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.5, 0.5, 0.0, 1.0
+    );
+
+vec3 FresnelSchlick(float cosTheta, vec3 F0) {
+    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+float DistributionGGX(vec3 N, vec3 H, float roughness) {
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float NdotH = max(dot(N, H), 0.0);
+    float NdotH2 = NdotH * NdotH;
+
+    float denom = (NdotH2 * (a2 - 1.0) + 1.0);
+    return a2 / (PI * denom * denom);
+}
+
+float GeometrySchlickGGX(float NdotV, float roughness) {
+    float r = (roughness + 1.0);
+    float k = (r * r) / 8.0;
+
+    return NdotV / (NdotV * (1.0 - k) + k);
+}
+
+float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness) {
+    float NdotV = max(dot(N, V), 0.0);
+    float NdotL = max(dot(N, L), 0.0);
+    float ggx2 = GeometrySchlickGGX(NdotV, roughness);
+    float ggx1 = GeometrySchlickGGX(NdotL, roughness);
+
+    return ggx1 * ggx2;
+}
+
+vec3 CalculateDirectLight(vec3 L, vec3 V, vec3 N, vec3 radiance, vec3 albedo, float metallic, float roughness, vec3 F0) {
+    vec3 H = normalize(V + L);
+    float NdotL = max(dot(N, L), 0.0);
+
+    if (NdotL <= 0.0) return vec3(0.0);
+
+    float NDF = DistributionGGX(N, H, roughness);
+    float G = GeometrySmith(N, V, L, roughness);
+    vec3 F = FresnelSchlick(max(dot(H, V), 0.0), F0);
+
+    vec3 numerator = NDF * G * F;
+    float denominator = 4.0 * max(dot(N, V), 0.0) * NdotL + 0.0001;
+    vec3 specular = numerator / denominator;
+
+    vec3 kS = F;
+    vec3 kD = (vec3(1.0) - kS) * (1.0 - metallic);
+
+    return (kD * albedo / PI + specular) * radiance * NdotL;
+}
+
+float hash(vec3 p) {
+    p = fract(p * .3183099 + vec3(.1, .2, .3));
+    p *= 17.;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3. - 2. * f);
+
+    float n = mix(
+            mix(mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x),
+                mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
+                mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+            f.z);
+    return n;
+}
+
+float fbm(vec3 p) {
+    float f = 0.;
+    float amp = .5;
+    for (int i = 0; i < 4; i++) {
+        f += amp * noise(p);
+        p *= 2.02;
+        amp *= .5;
+    }
+    return f;
+}
+
+vec3 ComputeSkyColor(vec2 uv) {
+    // uv is top-down (texel 0 is the first image row), while NDC y points up.
+    vec4 ndcPos = vec4(uv.x * 2. - 1., 1. - uv.y * 2., 1., 1.);
+    vec4 worldPos = uSky.InverseViewProjection * ndcPos;
+    vec3 rayDir = normalize(worldPos.xyz / worldPos.w);
+
+    float sunDot = dot(rayDir, normalize(uSky.SunDirection));
+
+    vec3 zenithColor = vec3(.15, .35, .65);
+    vec3 horizonColor = vec3(.68, .82, .95);
+    vec3 groundColor = vec3(.1, .1, .1);
+
+    float upFactor = rayDir.y;
+    vec3 skyColor = mix(horizonColor, zenithColor, max(upFactor, 0.));
+
+    if (upFactor < 0.) {
+        skyColor = mix(horizonColor, groundColor, min(-upFactor * 2., 1.));
+    }
+
+    float sunDisc = smoothstep(.998, .999, sunDot);
+    float sunGlow = pow(max(sunDot, 0.), 32.) * .5;
+    vec3 sunColor =
+        vec3(1., .95, .8) * (sunDisc * 50. + sunGlow) * uSky.SunIntensity;
+    skyColor += sunColor * max(upFactor, 0.);
+
+    if (upFactor > 0.) {
+        vec3 cloudPos = rayDir / (upFactor + .1) * 2.;
+        cloudPos.xz += uSky.Time * .05;
+
+        float cloudDensity = fbm(cloudPos * .7);
+        cloudDensity = smoothstep(.4, .8, cloudDensity);
+
+        vec3 cloudColor = vec3(1.) * (.5 + .5 * max(sunDot, 0.));
+        skyColor = mix(skyColor, cloudColor,
+                cloudDensity * smoothstep(0., .2, upFactor));
+    }
+
+    return skyColor;
+}
+
+float textureProj(vec4 shadowCoord, vec2 offset, uint cascadeIndex, float bias) {
+    float shadow = 1.0;
+
+    if (shadowCoord.z > -1.0 && shadowCoord.z < 1.0) {
+        float dist = texture(uShadowMap, vec3(shadowCoord.st + offset, cascadeIndex)).r;
+        if (shadowCoord.w > 0 && dist < shadowCoord.z - bias) {
+            shadow = 0.3;
+        }
+    }
+    return shadow;
+}
+
+float filterPCF(vec4 sc, uint cascadeIndex, vec3 N, vec3 L)
+{
+    ivec2 texDim = textureSize(uShadowMap, 0).xy;
+
+    float texelWorld = 2.0 * uCascades.CascadeWorldSize[cascadeIndex] / float(texDim.x);
+    float bias = max(texelWorld * 1.5, texelWorld * 10.0 * (1.0 - max(dot(N, L), 0.0)));
+
+    float scale = 0.75;
+    float dx = scale * 1.0 / float(texDim.x);
+    float dy = scale * 1.0 / float(texDim.y);
+
+    float shadowFactor = 0.0;
+    int count = 0;
+    int range = 1;
+
+    for (int x = -range; x <= range; x++) {
+        for (int y = -range; y <= range; y++) {
+            shadowFactor += textureProj(sc, vec2(dx * x, dy * y), cascadeIndex, bias);
+            count++;
+        }
+    }
+    return shadowFactor / count;
+}
+
+vec3 GetWorldPosition(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0,
+            depth, 1.0);
+    vec4 worldPos = uCamera.InverseViewProjection * clipSpacePos;
+    return worldPos.xyz / worldPos.w;
+}
+
+void main() {
+    ivec2 texelCoord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 imageSize = imageSize(uOutputImage);
+    if (texelCoord.x >= imageSize.x || texelCoord.y >= imageSize.y) return;
+
+    vec2 uv = (vec2(texelCoord) + 0.5) / vec2(imageSize);
+
+    float depth = texture(uGDepth, uv).r;
+
+    if (depth >= SKY_DEPTH) {
+        vec3 skyColor = ComputeSkyColor(uv);
+        imageStore(uOutputImage, texelCoord, vec4(skyColor, 1.0));
+        return;
+    }
+
+    vec3 albedo = texture(uGAlbedo, uv).rgb;
+    vec3 textureNormal = texture(uGNormal, uv).rgb;
+    vec4 aoRoughnessMetallic = texture(uGMetallicRoughnessAo, uv);
+    vec3 emissionLight = texture(uGEmissive, uv).rgb;
+
+    float roughness = aoRoughnessMetallic.g;
+    float metallic = aoRoughnessMetallic.b;
+    float ao = aoRoughnessMetallic.r;
+
+    vec3 N = normalize(textureNormal * 2.0 - 1.0);
+
+    vec3 worldPos = GetWorldPosition(uv, depth);
+
+    vec3 V = normalize(uCamera.Position - worldPos);
+
+    vec3 F0 = mix(vec3(0.04), albedo, metallic);
+
+    vec3 Lo = vec3(0.0);
+
+    for (uint i = 0u; i < uLightCounts.NumDirectionalLights; ++i) {
+        DirectionalLight light = directionalLights[i];
+
+        vec3 L = normalize(-light.Direction);
+        vec3 radiance = light.Color * light.Intensity;
+
+        float shadowFactor = 1.0;
+        if (light.ShadowMapIndex >= 0) {
+            uint cascadeIndex = 0;
+            float viewZ = (uCamera.View * vec4(worldPos, 1.0)).z;
+            for (uint i = 0; i < CASCADE_COUNT - 1; ++i) {
+                if (viewZ < uCascades.SplitDepths[i].x) {
+                    cascadeIndex = i + 1;
+                }
+            }
+
+            vec4 shadowCoord = (BIAS_MAT * uCascades.LightSpaceMatrices[cascadeIndex]) * vec4(worldPos, 1.0);
+            shadowCoord /= shadowCoord.w;
+
+            shadowFactor = filterPCF(shadowCoord, cascadeIndex, N, L);
+        }
+
+        Lo += CalculateDirectLight(L, V, N, radiance, albedo, metallic, roughness, F0) * shadowFactor;
+    }
+
+    for (uint i = 0u; i < uLightCounts.NumPointLights; ++i) {
+        PointLight light = pointLights[i];
+
+        vec3 lightDir = light.Position - worldPos;
+        float distance = length(lightDir);
+
+        if (distance > light.Radius) continue;
+
+        vec3 L = normalize(lightDir);
+
+        float attenuation = 1.0 / (distance * distance + 1.0);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff);
+
+        Lo += CalculateDirectLight(L, V, N, radiance, albedo, metallic, roughness, F0);
+    }
+
+    for (uint i = 0u; i < uLightCounts.NumSpotLights; ++i) {
+        SpotLight light = spotLights[i];
+
+        vec3 lightDir = light.Position - worldPos;
+        float distance = length(lightDir);
+
+        if (distance > light.Radius) continue;
+
+        vec3 L = normalize(lightDir);
+
+        float theta = dot(L, normalize(-light.Direction));
+        float epsilon = light.InnerCutoff - light.OuterCutoff;
+        float spotIntensity = clamp((theta - light.OuterCutoff) / epsilon, 0.0, 1.0);
+
+        if (spotIntensity <= 0.0) continue;
+
+        float attenuation = 1.0 / (distance * distance + 1.0);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff) * spotIntensity;
+
+        Lo += CalculateDirectLight(L, V, N, radiance, albedo, metallic, roughness, F0);
+    }
+
+    vec3 ambient = albedo * ao * 0.02;
+    vec3 finalColor = ambient + Lo + emissionLight;
+
+    imageStore(uOutputImage, texelCoord, vec4(finalColor, 1.0));
+}
