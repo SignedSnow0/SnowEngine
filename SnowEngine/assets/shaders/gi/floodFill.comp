@@ -15,6 +15,8 @@ layout(set = 0, binding = 4) uniform CameraFrag {
 layout(push_constant) uniform PushConstants {
     uvec2 screenSize;
     uint stepSize;
+    uint gridJitterX;
+    uint gridJitterY;
 } uPushConstants;
 
 vec3 GetWorldPos(vec2 uv, float depth) {
@@ -64,12 +66,15 @@ void main() {
     float minPlaneError = 1e30;
 
     int step = int(uPushConstants.stepSize);
+    vec2 gridJitter =
+        vec2(uPushConstants.gridJitterX, uPushConstants.gridJitterY);
+    ivec2 baseCell = ivec2(floor(
+        (vec2(pixelCoord) - gridJitter) / float(step)));
 
     for (int dy = -1; dy <= 1; dy++) {
         for (int dx = -1; dx <= 1; dx++) {
-            if (dx == 0 && dy == 0) continue;
-
-            ivec2 neighborPixelCoord = ivec2(pixelCoord) + ivec2(dx, dy) * step;
+            ivec2 neighborPixelCoord =
+                (baseCell + ivec2(dx, dy)) * step + ivec2(gridJitter);
 
             if (neighborPixelCoord.x < 0 || neighborPixelCoord.y < 0 ||
                     neighborPixelCoord.x >= int(uPushConstants.screenSize.x) ||

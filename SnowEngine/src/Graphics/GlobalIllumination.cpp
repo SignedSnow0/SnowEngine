@@ -59,6 +59,12 @@ void GlobalIllumination::OnAttach(u32 imageCount) {
     mEvaluateRadiancePipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(evaluateRadianceShader));
 
+    Asset<Shader> temporalAccumulateShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/gi/temporalAccumulate.comp",
+        ShaderStage::Compute);
+    mTemporalAccumulatePipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(temporalAccumulateShader));
+
     for (u32 i = 0; i < imageCount; ++i) {
         mRayTraceCameraBuffers.push_back(
             std::unique_ptr<UniformBuffer<RayTraceCameraData>>(
@@ -80,6 +86,24 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
         .CameraPos = vec4(camera->GetPosition(), 1.0f),
     };
     mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
+
+    mJitterIndex++;
+    const f32 n = static_cast<f32>(mJitterIndex);
+    const auto fract = [](f32 value) { return value - std::floor(value); };
+
+    f32 gridX = fract(0.5f + 0.7548776662f * n);
+    f32 gridY = fract(0.5f + 0.5698402910f * n);
+    mGridJitter =
+        uvec2(static_cast<u32>(gridX * 16.0f), static_cast<u32>(gridY * 16.0f));
+
+    f32 dirX = fract(0.5f + 0.7548776662f * (n + 0.5f)) - 0.5f;
+    f32 dirY = fract(0.5f + 0.5698402910f * (n + 0.5f)) - 0.5f;
+    mDirectionJitter = vec2(dirX, dirY);
+}
+
+void GlobalIllumination::ResetHistory() {
+    mHistory.Parity = 0;
+    mHistory.Valid = false;
 }
 
 void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
@@ -214,7 +238,10 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                 struct PlaceProbesPushConstants {
                     u32 currentGridSize;
                     u32 maxProbes;
-                } push{passData.gridSize, passData.maxProbes};
+                    u32 gridJitterX;
+                    u32 gridJitterY;
+                } push{passData.gridSize, passData.maxProbes, mGridJitter.x,
+                       mGridJitter.y};
 
                 u32 cellsX = (passData.extent.x + passData.gridSize - 1) /
                              passData.gridSize;
@@ -271,7 +298,10 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             struct FloodFillPushConstants {
                 uvec2 screenSize;
                 u32 stepSize;
-            } push{passData.extent, mSettings.FloodFillStep};
+                u32 gridJitterX;
+                u32 gridJitterY;
+            } push{passData.extent, mSettings.FloodFillStep, mGridJitter.x,
+                   mGridJitter.y};
 
             mFloodFillPipeline->Bind(cmd);
             mFloodFillPipeline->PushConstant(cmd, "PushConstants", &push,
@@ -343,7 +373,10 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                 uvec2 screenSize;
                 u32 atlasTilesX;
                 f32 maxRayDistance;
-            } push{passData.extent, mSettings.ProbesPerAtlasRow, 1000.0f};
+                f32 directionJitterX;
+                f32 directionJitterY;
+            } push{passData.extent, mSettings.ProbesPerAtlasRow, 1000.0f,
+                   mDirectionJitter.x, mDirectionJitter.y};
 
             mRayTracePipeline->Bind(cmd);
             mRayTracePipeline->PushConstant(cmd, "PushConstants", &push,
@@ -387,7 +420,10 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
 
             struct ProjectToSHPushConstants {
                 u32 atlasTilesX;
-            } push{mSettings.ProbesPerAtlasRow};
+                f32 directionJitterX;
+                f32 directionJitterY;
+            } push{mSettings.ProbesPerAtlasRow, mDirectionJitter.x,
+                   mDirectionJitter.y};
 
             mProjectToSHPipeline->Bind(cmd);
             mProjectToSHPipeline->PushConstant(cmd, "PushConstants", &push,
@@ -433,7 +469,13 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                 return;
             }
 
+            struct FilterProbeSHPushConstants {
+                uvec2 gridJitter;
+            } push{mGridJitter};
+
             mFilterProbeSHPipeline->Bind(cmd);
+            mFilterProbeSHPipeline->PushConstant(cmd, "PushConstants", &push,
+                                                 sizeof(push));
             mFilterProbeSHPipeline->BindDescriptorSet(
                 cmd, mFilterProbeSHDescriptorSet);
             mFilterProbeSHPipeline->Dispatch(cmd,
@@ -478,12 +520,83 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                 return;
             }
 
+            struct EvaluateRadiancePushConstants {
+                uvec2 gridJitter;
+            } push{mGridJitter};
+
             mEvaluateRadiancePipeline->Bind(cmd);
+            mEvaluateRadiancePipeline->PushConstant(cmd, "PushConstants", &push,
+                                                    sizeof(push));
             mEvaluateRadiancePipeline->BindDescriptorSet(
                 cmd, mEvaluateRadianceDescriptorSet);
             mEvaluateRadiancePipeline->Dispatch(
                 cmd, uvec2{(passData.extent.x + 15) / 16,
                            (passData.extent.y + 15) / 16});
+        });
+
+    struct TemporalAccumulatePassData {
+        RenderGraph::ResourceID temporalRadiance;
+        uvec2 extent;
+    };
+
+    graph.AddPass<TemporalAccumulatePassData>(
+        "Temporal Accumulate", RenderGraph::PassType::Compute,
+        [this, extent](RenderGraph::RenderGraphBuilder &builder,
+                       TemporalAccumulatePassData &passData) {
+            passData.temporalRadiance = builder.CreateTexture(
+                "TemporalRadiance",
+                {.Size = uvec3(extent, 1),
+                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
+
+            builder.ReadTexture(mGatherRadianceHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGMotionHandle,
+                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.WriteTexture(passData.temporalRadiance,
+                                 RenderGraph::ResourceUsage::ShaderWrite);
+
+            mTemporalRadianceHandle = passData.temporalRadiance;
+            passData.extent = extent;
+        },
+        [this](TemporalAccumulatePassData &passData,
+               const RenderGraph::ExecuteContext &ctx,
+               const std::shared_ptr<CommandBuffer> &cmd) {
+            if (!mTemporalAccumulatePipeline) {
+                return;
+            }
+
+            HistoryState &history = mHistory;
+            if (!history.Images[0] || !history.Images[1]) {
+                return;
+            }
+
+            u32 readIndex = history.Parity;
+            u32 writeIndex = history.Parity ^ 1u;
+
+            history.Images[readIndex]->ChangeLayout(
+                cmd, ImageLayout::ShaderReadOnly);
+            history.Images[writeIndex]->ChangeLayout(cmd, ImageLayout::General);
+
+            struct TemporalPushConstants {
+                u32 historyValid;
+                f32 currentWeight;
+            } push{history.Valid ? 1u : 0u, 0.1f};
+
+            mTemporalAccumulatePipeline->Bind(cmd);
+            mTemporalAccumulatePipeline->PushConstant(cmd, "PushConstants",
+                                                      &push, sizeof(push));
+            mTemporalAccumulatePipeline->BindDescriptorSet(
+                cmd, mTemporalAccumulateDescriptorSets[readIndex]);
+            mTemporalAccumulatePipeline->Dispatch(
+                cmd, uvec2{(passData.extent.x + 15) / 16,
+                           (passData.extent.y + 15) / 16});
+
+            history.Parity = writeIndex;
+            history.Valid = true;
         });
 }
 
@@ -493,6 +606,7 @@ void GlobalIllumination::Rebuild(
         &lightCountsBuffers) {
     mMotionTextures.resize(imageCount);
     mRayAtlasTextures.resize(imageCount);
+    mCurrentRadianceTextures.resize(imageCount);
     mGatherDepthTextures.resize(imageCount);
     mGatherNormalTextures.resize(imageCount);
     mGatherIndirectionTextures.resize(imageCount);
@@ -501,6 +615,8 @@ void GlobalIllumination::Rebuild(
             std::make_shared<Texture>(graph.GetTexture(mGMotionHandle, i));
         mRayAtlasTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mRayAtlasHandle, i));
+        mCurrentRadianceTextures[i] = std::make_shared<Texture>(
+            graph.GetTexture(mGatherRadianceHandle, i));
         mGatherDepthTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mGDepthHandle, i));
         mGatherNormalTextures[i] =
@@ -510,6 +626,23 @@ void GlobalIllumination::Rebuild(
             ImageSampler::Create(AddressMode::ClampToEdge,
                                  FilterMode::Nearest));
     }
+
+    std::shared_ptr<Image> temporalImage =
+        imageCount > 0 ? graph.GetTexture(mTemporalRadianceHandle, 0) : nullptr;
+    if (temporalImage) {
+        uvec2 extent = temporalImage->GetExtent();
+        for (u32 parity = 0; parity < 2; ++parity) {
+            mHistory.Images[parity] = std::shared_ptr<Image>(Image::Create(
+                extent.x, extent.y, ImageFormat::R16G16B16A16_SFLOAT,
+                ImageLayout::General));
+            mHistory.Textures[parity] = std::make_shared<Texture>(
+                mHistory.Images[parity],
+                ImageSampler::Create(AddressMode::ClampToEdge,
+                                     FilterMode::Linear));
+        }
+    }
+    mHistory.Parity = 0;
+    mHistory.Valid = false;
 
     std::vector<std::shared_ptr<Image>> indirection(imageCount);
     std::vector<std::shared_ptr<Image>> errorMask(imageCount);
@@ -681,6 +814,51 @@ void GlobalIllumination::Rebuild(
             "SHBuffer", filteredSHBuffer.get(), i, 0, mSettings.SHBufferSize());
         mEvaluateRadianceDescriptorSet->BindImage(
             "outRadiance", radianceImage.get(), i, ImageLayout::General);
+    }
+
+    for (u32 parity = 0; parity < 2; ++parity) {
+        mTemporalAccumulateDescriptorSets[parity] =
+            std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+                mTemporalAccumulatePipeline.get(), 0, imageCount));
+    }
+
+    for (u32 i = 0; i < imageCount; ++i) {
+        std::shared_ptr<Image> temporalImage =
+            graph.GetTexture(mTemporalRadianceHandle, i);
+        if (!temporalImage || !mCurrentRadianceTextures[i] ||
+            !mHistory.Images[0] || !mHistory.Images[1]) {
+            continue;
+        }
+
+        for (u32 parity = 0; parity < 2; ++parity) {
+            u32 readIndex = parity;
+            u32 writeIndex = parity ^ 1u;
+            DescriptorSet *descriptorSet =
+                mTemporalAccumulateDescriptorSets[parity].get();
+
+            descriptorSet->BindUniformBuffer(
+                "CameraFrag", mRayTraceCameraBuffers[i].get(), i);
+            descriptorSet->BindTexture("uCurrentRadiance",
+                                       mCurrentRadianceTextures[i].get(), i,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("uDepthTexture",
+                                       mGatherDepthTextures[i].get(), i,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("uNormalTexture",
+                                       mGatherNormalTextures[i].get(), i,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("uMotionTexture",
+                                       mMotionTextures[i].get(), i,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("uHistoryRadiance",
+                                       mHistory.Textures[readIndex].get(), i,
+                                       ImageLayout::ShaderReadOnly);
+            descriptorSet->BindImage("outRadiance", temporalImage.get(), i,
+                                     ImageLayout::General);
+            descriptorSet->BindImage("outHistory",
+                                     mHistory.Images[writeIndex].get(), i,
+                                     ImageLayout::General);
+        }
     }
 }
 } // namespace SnowEngine

@@ -1,0 +1,86 @@
+#version 460
+
+layout(set = 0, binding = 0) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+    vec4 CameraPos;
+} uCamera;
+
+layout(set = 0, binding = 1) uniform sampler2D uCurrentRadiance;
+layout(set = 0, binding = 2) uniform sampler2D uDepthTexture;
+layout(set = 0, binding = 3) uniform sampler2D uNormalTexture;
+layout(set = 0, binding = 4) uniform sampler2D uMotionTexture;
+layout(set = 0, binding = 5) uniform sampler2D uHistoryRadiance;
+
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D outRadiance;
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outHistory;
+
+layout(push_constant) uniform PushConstants {
+    uint historyValid;
+    float currentWeight;
+} uPushConstants;
+
+vec3 GetWorldPos(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
+    return worldSpacePos.xyz / worldSpacePos.w;
+}
+
+layout(local_size_x = 16, local_size_y = 16) in;
+void main() {
+    ivec2 pixelCoord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 screenSize = imageSize(outRadiance);
+
+    if (pixelCoord.x >= screenSize.x || pixelCoord.y >= screenSize.y) {
+        return;
+    }
+
+    vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(screenSize);
+    float depth = texelFetch(uDepthTexture, pixelCoord, 0).r;
+    vec3 sampleNormal = texelFetch(uNormalTexture, pixelCoord, 0).xyz;
+    vec3 currentRadiance = texelFetch(uCurrentRadiance, pixelCoord, 0).rgb;
+
+    if (depth >= 0.99999 || dot(sampleNormal, sampleNormal) < 0.5) {
+        imageStore(outRadiance, pixelCoord, vec4(0.0));
+        imageStore(outHistory, pixelCoord, vec4(0.0));
+        return;
+    }
+
+    vec3 sampleWorldPos = GetWorldPos(uv, depth);
+    float currentDistance = length(sampleWorldPos - uCamera.CameraPos.xyz);
+
+    vec3 result = currentRadiance;
+
+    if (uPushConstants.historyValid != 0u) {
+        vec2 motion = texelFetch(uMotionTexture, pixelCoord, 0).rg;
+        bool motionValid = !any(isnan(motion)) && !any(isinf(motion)) &&
+                all(lessThan(abs(motion), vec2(1.0)));
+
+        vec2 prevUV = uv - motion;
+        bool inBounds = all(greaterThanEqual(prevUV, vec2(0.0))) &&
+                all(lessThan(prevUV, vec2(1.0)));
+
+        if (motionValid && inBounds) {
+            vec4 history = texture(uHistoryRadiance, prevUV);
+
+            float depthTolerance = max(0.02, currentDistance * 0.03);
+            bool depthValid = history.a > 0.0 &&
+                    abs(history.a - currentDistance) < depthTolerance;
+
+            ivec2 prevPixel =
+                clamp(ivec2(prevUV * vec2(screenSize)), ivec2(0),
+                    screenSize - ivec2(1));
+            vec3 prevNormal =
+                texelFetch(uNormalTexture, prevPixel, 0).xyz;
+            bool normalValid = dot(sampleNormal, prevNormal) > 0.85;
+
+            if (depthValid && normalValid) {
+                result = mix(history.rgb, currentRadiance,
+                        clamp(uPushConstants.currentWeight, 0.0, 1.0));
+            }
+        }
+    }
+
+    imageStore(outRadiance, pixelCoord, vec4(result, currentDistance));
+    imageStore(outHistory, pixelCoord, vec4(result, currentDistance));
+}

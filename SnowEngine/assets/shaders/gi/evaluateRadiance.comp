@@ -24,6 +24,10 @@ layout(std430, set = 0, binding = 4) readonly buffer SHBuffer {
 
 layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D outRadiance;
 
+layout(push_constant) uniform PushConstants {
+    uvec2 gridJitter;
+} uPushConstants;
+
 vec3 EvalSHIrradiance(vec3 normal, SphericalHarmonic sh) {
     const float c1 = 0.429043;
     const float c2 = 0.511664;
@@ -81,7 +85,9 @@ void main() {
 
     vec3 sampleWorldPos = GetWorldPos(uv, depth);
 
-    vec2 gridPosition = vec2(pixelCoord) / float(SCREEN_PROBE_GRID_SIZE);
+    vec2 gridPosition =
+        (vec2(pixelCoord) - vec2(uPushConstants.gridJitter)) /
+        float(SCREEN_PROBE_GRID_SIZE);
     ivec2 gridCoord = ivec2(floor(gridPosition));
     vec2 fractionalCoord = fract(gridPosition);
 
@@ -102,7 +108,11 @@ void main() {
     for (int y = 0; y <= 1; y++) {
         for (int x = 0; x <= 1; x++) {
             ivec2 probeGridCoord = gridCoord + ivec2(x, y);
-            ivec2 probePixelCoord = clamp(probeGridCoord * SCREEN_PROBE_GRID_SIZE, ivec2(0), screenSize - ivec2(1));
+            ivec2 probePixelCoord =
+                probeGridCoord * SCREEN_PROBE_GRID_SIZE +
+                ivec2(uPushConstants.gridJitter);
+            probePixelCoord =
+                clamp(probePixelCoord, ivec2(0), screenSize - ivec2(1));
 
             uint probeIdPacked = texelFetch(uProbeIndirectionMap, probePixelCoord, 0).r;
 

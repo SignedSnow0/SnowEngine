@@ -43,6 +43,12 @@ public:
         return mGatherRadianceHandle;
     }
 
+    RenderGraph::ResourceID GetTemporalRadianceHandle() const {
+        return mTemporalRadianceHandle;
+    }
+
+    void ResetHistory();
+
 private:
     struct RayTraceCameraData {
         mat4 ViewProj;
@@ -71,6 +77,7 @@ private:
     RenderGraph::BufferID mSHBufferHandle{0};
     RenderGraph::BufferID mFilteredSHBufferHandle{0};
     RenderGraph::ResourceID mGatherRadianceHandle{0};
+    RenderGraph::ResourceID mTemporalRadianceHandle{0};
 
     RenderGraph::ResourceID mProbeIndirectionHandle{0};
     RenderGraph::ResourceID mProbeIndirectionDensifiedHandle{0};
@@ -78,6 +85,17 @@ private:
     RenderGraph::BufferID mProbesBufferHandle{0};
 
     RayTracing mRayTracing;
+
+    struct HistoryState {
+        std::shared_ptr<Image> Images[2];
+        std::shared_ptr<Texture> Textures[2];
+        u32 Parity{0};
+        b8 Valid{false};
+    };
+
+    uvec2 mGridJitter{0};
+    vec2 mDirectionJitter{0.0f};
+    u32 mJitterIndex{0};
 
     std::shared_ptr<ComputePipeline> mPlaceProbesPipeline;
     std::shared_ptr<DescriptorSet> mPlaceProbesDescriptorSet;
@@ -97,10 +115,15 @@ private:
     std::shared_ptr<ComputePipeline> mEvaluateRadiancePipeline;
     std::shared_ptr<DescriptorSet> mEvaluateRadianceDescriptorSet;
 
+    std::shared_ptr<ComputePipeline> mTemporalAccumulatePipeline;
+    std::shared_ptr<DescriptorSet> mTemporalAccumulateDescriptorSets[2];
+
     std::vector<std::unique_ptr<UniformBuffer<RayTraceCameraData>>>
         mRayTraceCameraBuffers;
     std::vector<std::shared_ptr<Texture>> mMotionTextures;
     std::vector<std::shared_ptr<Texture>> mRayAtlasTextures;
+    std::vector<std::shared_ptr<Texture>> mCurrentRadianceTextures;
+    HistoryState mHistory;
 
     std::vector<std::shared_ptr<Texture>> mGatherDepthTextures;
     std::vector<std::shared_ptr<Texture>> mGatherNormalTextures;

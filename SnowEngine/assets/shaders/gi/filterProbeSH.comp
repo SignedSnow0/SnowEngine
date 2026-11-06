@@ -32,6 +32,10 @@ layout(std430, set = 0, binding = 6) writeonly buffer FilteredSHBuffer {
     SphericalHarmonic probeSH[];
 } outSH;
 
+layout(push_constant) uniform PushConstants {
+    uvec2 gridJitter;
+} uPushConstants;
+
 vec3 GetWorldPos(vec2 uv, float depth) {
     vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
     vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
@@ -66,8 +70,11 @@ void main() {
     SphericalHarmonic accum = inSH.probeSH[probeId];
     float totalWeight = 1.0;
 
-    ivec2 gridCenter = (ivec2(probePixelCoord) / SCREEN_PROBE_GRID_SIZE) *
-            SCREEN_PROBE_GRID_SIZE;
+    ivec2 gridCenter =
+        ivec2(floor((vec2(probePixelCoord) - vec2(uPushConstants.gridJitter)) /
+                    float(SCREEN_PROBE_GRID_SIZE))) *
+            SCREEN_PROBE_GRID_SIZE +
+        ivec2(uPushConstants.gridJitter);
 
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {

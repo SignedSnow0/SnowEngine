@@ -167,7 +167,7 @@ private:
 
     BloomPass mBloomPass;
     std::vector<std::shared_ptr<Texture>> mBloomTextures;
-    std::vector<std::shared_ptr<Texture>> mGatherRadianceTextures;
+    std::vector<std::shared_ptr<Texture>> mTemporalRadianceTextures;
     std::vector<std::shared_ptr<Texture>> mMotionTextures;
     std::vector<std::shared_ptr<Texture>> mGColorTextures;
     std::vector<std::shared_ptr<Texture>> mGNormalTextures;

@@ -84,6 +84,8 @@ layout(push_constant) uniform PushConstants {
     uvec2 screenSize;
     uint atlasTilesX;
     float maxRayDistance;
+    float directionJitterX;
+    float directionJitterY;
 } uPushConstants;
 
 vec3 EvaluateMaterialColor(uint materialIndex) {
@@ -222,8 +224,13 @@ void main() {
 
     rayOrigin += surfaceNormal * 0.01;
 
+    vec2 directionJitter =
+        vec2(uPushConstants.directionJitterX, uPushConstants.directionJitterY);
     vec2 stratum =
-        (vec2(gl_LocalInvocationID.xy) + 0.5) / float(PROBE_TEXEL_SIZE);
+        (vec2(gl_LocalInvocationID.xy) + 0.5 + directionJitter) /
+            float(PROBE_TEXEL_SIZE);
+    stratum.x = clamp(stratum.x, 0.0, 1.0);
+    stratum.y = fract(stratum.y);
     vec3 rayDir = SampleHemisphere(stratum, surfaceNormal);
 
     rayQueryEXT rayQuery;

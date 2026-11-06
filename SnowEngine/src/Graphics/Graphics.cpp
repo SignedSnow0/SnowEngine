@@ -603,7 +603,7 @@ void Graphics::RebuildRenderGraph() {
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGMotionHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGI.GetGatherRadianceHandle(),
+            builder.ReadTexture(mGI.GetTemporalRadianceHandle(),
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mGMetallicRoughnessAoHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
@@ -652,7 +652,7 @@ void Graphics::RebuildRenderGraph() {
     mSceneTextures.resize(imageCount);
     mShadowMapTextures.resize(imageCount);
     mBloomTextures.resize(imageCount);
-    mGatherRadianceTextures.resize(imageCount);
+    mTemporalRadianceTextures.resize(imageCount);
     mMotionTextures.resize(imageCount);
     mGColorTextures.resize(imageCount);
     mGNormalTextures.resize(imageCount);
@@ -670,8 +670,8 @@ void Graphics::RebuildRenderGraph() {
         mBloomTextures[i] =
             std::make_shared<Texture>(mRenderGraph.GetTexture(mBloomHandle, i));
 
-        mGatherRadianceTextures[i] = std::make_shared<Texture>(
-            mRenderGraph.GetTexture(mGI.GetGatherRadianceHandle(), i));
+        mTemporalRadianceTextures[i] = std::make_shared<Texture>(
+            mRenderGraph.GetTexture(mGI.GetTemporalRadianceHandle(), i));
 
         mMotionTextures[i] = std::make_shared<Texture>(
             mRenderGraph.GetTexture(mGMotionHandle, i));
@@ -755,7 +755,7 @@ void Graphics::RebuildRenderGraph() {
                                              ImageLayout::ShaderReadOnly);
 
         mCompositeDescriptorSet->BindTexture("uIndirectLight",
-                                             mGatherRadianceTextures[i].get(),
+                                             mTemporalRadianceTextures[i].get(),
                                              i, ImageLayout::ShaderReadOnly);
 
         mCompositeDescriptorSet->BindTexture("uMotionTexture",
@@ -789,6 +789,7 @@ void Graphics::OnSceneChanged(const Application *app,
                               const std::shared_ptr<Scene> &scene) {
     mLightManager.ChangeScene(scene);
     mGI.GetRayTracing().OnSceneChanged(scene);
+    mGI.ResetHistory();
 
     mSkyDirectionalLight = new DirectionalLightComponent(
         mLightManager.AddDirectionalLight(DirectionalLight{

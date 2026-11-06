@@ -20,6 +20,8 @@ layout(set = 0, binding = 5) uniform CameraFrag {
 layout(push_constant) uniform PushConstants {
     uint currentGridSize;
     uint maxProbes;
+    uint gridJitterX;
+    uint gridJitterY;
 } uPushConstants;
 
 vec3 GetWorldPos(vec2 uv, float depth) {
@@ -31,7 +33,9 @@ vec3 GetWorldPos(vec2 uv, float depth) {
 layout(local_size_x = 8, local_size_y = 8) in;
 void main() {
     uvec2 gridCoord = gl_GlobalInvocationID.xy;
-    uvec2 pixelCoord = gridCoord * uPushConstants.currentGridSize;
+    uvec2 gridJitter =
+        uvec2(uPushConstants.gridJitterX, uPushConstants.gridJitterY);
+    uvec2 pixelCoord = gridCoord * uPushConstants.currentGridSize + gridJitter;
     uvec2 screenSize = uvec2(textureSize(gDepthTexture, 0));
 
     if (pixelCoord.x >= screenSize.x || pixelCoord.y >= screenSize.y) {
@@ -70,7 +74,7 @@ void main() {
     vec3 pixelWorldPos = GetWorldPos(uv, depth);
 
     uint parentGridSize = uPushConstants.currentGridSize * 2u;
-    uvec2 baseGridCoord = pixelCoord / parentGridSize;
+    uvec2 baseGridCoord = (pixelCoord - gridJitter) / parentGridSize;
 
     vec3 viewDir = normalize(uCamera.Pos.xyz - pixelWorldPos);
     float cameraDistance = length(uCamera.Pos.xyz - pixelWorldPos);
@@ -84,13 +88,15 @@ void main() {
     for (uint y = 0u; y <= 1u; y++) {
         for (uint x = 0u; x <= 1u; x++) {
             uvec2 neighborGridCoord = baseGridCoord + uvec2(x, y);
-            uvec2 neighborPixelCoord = neighborGridCoord * parentGridSize;
+            uvec2 neighborPixelCoord =
+                neighborGridCoord * parentGridSize + gridJitter;
             neighborPixelCoord = clamp(neighborPixelCoord, uvec2(0), screenSize - uvec2(1));
 
             uint neighborProbeId = imageLoad(uProbeIndirectionMap, ivec2(neighborPixelCoord)).r;
 
             if (neighborProbeId == 0u) {
-                uvec2 coarsePixelCoord = (neighborPixelCoord / 16u) * 16u;
+                uvec2 coarsePixelCoord =
+                    ((neighborPixelCoord - gridJitter) / 16u) * 16u + gridJitter;
                 neighborProbeId = imageLoad(uProbeIndirectionMap, ivec2(coarsePixelCoord)).r;
                 neighborPixelCoord = coarsePixelCoord;
             }
