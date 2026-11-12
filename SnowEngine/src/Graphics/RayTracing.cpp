@@ -22,10 +22,12 @@
 
 namespace SnowEngine {
 void RayTracing::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
+    Application::Get()->WaitGpuIdle();
+
     mScene = scene;
 
-    mBottomLevelAccelerationStructures.clear();
     mTopLevelAccelerationStructure.reset();
+    mBottomLevelAccelerationStructures.clear();
     mInstances.clear();
 }
 
@@ -80,6 +82,10 @@ void RayTracing::Update() {
     }
 
     if (instanceCount != mInstances.size()) {
+        if (mTopLevelAccelerationStructure && Application::Get()) {
+            Application::Get()->WaitGpuIdle();
+        }
+
         mTopLevelAccelerationStructure =
             std::unique_ptr<TopLevelAccelerationStructure>(
                 TopLevelAccelerationStructure::Create(

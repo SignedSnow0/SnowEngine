@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <random>
 #include <vector>
 
 #include "Core/AssetPool.hpp"
@@ -18,6 +19,7 @@ class ComputePipeline;
 class DescriptorSet;
 class ICamera;
 class Image;
+class Scene;
 class Texture;
 
 class GlobalIllumination {
@@ -25,6 +27,7 @@ public:
     GlobalIllumination() = default;
 
     void OnAttach(u32 imageCount);
+    void OnSceneChanged(const std::shared_ptr<Scene> &scene);
     void OnUpdate(const std::shared_ptr<ICamera> &camera, u32 frameIndex);
 
     void AddPasses(RenderGraph::RenderGraph &graph, uvec2 extent,
@@ -64,6 +67,7 @@ private:
         u32 ProbeGridLevels{static_cast<u32>(std::size(ProbeGridSizes))};
         u32 FloodFillStep{ProbeGridSizes[0]};
         u32 SHProbeBytes{9u * 16u};
+        f32 MaxHistorySamples{256.0f};
 
         uvec2 AtlasExtent() const;
         u64 ProbesBufferSize() const;
@@ -89,13 +93,15 @@ private:
     struct HistoryState {
         std::shared_ptr<Image> Images[2];
         std::shared_ptr<Texture> Textures[2];
+        std::shared_ptr<Image> CountImages[2];
+        std::shared_ptr<Texture> CountTextures[2];
         u32 Parity{0};
         b8 Valid{false};
     };
 
     uvec2 mGridJitter{0};
     vec2 mDirectionJitter{0.0f};
-    u32 mJitterIndex{0};
+    std::mt19937 mJitterRng{std::random_device{}()};
 
     std::shared_ptr<ComputePipeline> mPlaceProbesPipeline;
     std::shared_ptr<DescriptorSet> mPlaceProbesDescriptorSet;

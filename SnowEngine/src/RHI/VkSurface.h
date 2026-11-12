@@ -61,6 +61,7 @@ private:
                       std::vector<VkImage *> &depthImages);
     void CreateFramebuffers(std::shared_ptr<VkRenderPass> renderPass);
     void CreateSyncObjects();
+    void DestroySyncObjects();
 
     void RecreateSwapchain();
 

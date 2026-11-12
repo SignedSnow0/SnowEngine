@@ -1,8 +1,8 @@
 #include "Graphics/GlobalIllumination.h"
 
-#include <cmath>
 #include <iterator>
 
+#include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/ICamera.h"
 #include "Graphics/MaterialManager.h"
@@ -19,7 +19,7 @@ uvec2 GlobalIllumination::Settings::AtlasExtent() const {
 }
 
 u64 GlobalIllumination::Settings::ProbesBufferSize() const {
-    return sizeof(u32) * 4 + sizeof(u32) * 2 * MaxProbes;
+    return sizeof(u32) * 8 + sizeof(u32) * 2 * MaxProbes;
 }
 
 u64 GlobalIllumination::Settings::SHBufferSize() const {
@@ -87,18 +87,26 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
     };
     mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
 
-    mJitterIndex++;
-    const f32 n = static_cast<f32>(mJitterIndex);
-    const auto fract = [](f32 value) { return value - std::floor(value); };
+    std::uniform_int_distribution<u32> gridJitterDistribution(0, 15);
+    std::uniform_real_distribution<f32> directionJitterDistribution(-0.5f,
+                                                                    0.5f);
 
-    f32 gridX = fract(0.5f + 0.7548776662f * n);
-    f32 gridY = fract(0.5f + 0.5698402910f * n);
-    mGridJitter =
-        uvec2(static_cast<u32>(gridX * 16.0f), static_cast<u32>(gridY * 16.0f));
+    mGridJitter = uvec2(gridJitterDistribution(mJitterRng),
+                        gridJitterDistribution(mJitterRng));
+    mDirectionJitter = vec2(directionJitterDistribution(mJitterRng),
+                            directionJitterDistribution(mJitterRng));
+}
 
-    f32 dirX = fract(0.5f + 0.7548776662f * (n + 0.5f)) - 0.5f;
-    f32 dirY = fract(0.5f + 0.5698402910f * (n + 0.5f)) - 0.5f;
-    mDirectionJitter = vec2(dirX, dirY);
+void GlobalIllumination::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
+    if (Application::Get()) {
+        Application::Get()->WaitGpuIdle();
+    }
+
+    for (auto &tlas : mBoundTlas) {
+        tlas = nullptr;
+    }
+
+    mRayTracing.OnSceneChanged(scene);
 }
 
 void GlobalIllumination::ResetHistory() {
@@ -570,7 +578,8 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             }
 
             HistoryState &history = mHistory;
-            if (!history.Images[0] || !history.Images[1]) {
+            if (!history.Images[0] || !history.Images[1] ||
+                !history.CountImages[0] || !history.CountImages[1]) {
                 return;
             }
 
@@ -580,11 +589,17 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             history.Images[readIndex]->ChangeLayout(
                 cmd, ImageLayout::ShaderReadOnly);
             history.Images[writeIndex]->ChangeLayout(cmd, ImageLayout::General);
+            history.CountImages[readIndex]->ChangeLayout(
+                cmd, ImageLayout::ShaderReadOnly);
+            history.CountImages[writeIndex]->ChangeLayout(cmd,
+                                                          ImageLayout::General);
+
+            f32 maxHistorySamples = mSettings.MaxHistorySamples;
 
             struct TemporalPushConstants {
                 u32 historyValid;
-                f32 currentWeight;
-            } push{history.Valid ? 1u : 0u, 0.1f};
+                f32 maxHistorySamples;
+            } push{history.Valid ? 1u : 0u, maxHistorySamples};
 
             mTemporalAccumulatePipeline->Bind(cmd);
             mTemporalAccumulatePipeline->PushConstant(cmd, "PushConstants",
@@ -637,6 +652,13 @@ void GlobalIllumination::Rebuild(
                 ImageLayout::General));
             mHistory.Textures[parity] = std::make_shared<Texture>(
                 mHistory.Images[parity],
+                ImageSampler::Create(AddressMode::ClampToEdge,
+                                     FilterMode::Linear));
+            mHistory.CountImages[parity] = std::shared_ptr<Image>(
+                Image::Create(extent.x, extent.y, ImageFormat::R16_SFLOAT,
+                              ImageLayout::General));
+            mHistory.CountTextures[parity] = std::make_shared<Texture>(
+                mHistory.CountImages[parity],
                 ImageSampler::Create(AddressMode::ClampToEdge,
                                      FilterMode::Linear));
         }
@@ -853,10 +875,16 @@ void GlobalIllumination::Rebuild(
             descriptorSet->BindTexture("uHistoryRadiance",
                                        mHistory.Textures[readIndex].get(), i,
                                        ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("uHistoryCount",
+                                       mHistory.CountTextures[readIndex].get(),
+                                       i, ImageLayout::ShaderReadOnly);
             descriptorSet->BindImage("outRadiance", temporalImage.get(), i,
                                      ImageLayout::General);
             descriptorSet->BindImage("outHistory",
                                      mHistory.Images[writeIndex].get(), i,
+                                     ImageLayout::General);
+            descriptorSet->BindImage("outHistoryCount",
+                                     mHistory.CountImages[writeIndex].get(), i,
                                      ImageLayout::General);
         }
     }

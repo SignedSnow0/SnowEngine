@@ -11,13 +11,15 @@ layout(set = 0, binding = 2) uniform sampler2D uDepthTexture;
 layout(set = 0, binding = 3) uniform sampler2D uNormalTexture;
 layout(set = 0, binding = 4) uniform sampler2D uMotionTexture;
 layout(set = 0, binding = 5) uniform sampler2D uHistoryRadiance;
+layout(set = 0, binding = 6) uniform sampler2D uHistoryCount;
 
-layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D outRadiance;
-layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outHistory;
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outRadiance;
+layout(set = 0, binding = 8, rgba16f) uniform writeonly image2D outHistory;
+layout(set = 0, binding = 9, r16f) uniform writeonly image2D outHistoryCount;
 
 layout(push_constant) uniform PushConstants {
     uint historyValid;
-    float currentWeight;
+    float maxHistorySamples;
 } uPushConstants;
 
 vec3 GetWorldPos(vec2 uv, float depth) {
@@ -43,6 +45,7 @@ void main() {
     if (depth >= 0.99999 || dot(sampleNormal, sampleNormal) < 0.5) {
         imageStore(outRadiance, pixelCoord, vec4(0.0));
         imageStore(outHistory, pixelCoord, vec4(0.0));
+        imageStore(outHistoryCount, pixelCoord, vec4(0.0));
         return;
     }
 
@@ -50,6 +53,7 @@ void main() {
     float currentDistance = length(sampleWorldPos - uCamera.CameraPos.xyz);
 
     vec3 result = currentRadiance;
+    float resultCount = 1.0;
 
     if (uPushConstants.historyValid != 0u) {
         vec2 motion = texelFetch(uMotionTexture, pixelCoord, 0).rg;
@@ -75,12 +79,18 @@ void main() {
             bool normalValid = dot(sampleNormal, prevNormal) > 0.85;
 
             if (depthValid && normalValid) {
+                float previousCount = texture(uHistoryCount, prevUV).r;
+                float maxSamples = max(uPushConstants.maxHistorySamples, 1.0);
+                float weight =
+                    1.0 / (min(previousCount, maxSamples - 1.0) + 1.0);
                 result = mix(history.rgb, currentRadiance,
-                        clamp(uPushConstants.currentWeight, 0.0, 1.0));
+                        clamp(weight, 0.0, 1.0));
+                resultCount = min(previousCount + 1.0, maxSamples);
             }
         }
     }
 
     imageStore(outRadiance, pixelCoord, vec4(result, currentDistance));
     imageStore(outHistory, pixelCoord, vec4(result, currentDistance));
+    imageStore(outHistoryCount, pixelCoord, vec4(resultCount));
 }

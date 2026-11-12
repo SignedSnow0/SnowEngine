@@ -788,7 +788,7 @@ void Graphics::RebuildRenderGraph() {
 void Graphics::OnSceneChanged(const Application *app,
                               const std::shared_ptr<Scene> &scene) {
     mLightManager.ChangeScene(scene);
-    mGI.GetRayTracing().OnSceneChanged(scene);
+    mGI.OnSceneChanged(scene);
     mGI.ResetHistory();
 
     mSkyDirectionalLight = new DirectionalLightComponent(

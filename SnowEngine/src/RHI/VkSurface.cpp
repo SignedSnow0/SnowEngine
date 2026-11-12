@@ -50,13 +50,7 @@ VkSurface::VkSurface(std::shared_ptr<VkCore> core,
 }
 
 VkSurface::~VkSurface() {
-    for (u32 i = 0; i < mImageCount; i++) {
-        vkDestroyFence(mCore->GetDevice(), mInFlightFences[i], nullptr);
-        vkDestroySemaphore(mCore->GetDevice(), mImageAvailableSemaphores[i],
-                           nullptr);
-        vkDestroySemaphore(mCore->GetDevice(), mRenderFinishedSemaphores[i],
-                           nullptr);
-    }
+    DestroySyncObjects();
 
     vkDestroySwapchainKHR(mCore->GetDevice(), mSwapchain, nullptr);
     vkDestroySurfaceKHR(mCore->GetInstance(), mSurface, nullptr);
@@ -111,7 +105,7 @@ void VkSurface::SubmitCommandBuffer(
         .pSignalSemaphores = signalSemaphores,
     };
 
-    VK_CHECK(vkQueueSubmit(mCore->GetGraphicsQueue().Queue, 1, &submitInfo,
+    VK_CHECK(vkQueueSubmit(mCore->GetGraphicsQueue().Handle, 1, &submitInfo,
                            mInFlightFences[mCurrentFrame]));
 
     VkSwapchainKHR swapchains[] = {mSwapchain};
@@ -126,7 +120,7 @@ void VkSurface::SubmitCommandBuffer(
     };
 
     VkResult result =
-        vkQueuePresentKHR(mCore->GetPresentQueue().Queue, &presentInfo);
+        vkQueuePresentKHR(mCore->GetPresentQueue().Handle, &presentInfo);
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
         RecreateSwapchain();
     } else if (result != VK_SUCCESS) {
@@ -285,6 +279,22 @@ void VkSurface::CreateFramebuffers(std::shared_ptr<VkRenderPass> renderPass) {
     }
 }
 
+void VkSurface::DestroySyncObjects() {
+    for (VkFence fence : mInFlightFences) {
+        vkDestroyFence(mCore->GetDevice(), fence, nullptr);
+    }
+    for (VkSemaphore semaphore : mImageAvailableSemaphores) {
+        vkDestroySemaphore(mCore->GetDevice(), semaphore, nullptr);
+    }
+    for (VkSemaphore semaphore : mRenderFinishedSemaphores) {
+        vkDestroySemaphore(mCore->GetDevice(), semaphore, nullptr);
+    }
+
+    mInFlightFences.clear();
+    mImageAvailableSemaphores.clear();
+    mRenderFinishedSemaphores.clear();
+}
+
 void VkSurface::CreateSyncObjects() {
     VkSemaphoreCreateInfo semaphoreInfo{};
     semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
@@ -315,6 +325,8 @@ void VkSurface::CreateSyncObjects() {
 void VkSurface::RecreateSwapchain() {
     mCore->WaitIdle();
 
+    DestroySyncObjects();
+
     vkDestroySwapchainKHR(mCore->GetDevice(), mSwapchain, nullptr);
 
     CreateSwapchain(mColorFormat);
@@ -342,6 +354,9 @@ void VkSurface::RecreateSwapchain() {
                          std::unique_ptr<VkImage>(depthImages[i]));
         }
     }
+
+    CreateSyncObjects();
+    mCurrentFrame = 0;
 
     std::vector<std::shared_ptr<Framebuffer>> framebufferPtrs;
     for (const auto &framebuffer : mFramebuffers) {
