@@ -8,6 +8,7 @@ set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(external/assimp)
 add_subdirectory(external/glfw)
 add_subdirectory(external/meshoptimizer)
+add_subdirectory(external/yaml-cpp)
 
 file(GLOB_RECURSE SRC_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -47,6 +48,7 @@ target_link_libraries(${PROJECT_NAME}
     glfw
     meshoptimizer
     assimp::assimp
+    yaml-cpp::yaml-cpp
     ${VULKAN_LIBRARIES}
 )
 

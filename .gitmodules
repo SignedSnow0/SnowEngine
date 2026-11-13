@@ -29,3 +29,6 @@
 [submodule "SnowEngien/external/meshoptimizer"]
 	path = SnowEngine/external/meshoptimizer
 	url = https://github.com/zeux/meshoptimizer.git
+[submodule "SnowEngine/external/yaml-cpp"]
+	path = SnowEngine/external/yaml-cpp
+	url = git@github.com:jbeder/yaml-cpp.git

@@ -1,7 +1,5 @@
 project(SnowEditor)
 
-add_subdirectory(external/yaml-cpp)
-
 file(GLOB_RECURSE SRC_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )

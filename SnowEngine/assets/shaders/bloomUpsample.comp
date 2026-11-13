@@ -4,10 +4,6 @@ layout(set = 0, binding = 0) uniform sampler2D uLowerMipTexture;
 
 layout(set = 0, binding = 1, rgba16f) uniform image2D uTargetMipImage;
 
-layout(push_constant) uniform Settings {
-    vec2 FilterRadius;
-} pc;
-
 layout(local_size_x = 16, local_size_y = 16) in;
 void main() {
     ivec2 outputCoords = ivec2(gl_GlobalInvocationID.xy);

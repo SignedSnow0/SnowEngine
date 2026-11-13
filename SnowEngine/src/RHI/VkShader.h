@@ -5,10 +5,12 @@
 #include <string>
 #include <vector>
 
+#include <filesystem>
 #include <volk.h>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Shader.h"
+#include "Graphics/Renderer/ShaderManifest.h"
 
 namespace SnowEngine::Vulkan {
 class VkCore;
@@ -22,6 +24,10 @@ public:
                             VkShaderStageFlagBits stage,
                             const std::string &entryPoint = "main");
     ~VkShader();
+
+    inline const ShaderManifest &GetShaderManifest() const override {
+        return mShaderManifest;
+    }
 
     inline VkShaderModule GetShaderModule() const { return mShaderModule; }
     VkPipelineShaderStageCreateInfo GetPipelineShaderStageCreateInfo() const;
@@ -45,11 +51,12 @@ public:
 
 private:
     static std::vector<u32> CompileShader(const std::string &filePath,
+                                          const std::string &sourceCode,
                                           VkShaderStageFlagBits stage,
                                           const std::string &entryPoint);
 
     void CreateShaderModule(const std::vector<u32> &bytecode);
-    void CreateDescriptorSetLayoutBindings(const std::vector<u32> &bytecode);
+    void CreateDescriptorSetLayoutBindings();
 
     std::shared_ptr<VkCore> mVkCore;
 
@@ -63,5 +70,7 @@ private:
         mDescriptorBindingFlags;
     std::map<std::string, std::pair<u32, u32>> mBindingMap;
     std::map<std::string, VkPushConstantRange> mPushConstantRanges;
+
+    ShaderManifest mShaderManifest;
 };
 } // namespace SnowEngine::Vulkan

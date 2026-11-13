@@ -1,6 +1,7 @@
 captures/
 bin/
 build/
+.snow/
 .vscode/
 SnowEngine.log
 compile_commands.json

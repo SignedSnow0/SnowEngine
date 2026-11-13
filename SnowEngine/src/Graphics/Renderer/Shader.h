@@ -2,28 +2,18 @@
 
 #include <string>
 
+#include "Graphics/Renderer/ShaderManifest.h"
+
 namespace SnowEngine {
 class Pipeline;
-
-enum class ShaderStage {
-    Vertex,
-    Fragment,
-    Compute,
-    Task,
-    Mesh,
-    RayGen,
-    RayClosestHit,
-    RayMiss,
-    RayAnyHit,
-    RayIntersection,
-    RayCallable,
-};
 
 class Shader {
 public:
     static Shader *Create(const std::string &filePath, ShaderStage stage,
                           const std::string &entryPoint = "main");
     virtual ~Shader() = default;
+
+    virtual const ShaderManifest &GetShaderManifest() const = 0;
 
 protected:
     Shader() = default;
