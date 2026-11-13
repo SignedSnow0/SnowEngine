@@ -27,8 +27,9 @@ layout(push_constant) uniform PushConstants {
 } uPushConstants;
 
 vec3 SampleHemisphere(vec2 uv, vec3 normal) {
-    float cosTheta = 1.0 - uv.x;
-    float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    float cosTheta = sqrt(max(0.0, 1.0 - uv.x));
+    float sinTheta = sqrt(uv.x);
+
     float phi = uv.y * 2.0 * PI;
     vec3 localDir = vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
 
@@ -38,6 +39,10 @@ vec3 SampleHemisphere(vec2 uv, vec3 normal) {
 
     return normalize(tangent * localDir.x + bitangent * localDir.y +
             normal * localDir.z);
+}
+
+float SamplePdf(float cosTheta) {
+    return max(cosTheta, 0.001) / PI;
 }
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
@@ -54,7 +59,8 @@ void main() {
         normalize(texelFetch(gNormalTexture, ivec2(probePixelCoord), 0).xyz);
 
     vec3 sh[9] = vec3[](vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0));
-    float dOmega = (2.0 * PI) / float(PROBE_TEXEL_SIZE * PROBE_TEXEL_SIZE);
+    const float invSampleCount =
+        1.0 / float(PROBE_TEXEL_SIZE * PROBE_TEXEL_SIZE);
 
     for (uint y = 0u; y < PROBE_TEXEL_SIZE; ++y) {
         for (uint x = 0u; x < PROBE_TEXEL_SIZE; ++x) {
@@ -70,7 +76,11 @@ void main() {
                     float(PROBE_TEXEL_SIZE);
             stratum.x = clamp(stratum.x, 0.0, 1.0);
             stratum.y = fract(stratum.y);
+
             vec3 dir = SampleHemisphere(stratum, probeNormal);
+
+            float cosTheta = max(dot(dir, probeNormal), 0.0);
+            float sampleWeight = invSampleCount / SamplePdf(cosTheta);
 
             float Y0 = 0.282095;
             float Y1 = 0.488603 * dir.y;
@@ -82,7 +92,7 @@ void main() {
             float Y7 = 1.092548 * dir.x * dir.z;
             float Y8 = 0.546274 * (dir.x * dir.x - dir.y * dir.y);
 
-            vec3 weightedRadiance = radiance * dOmega;
+            vec3 weightedRadiance = radiance * sampleWeight;
             sh[0] += Y0 * weightedRadiance;
             sh[1] += Y1 * weightedRadiance;
             sh[2] += Y2 * weightedRadiance;

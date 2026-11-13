@@ -180,8 +180,9 @@ vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
 }
 
 vec3 SampleHemisphere(vec2 uv, vec3 normal) {
-    float cosTheta = 1.0 - uv.x;
-    float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+    float cosTheta = sqrt(max(0.0, 1.0 - uv.x));
+    float sinTheta = sqrt(uv.x);
+
     float phi = uv.y * 2.0 * PI;
     vec3 localDir = vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
 
@@ -222,6 +223,7 @@ void main() {
         return;
     }
 
+    surfaceNormal = normalize(surfaceNormal);
     rayOrigin += surfaceNormal * 0.01;
 
     vec2 directionJitter =
@@ -231,6 +233,7 @@ void main() {
             float(PROBE_TEXEL_SIZE);
     stratum.x = clamp(stratum.x, 0.0, 1.0);
     stratum.y = fract(stratum.y);
+
     vec3 rayDir = SampleHemisphere(stratum, surfaceNormal);
 
     rayQueryEXT rayQuery;
