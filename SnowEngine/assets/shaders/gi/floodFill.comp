@@ -1,0 +1,112 @@
+#version 460
+
+layout(set = 0, binding = 0) uniform sampler2D gDepthTexture;
+layout(set = 0, binding = 1) uniform sampler2D gNormalTexture;
+
+layout(set = 0, binding = 2, r32ui) uniform uimage2D uProbeIndirectionMapIn;
+layout(set = 0, binding = 3, r32ui) uniform uimage2D uProbeIndirectionMapOut;
+
+layout(set = 0, binding = 4) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+    vec4 Pos;
+} uCamera;
+
+layout(push_constant) uniform PushConstants {
+    uvec2 screenSize;
+    uint stepSize;
+    uint gridJitterX;
+    uint gridJitterY;
+} uPushConstants;
+
+vec3 GetWorldPos(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
+    return worldSpacePos.xyz / worldSpacePos.w;
+}
+
+layout(local_size_x = 16, local_size_y = 16) in;
+void main() {
+    uvec2 pixelCoord = gl_GlobalInvocationID.xy;
+
+    if (pixelCoord.x >= uPushConstants.screenSize.x || pixelCoord.y >= uPushConstants.screenSize.y) {
+        return;
+    }
+
+    float depth = texelFetch(gDepthTexture, ivec2(pixelCoord), 0).r;
+    if (depth >= 0.99999) {
+        imageStore(uProbeIndirectionMapOut, ivec2(pixelCoord), uvec4(0u));
+        return;
+    }
+
+    uint currentProbeId = imageLoad(uProbeIndirectionMapIn, ivec2(pixelCoord)).r;
+    if (currentProbeId != 0u) {
+        imageStore(uProbeIndirectionMapOut, ivec2(pixelCoord), uvec4(currentProbeId, 0, 0, 0));
+        return;
+    }
+
+    vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(uPushConstants.screenSize);
+    vec3 pixelWorldPos = GetWorldPos(uv, depth);
+    vec3 pixelNormal = texelFetch(gNormalTexture, ivec2(pixelCoord), 0).xyz;
+
+    if (dot(pixelNormal, pixelNormal) < 0.1) {
+        imageStore(uProbeIndirectionMapOut, ivec2(pixelCoord), uvec4(0u));
+        return;
+    }
+
+    vec3 viewDir = normalize(uCamera.Pos.xyz - pixelWorldPos);
+    float cameraDistance = length(uCamera.Pos.xyz - pixelWorldPos);
+    float NdotV = max(0.15, abs(dot(pixelNormal, viewDir)));
+
+    const float minThreshold = 0.02;
+    const float alpha = 0.0015;
+    float threshold = max(minThreshold, (alpha * cameraDistance * float(uPushConstants.stepSize)) / NdotV);
+
+    uint bestProbeId = 0u;
+    float minPlaneError = 1e30;
+
+    int step = int(uPushConstants.stepSize);
+    vec2 gridJitter =
+        vec2(uPushConstants.gridJitterX, uPushConstants.gridJitterY);
+    ivec2 baseCell = ivec2(floor(
+        (vec2(pixelCoord) - gridJitter) / float(step)));
+
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            ivec2 neighborPixelCoord =
+                (baseCell + ivec2(dx, dy)) * step + ivec2(gridJitter);
+
+            if (neighborPixelCoord.x < 0 || neighborPixelCoord.y < 0 ||
+                    neighborPixelCoord.x >= int(uPushConstants.screenSize.x) ||
+                    neighborPixelCoord.y >= int(uPushConstants.screenSize.y)) {
+                continue;
+            }
+
+            uint candidateProbeId = imageLoad(uProbeIndirectionMapIn, neighborPixelCoord).r;
+            if (candidateProbeId == 0u) {
+                continue;
+            }
+
+            float candidateDepth = texelFetch(gDepthTexture, neighborPixelCoord, 0).r;
+            if (candidateDepth >= 0.99999) continue;
+
+            vec2 candidateUV = (vec2(neighborPixelCoord) + 0.5) / vec2(uPushConstants.screenSize);
+            vec3 candidateWorldPos = GetWorldPos(candidateUV, candidateDepth);
+            vec3 candidateNormal =
+                texelFetch(gNormalTexture, neighborPixelCoord, 0).xyz;
+
+            float normalDot = dot(pixelNormal, candidateNormal);
+            if (normalDot < 0.5) {
+                continue;
+            }
+
+            float planeError = abs(dot(pixelNormal, pixelWorldPos - candidateWorldPos));
+            if (planeError < threshold && planeError < minPlaneError) {
+                minPlaneError = planeError;
+                bestProbeId = candidateProbeId;
+            }
+        }
+    }
+
+    imageStore(uProbeIndirectionMapOut, ivec2(pixelCoord), uvec4(bestProbeId, 0, 0, 0));
+}

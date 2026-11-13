@@ -11,7 +11,8 @@ namespace SnowEngine::Vulkan {
 static VkDeviceSize
 GetMinScratchOffsetAlignment(const std::shared_ptr<VkCore> &core) {
     VkPhysicalDeviceAccelerationStructurePropertiesKHR asProperties{
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR,
+        .sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR,
     };
 
     VkPhysicalDeviceProperties2 deviceProperties{
@@ -19,7 +20,8 @@ GetMinScratchOffsetAlignment(const std::shared_ptr<VkCore> &core) {
         .pNext = &asProperties,
     };
 
-    vkGetPhysicalDeviceProperties2(core->GetPhysicalDevice(), &deviceProperties);
+    vkGetPhysicalDeviceProperties2(core->GetPhysicalDevice(),
+                                   &deviceProperties);
 
     return asProperties.minAccelerationStructureScratchOffsetAlignment;
 }
@@ -138,7 +140,8 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
         .sType =
             VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
-        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR,
+        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR |
+                 VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_DATA_ACCESS_BIT_KHR,
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
         .geometryCount = 1,
         .pGeometries = &geometry,
@@ -200,8 +203,8 @@ void VkBottomLevelAccelerationStructure::BuildAccelerationStructure(
     VkAccelerationStructureBuildGeometryInfoKHR buildInfo, u32 primitiveCount) {
     VkBuffer scratchBuffer(mCore, sizeInfo.buildScratchSize,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, 0, 0,
-                           GetMinScratchOffsetAlignment(mCore));
+                               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                           0, 0, GetMinScratchOffsetAlignment(mCore));
 
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
     buildInfo.scratchData.deviceAddress = scratchBuffer.GetDeviceAddress();
@@ -374,8 +377,8 @@ void VkTopLevelAccelerationStructure::BuildAccelerationStructure(
     VkAccelerationStructureBuildGeometryInfoKHR buildInfo, u32 instanceCount) {
     VkBuffer scratchBuffer(mCore, sizeInfo.buildScratchSize,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, 0, 0,
-                           GetMinScratchOffsetAlignment(mCore));
+                               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                           0, 0, GetMinScratchOffsetAlignment(mCore));
 
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
     buildInfo.scratchData.deviceAddress = scratchBuffer.GetDeviceAddress();

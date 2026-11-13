@@ -1,0 +1,133 @@
+#version 460
+
+layout(set = 0, binding = 0) uniform sampler2D gDepthTexture;
+layout(set = 0, binding = 1) uniform sampler2D gNormalTexture;
+
+layout(set = 0, binding = 2, r8ui) uniform uimage2D uErrorMask;
+layout(set = 0, binding = 3, r32ui) uniform uimage2D uProbeIndirectionMap;
+layout(set = 0, binding = 4, std430) buffer ProbesBuffer {
+    uint count;
+    uvec3 _padding;
+    uvec2 probeCoords[];
+} outProbes;
+
+layout(set = 0, binding = 5) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+    vec4 Pos;
+} uCamera;
+
+layout(push_constant) uniform PushConstants {
+    uint currentGridSize;
+    uint maxProbes;
+    uint gridJitterX;
+    uint gridJitterY;
+} uPushConstants;
+
+vec3 GetWorldPos(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
+    return worldSpacePos.xyz / worldSpacePos.w;
+}
+
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    uvec2 gridCoord = gl_GlobalInvocationID.xy;
+    uvec2 gridJitter =
+        uvec2(uPushConstants.gridJitterX, uPushConstants.gridJitterY);
+    uvec2 pixelCoord = gridCoord * uPushConstants.currentGridSize + gridJitter;
+    uvec2 screenSize = uvec2(textureSize(gDepthTexture, 0));
+
+    if (pixelCoord.x >= screenSize.x || pixelCoord.y >= screenSize.y) {
+        return;
+    }
+
+    float depth = texelFetch(gDepthTexture, ivec2(pixelCoord), 0).r;
+
+    if (depth >= 0.99999) {
+        return;
+    }
+
+    vec3 pixelNormal = texelFetch(gNormalTexture, ivec2(pixelCoord), 0).xyz;
+
+    if (dot(pixelNormal, pixelNormal) < 0.5) {
+        return;
+    }
+
+    if (uPushConstants.currentGridSize == 16u) {
+        uint probeId = atomicAdd(outProbes.count, 1u);
+
+        if (probeId < uPushConstants.maxProbes) {
+            outProbes.probeCoords[probeId] = pixelCoord;
+            imageStore(uProbeIndirectionMap, ivec2(pixelCoord), uvec4(probeId + 1u, 0, 0, 0));
+            imageStore(uErrorMask, ivec2(pixelCoord), uvec4(1u, 0, 0, 0));
+        }
+        return;
+    }
+
+    uint existingProbeId = imageLoad(uProbeIndirectionMap, ivec2(pixelCoord)).r;
+    if (existingProbeId != 0u) {
+        return;
+    }
+
+    vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(screenSize);
+    vec3 pixelWorldPos = GetWorldPos(uv, depth);
+
+    uint parentGridSize = uPushConstants.currentGridSize * 2u;
+    uvec2 baseGridCoord = (pixelCoord - gridJitter) / parentGridSize;
+
+    vec3 viewDir = normalize(uCamera.Pos.xyz - pixelWorldPos);
+    float cameraDistance = length(uCamera.Pos.xyz - pixelWorldPos);
+
+    float NdotV = max(0.15, abs(dot(pixelNormal, viewDir)));
+    const float minThreshold = 0.02;
+    const float alpha = 0.0015;
+    float threshold = max(minThreshold, (alpha * cameraDistance * float(parentGridSize)) / NdotV);
+
+    float totalWeight = 0.0;
+    for (uint y = 0u; y <= 1u; y++) {
+        for (uint x = 0u; x <= 1u; x++) {
+            uvec2 neighborGridCoord = baseGridCoord + uvec2(x, y);
+            uvec2 neighborPixelCoord =
+                neighborGridCoord * parentGridSize + gridJitter;
+            neighborPixelCoord = clamp(neighborPixelCoord, uvec2(0), screenSize - uvec2(1));
+
+            uint neighborProbeId = imageLoad(uProbeIndirectionMap, ivec2(neighborPixelCoord)).r;
+
+            if (neighborProbeId == 0u) {
+                uvec2 coarsePixelCoord =
+                    ((neighborPixelCoord - gridJitter) / 16u) * 16u + gridJitter;
+                neighborProbeId = imageLoad(uProbeIndirectionMap, ivec2(coarsePixelCoord)).r;
+                neighborPixelCoord = coarsePixelCoord;
+            }
+
+            if (neighborProbeId == 0u) {
+                continue;
+            }
+
+            float neighborDepth = texelFetch(gDepthTexture, ivec2(neighborPixelCoord), 0).r;
+            vec2 neighborUV = (vec2(neighborPixelCoord) + 0.5) / vec2(screenSize);
+            vec3 neighborWorldPos = GetWorldPos(neighborUV, neighborDepth);
+            vec3 neighborNormal = texelFetch(gNormalTexture, ivec2(neighborPixelCoord), 0).xyz;
+
+            // w_p: |N * (P_target - P_neighbor)|
+            float planeDistance = abs(dot(pixelNormal, pixelWorldPos - neighborWorldPos));
+
+            // w_n: max(0, N_target . N_neighbor)
+            float normalDot = max(0.0, dot(pixelNormal, neighborNormal));
+
+            float weight = max(0.0, 1.0 - (planeDistance / threshold)) * normalDot;
+            totalWeight += weight;
+        }
+    }
+
+    if (totalWeight < 0.1) {
+        uint probeId = atomicAdd(outProbes.count, 1u);
+        if (probeId < uPushConstants.maxProbes) {
+            outProbes.probeCoords[probeId] = pixelCoord;
+
+            imageStore(uProbeIndirectionMap, ivec2(pixelCoord), uvec4(probeId + 1u, 0, 0, 0));
+            imageStore(uErrorMask, ivec2(pixelCoord), uvec4(1u, 0, 0, 0));
+        }
+    }
+}

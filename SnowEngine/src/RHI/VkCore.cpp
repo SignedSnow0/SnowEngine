@@ -111,9 +111,9 @@ void VkCore::SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn) {
     submitInfo.pCommandBuffers = &mInstantCommandBuffer;
 
     VK_CHECK(
-        vkQueueSubmit(mGraphicsQueue.Queue, 1, &submitInfo, VK_NULL_HANDLE));
+        vkQueueSubmit(mGraphicsQueue.Handle, 1, &submitInfo, VK_NULL_HANDLE));
 
-    vkQueueWaitIdle(mGraphicsQueue.Queue);
+    vkQueueWaitIdle(mGraphicsQueue.Handle);
 }
 
 void VkCore::CreateInstance(u32 apiVersion) {
@@ -343,11 +343,9 @@ void VkCore::CreateLogicalDevice(std::vector<const char *> requiredExtensions) {
 
     volkLoadDevice(mDevice);
 
-    for (u32 queueFamily : uniqueQueueFamilies) {
-        vkGetDeviceQueue(mDevice, queueFamily, 0, &mGraphicsQueue.Queue);
-        vkGetDeviceQueue(mDevice, queueFamily, 0, &mPresentQueue.Queue);
-        vkGetDeviceQueue(mDevice, queueFamily, 0, &mComputeQueue.Queue);
-    }
+    vkGetDeviceQueue(mDevice, mGraphicsQueue.Index, 0, &mGraphicsQueue.Handle);
+    vkGetDeviceQueue(mDevice, mPresentQueue.Index, 0, &mPresentQueue.Handle);
+    vkGetDeviceQueue(mDevice, mComputeQueue.Index, 0, &mComputeQueue.Handle);
 }
 
 void VkCore::CreateInstantCommandBuffer() {

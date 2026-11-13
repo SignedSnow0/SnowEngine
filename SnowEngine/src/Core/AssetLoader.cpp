@@ -1,5 +1,6 @@
 #include "AssetLoader.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 
@@ -11,6 +12,7 @@
 #include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/Material.h"
+#include "Graphics/MaterialManager.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/Model.h"
 #include "Graphics/Renderer/Pipeline.h"
@@ -96,24 +98,13 @@ b8 GetPbrMaterialTextureBinding(const aiTextureType type,
     }
 }
 
-b8 GetBlinnPhongMaterialTextureBinding(const aiTextureType type,
-                                       std::string &outBinding) {
-    switch (type) {
-    case aiTextureType_DIFFUSE:
-    case aiTextureType_BASE_COLOR:
-        outBinding = "uAlbedoMap";
-        return true;
-    default:
-        return false;
-    }
-}
-
 AssetPool<Texture> AssetLoader::sTexturePool;
 AssetPool<Material> AssetLoader::sMaterialPool;
 AssetPool<Mesh> AssetLoader::sMeshPool;
 AssetPool<Shader> AssetLoader::sShaderPool;
 AssetPool<Model> AssetLoader::sModelPool;
 AssetPool<Pipeline> AssetLoader::sGraphicsPipelinePool;
+AssetPool<ComputePipeline> AssetLoader::sComputePipelinePool;
 
 Asset<Model> AssetLoader::LoadModel(const std::string &path) {
     if (sModelPool.Contains(path)) {
@@ -124,7 +115,7 @@ Asset<Model> AssetLoader::LoadModel(const std::string &path) {
 
     const aiScene *scene = importer.ReadFile(
         path, aiProcess_Triangulate | aiProcess_FlipUVs |
-                  aiProcess_CalcTangentSpace | aiProcess_PreTransformVertices);
+                  aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace);
 
     if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
         !scene->mRootNode) {
@@ -144,6 +135,34 @@ Asset<Shader> AssetLoader::LoadShader(const std::string &path,
 
     Shader *shader = Shader::Create(path, stage);
     return sShaderPool.Add(path, std::shared_ptr<Shader>(shader));
+}
+
+Asset<Pipeline>
+AssetLoader::LoadPipeline(const std::string &path,
+                          const std::shared_ptr<Pipeline> &pipeline) {
+    if (sGraphicsPipelinePool.Contains(path)) {
+        return sGraphicsPipelinePool.Get(path);
+    }
+
+    if (!pipeline) {
+        return Asset<Pipeline>();
+    }
+
+    return sGraphicsPipelinePool.Add(path, pipeline);
+}
+
+Asset<ComputePipeline>
+AssetLoader::LoadPipeline(const std::string &path,
+                          const std::shared_ptr<ComputePipeline> &pipeline) {
+    if (sComputePipelinePool.Contains(path)) {
+        return sComputePipelinePool.Get(path);
+    }
+
+    if (!pipeline) {
+        return Asset<ComputePipeline>();
+    }
+
+    return sComputePipelinePool.Add(path, pipeline);
 }
 
 Asset<Model> AssetLoader::ProcessNode(aiNode *node, const aiScene *scene,
@@ -186,10 +205,18 @@ Asset<Mesh> AssetLoader::ImportMesh(aiMesh *mesh, const aiScene *scene,
         Vertex vertex;
         vertex.Position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
                            mesh->mVertices[i].z};
-        vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
-                         mesh->mNormals[i].z};
-        vertex.Tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
-                          mesh->mTangents[i].z};
+        if (mesh->HasNormals()) {
+            vertex.Normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
+                             mesh->mNormals[i].z};
+        } else {
+            vertex.Normal = {0.0f, 0.0f, 0.0f};
+        }
+        if (mesh->HasTangentsAndBitangents()) {
+            vertex.Tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
+                              mesh->mTangents[i].z};
+        } else {
+            vertex.Tangent = {0.0f, 0.0f, 0.0f};
+        }
 
         if (mesh->HasTextureCoords(0)) {
             vertex.UV = {mesh->mTextureCoords[0][i].x,
@@ -225,54 +252,72 @@ Asset<Material> AssetLoader::ImportMaterial(aiMesh *mesh, const aiScene *scene,
             aiString("Material_" + std::to_string(mesh->mMaterialIndex));
     }
 
-    u32 shadingMode;
-    material->Get(AI_MATKEY_SHADING_MODEL, shadingMode);
+    Asset<Material> materialAsset = CreatePbrMaterial(materialName.C_Str());
 
-    Asset<Material> materialAsset = Asset<Material>();
-    if (shadingMode == aiShadingMode_PBR_BRDF) {
-        materialAsset = CreatePbrMaterial(materialName.C_Str());
+    LoadPbrMaterialSettings(materialAsset, material);
 
-        LoadPbrMaterialSettings(materialAsset, material);
-
-        for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
-            aiTextureType textureType = static_cast<aiTextureType>(i);
-            if (material->GetTextureCount(textureType) == 0) {
-                continue;
-            }
-
-            std::string binding;
-            if (!GetPbrMaterialTextureBinding(textureType, binding)) {
-                LOG_WARNING("Unsupported texture type for PBR material: {}",
-                            GetMaterialTextureBindingStr(textureType));
-                continue;
-            }
-
-            LoadTextureInMaterial(materialAsset, textureType, scene, material,
-                                  directory, binding);
+    for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
+        aiTextureType textureType = static_cast<aiTextureType>(i);
+        if (material->GetTextureCount(textureType) == 0) {
+            continue;
         }
-    } else {
-        materialAsset = CreateBlinnPhongMaterial(materialName.C_Str());
 
-        for (u32 i = 0; i <= AI_TEXTURE_TYPE_MAX; i++) {
-            aiTextureType textureType = static_cast<aiTextureType>(i);
-            if (material->GetTextureCount(textureType) == 0) {
-                continue;
-            }
-
-            std::string binding;
-            if (!GetBlinnPhongMaterialTextureBinding(textureType, binding)) {
-                LOG_WARNING(
-                    "Unsupported texture type for Blinn-Phong material: {}",
-                    GetMaterialTextureBindingStr(textureType));
-                continue;
-            }
-
-            LoadTextureInMaterial(materialAsset, textureType, scene, material,
-                                  directory, binding);
+        std::string binding;
+        if (!GetPbrMaterialTextureBinding(textureType, binding)) {
+            LOG_WARNING("Unsupported texture type for PBR material: {}",
+                        GetMaterialTextureBindingStr(textureType));
+            continue;
         }
+
+        LoadTextureInMaterial(materialAsset, textureType, scene, material,
+                              directory, binding);
     }
 
     return materialAsset;
+}
+
+Asset<Material> AssetLoader::DuplicateMaterial(const Asset<Material> &source) {
+    if (!source.IsValid()) {
+        LOG_WARNING("Trying to duplicate an invalid material.");
+        return Asset<Material>();
+    }
+
+    MaterialManager &manager = MaterialManager::Get();
+    if (manager.GetMaterialCount() >= MaterialManager::MaxMaterials) {
+        LOG_WARNING("Cannot duplicate material: material budget exhausted.");
+        return Asset<Material>();
+    }
+
+    auto clone = std::make_shared<Material>(source->GetPipeline(), 0);
+    clone->SetUnique(true);
+    clone->SetMaterialSettings(source->GetMaterialSettings());
+    for (const auto &[binding, texture] : source->GetBoundTextures()) {
+        clone->SetTexture(binding, texture);
+    }
+
+    static u32 cloneCounter{0};
+    return sMaterialPool.Add("MaterialClone_" + std::to_string(cloneCounter++),
+                             clone);
+}
+
+Asset<Model> AssetLoader::CloneModelShell(const Asset<Model> &source) {
+    if (!source.IsValid()) {
+        return Asset<Model>();
+    }
+
+    std::shared_ptr<Model> shell(new Model());
+    shell->mMeshes = source->Meshes();
+    shell->mMaterials = source->Materials();
+    for (const auto &child : source->Children()) {
+        Asset<Model> clonedChild = CloneModelShell(child);
+        if (clonedChild.IsValid()) {
+            shell->mChildren.push_back(clonedChild);
+        }
+    }
+
+    static u32 shellCounter{0};
+    return sModelPool.Add("ModelShell_" + std::to_string(shellCounter++),
+                          shell);
 }
 
 b8 AssetLoader::LoadTextureInMaterial(Asset<Material> &materialAsset,
@@ -360,27 +405,20 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
                                     "SnowEngine/assets/shaders/default.mesh",
                                     ShaderStage::Mesh)));
         }
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.mesh")) {
-            meshShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/default.mesh");
-        } else {
-            meshShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/default.mesh",
-                                std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/default.mesh",
-                                    ShaderStage::Mesh)));
-        }
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/pbr.frag")) {
+        if (sShaderPool.Contains("SnowEngine/assets/shaders/gBuffers.frag")) {
             fragmentShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/pbr.frag");
+                sShaderPool.Get("SnowEngine/assets/shaders/gBuffers.frag");
         } else {
             fragmentShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/pbr.frag",
+                sShaderPool.Add("SnowEngine/assets/shaders/gBuffers.frag",
                                 std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/pbr.frag",
+                                    "SnowEngine/assets/shaders/gBuffers.frag",
                                     ShaderStage::Fragment)));
         }
 
+        // Rendering is deferred: materials run through the G-buffer pass and
+        // lighting happens in the deferred lighting shader. The pipeline only
+        // carries the material descriptor layout for the G-buffer stage.
         Asset<Pipeline> pipeline = Asset<Pipeline>();
         if (sGraphicsPipelinePool.Contains(
                 "SnowEngine/assets/pipelines/pbr.pipeline")) {
@@ -388,7 +426,14 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
                 "SnowEngine/assets/pipelines/pbr.pipeline");
         } else {
             PipelineDynamicInfo dynamicInfo{
-                .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
+                .ColorAttachmentFormats =
+                    {
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                        ImageFormat::R16G16B16A16_SFLOAT,
+                    },
                 .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
             };
 
@@ -399,77 +444,11 @@ AssetLoader::CreatePbrMaterial(const std::string &materialName) {
         }
 
         materialAsset = sMaterialPool.Add(
-            materialName, std::make_shared<Material>(pipeline, 0, true));
+            materialName, std::make_shared<Material>(pipeline, 0));
 
         SetDefaultTextures(materialAsset);
     }
 
-    return materialAsset;
-}
-
-Asset<Material>
-AssetLoader::CreateBlinnPhongMaterial(const std::string &materialName) {
-    Asset<Material> materialAsset;
-    if (sMaterialPool.Contains(materialName)) {
-        materialAsset = sMaterialPool.Get(materialName);
-    } else {
-        Asset<Shader> taskShader = Asset<Shader>();
-        Asset<Shader> meshShader = Asset<Shader>();
-        Asset<Shader> fragmentShader = Asset<Shader>();
-        if (sShaderPool.Contains(
-                "SnowEngine/assets/shaders/meshletCuller.task")) {
-            taskShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/meshletCuller.task");
-        } else {
-            taskShader = sShaderPool.Add(
-                "SnowEngine/assets/shaders/meshletCuller.task",
-                std::shared_ptr<Shader>(Shader::Create(
-                    "SnowEngine/assets/shaders/meshletCuller.task",
-                    ShaderStage::Task)));
-        }
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.mesh")) {
-            meshShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/default.mesh");
-        } else {
-            meshShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/default.mesh",
-                                std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/default.mesh",
-                                    ShaderStage::Mesh)));
-        }
-        if (sShaderPool.Contains("SnowEngine/assets/shaders/default.frag")) {
-            fragmentShader =
-                sShaderPool.Get("SnowEngine/assets/shaders/default.frag");
-        } else {
-            fragmentShader =
-                sShaderPool.Add("SnowEngine/assets/shaders/default.frag",
-                                std::shared_ptr<Shader>(Shader::Create(
-                                    "SnowEngine/assets/shaders/default.frag",
-                                    ShaderStage::Fragment)));
-        }
-
-        Asset<Pipeline> pipeline = Asset<Pipeline>();
-        if (sGraphicsPipelinePool.Contains(
-                "SnowEngine/assets/pipelines/default.pipeline")) {
-            pipeline = sGraphicsPipelinePool.Get(
-                "SnowEngine/assets/pipelines/default.pipeline");
-        } else {
-            PipelineDynamicInfo dynamicInfo{
-                .ColorAttachmentFormats = {ImageFormat::R16G16B16A16_SFLOAT},
-                .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
-            };
-
-            pipeline = sGraphicsPipelinePool.Add(
-                "SnowEngine/assets/pipelines/default.pipeline",
-                std::shared_ptr<Pipeline>(Pipeline::CreateDynamic(
-                    {taskShader, meshShader, fragmentShader}, dynamicInfo)));
-        }
-
-        materialAsset = sMaterialPool.Add(
-            materialName, std::make_shared<Material>(pipeline, 0, false));
-
-        SetDefaultTextures(materialAsset);
-    }
     return materialAsset;
 }
 
@@ -479,15 +458,10 @@ void AssetLoader::SetDefaultTextures(Asset<Material> &materialAsset) {
         {"uNormalMap", {128, 128, 255, 255}},
         {"uMetallicRoughnessMap", {255, 255, 255, 255}},
         {"uAmbientOcclusionMap", {255, 255, 255, 255}},
-        {"uEmissionMap", {0, 0, 0, 255}},
+        {"uEmissionMap", {255, 255, 255, 255}},
     }};
 
     for (const auto &defaultTexture : defaultTextures) {
-        if (!materialAsset->IsPbr() &&
-            defaultTexture.binding != "uAlbedoMap") {
-            continue;
-        }
-
         std::string texturePath = "default" + defaultTexture.binding;
 
         Asset<Texture> texture = Asset<Texture>();
@@ -515,8 +489,7 @@ void AssetLoader::SetDefaultTextures(Asset<Material> &materialAsset) {
 
 void AssetLoader::LoadPbrMaterialSettings(Asset<Material> &materialAsset,
                                           const aiMaterial *material) {
-    PbrMaterialSettings materialSettings =
-        materialAsset->GetMaterialSettings().Pbr;
+    MaterialSettings materialSettings = materialAsset->GetMaterialSettings();
 
     aiColor3D color3;
     aiColor4D color4;
@@ -525,17 +498,39 @@ void AssetLoader::LoadPbrMaterialSettings(Asset<Material> &materialAsset,
     if (material->Get(AI_MATKEY_COLOR_DIFFUSE, color4) == AI_SUCCESS) {
         materialSettings.Color = {color4.r, color4.g, color4.b};
     }
+    if (material->Get(AI_MATKEY_BASE_COLOR, color4) == AI_SUCCESS) {
+        materialSettings.Color = {color4.r, color4.g, color4.b};
+    }
     if (material->Get(AI_MATKEY_COLOR_EMISSIVE, color3) == AI_SUCCESS) {
         materialSettings.EmissiveColor = {color3.r, color3.g, color3.b};
     }
     if (material->Get(AI_MATKEY_ROUGHNESS_FACTOR, flt) == AI_SUCCESS) {
         materialSettings.RoughnessFactor = flt;
+    } else if (material->Get(AI_MATKEY_SHININESS, flt) == AI_SUCCESS) {
+        // Convert Blinn-Phong shininess to a roughness approximation.
+        materialSettings.RoughnessFactor =
+            std::clamp(1.0f - (flt / 256.0f), 0.05f, 1.0f);
     }
     if (material->Get(AI_MATKEY_METALLIC_FACTOR, flt) == AI_SUCCESS) {
         materialSettings.MetallicFactor = flt;
+    } else {
+        // Non-metallic by default for converted Blinn-Phong materials.
+        // Keep the PBR default unless a metallic factor is present.
+        aiColor3D specular;
+        if (material->Get(AI_MATKEY_COLOR_SPECULAR, specular) == AI_SUCCESS) {
+            f32 luminance =
+                0.299f * specular.r + 0.587f * specular.g + 0.114f * specular.b;
+            materialSettings.MetallicFactor = std::clamp(luminance, 0.0f, 1.0f);
+        } else {
+            materialSettings.MetallicFactor = 0.0f;
+        }
     }
     if (material->Get(AI_MATKEY_EMISSIVE_INTENSITY, flt) == AI_SUCCESS) {
         materialSettings.EmissiveFactor = flt;
+    } else if (materialSettings.EmissiveColor.r > 0.0f ||
+               materialSettings.EmissiveColor.g > 0.0f ||
+               materialSettings.EmissiveColor.b > 0.0f) {
+        materialSettings.EmissiveFactor = 1.0f;
     }
 
     materialAsset->SetMaterialSettings(materialSettings);

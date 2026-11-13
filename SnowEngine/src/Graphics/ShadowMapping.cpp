@@ -28,8 +28,7 @@ struct ShadowMeshPush {
 
 void ShadowMapping::EnsureCapacity(u32 frameIndex, u32 imageCount,
                                    u32 drawCount) {
-    MeshManager::Get().EnsureIndirectCapacity(frameIndex, imageCount,
-                                                 drawCount);
+    mShadowDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount);
     if (mTaskCameraBuffers.size() < imageCount) {
         mTaskCameraBuffers.resize(imageCount);
     }
@@ -126,6 +125,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
     for (u32 i = 0; i < drawCount; i++) {
         instances[i].Model = draws[i].model;
         instances[i].TransposeInverseModel = draws[i].transposeInverse;
+        instances[i].PrevModel = draws[i].model;
         instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
         instances[i].MaterialIndex = 0;
         instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
@@ -134,10 +134,10 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         commands[i].GroupCountY = 1;
         commands[i].GroupCountZ = 1;
     }
-    MeshManager::Get().GetInstanceBuffer(frameIndex)->Update(instances.data(),
-                                                              0, drawCount);
-    MeshManager::Get().GetIndirectBuffer(frameIndex)->Update(commands.data(),
-                                                             0, drawCount);
+    mShadowDrawBuffers.GetInstance(frameIndex)
+        ->Update(instances.data(), 0, drawCount);
+    mShadowDrawBuffers.GetIndirect(frameIndex)
+        ->Update(commands.data(), 0, drawCount);
 
     mCascadeData = GetCascadeData(camera, light);
 
@@ -151,15 +151,14 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
         TaskCameraData taskCamera{
             .ViewProj = lightSpaceMatrix,
-            .FrustumPlanes =
-                ICamera::ComputeFrustumPlanes(lightSpaceMatrix),
+            .FrustumPlanes = ICamera::ComputeFrustumPlanes(lightSpaceMatrix),
         };
         mTaskCameraBuffers[frameIndex][cascadeIndex]->Update(&taskCamera);
 
         const std::shared_ptr<DescriptorSet> &descriptorSet =
             mDescriptorSets[cascadeIndex];
         descriptorSet->BindStorageBuffer(
-            "DrawInstances", MeshManager::Get().GetInstanceBuffer(frameIndex),
+            "DrawInstances", mShadowDrawBuffers.GetInstance(frameIndex),
             frameIndex);
         if (meshAddresses) {
             descriptorSet->BindStorageBuffer("MeshAddresses", meshAddresses,
@@ -187,7 +186,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
             {mResolution, mResolution});
 
         commandBuffer->DrawMeshTasksIndirect(
-            *MeshManager::Get().GetIndirectBuffer(frameIndex), drawCount, 0);
+            *mShadowDrawBuffers.GetIndirect(frameIndex), drawCount, 0);
 
         commandBuffer->EndRendering();
     }
@@ -293,6 +292,7 @@ ShadowMapping::GetCascadeData(const std::shared_ptr<ICamera> &camera,
                        0.0f, maxExtents.z - minExtents.z);
 
         cascades.lightSpaceMatrices[i] = lightProjection * lightView;
+        cascades.cascadeWorldSize[i] = 2.0f * radius;
 
         cascades.splitDepths[i].x =
             (camera->GetNearPlane() + splitDist * clipRange) * -1.0f;

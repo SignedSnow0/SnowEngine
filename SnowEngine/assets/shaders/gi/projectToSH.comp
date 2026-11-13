@@ -1,0 +1,111 @@
+#version 460
+
+const float PI = 3.14159265359;
+const uint PROBE_TEXEL_SIZE = 8u;
+
+layout(set = 0, binding = 0) uniform sampler2D uRadianceAtlas;
+layout(set = 0, binding = 3) uniform sampler2D gNormalTexture;
+
+layout(std430, set = 0, binding = 1) readonly buffer ProbesBuffer {
+    uint count;
+    uvec3 _padding;
+    uvec2 probeCoords[];
+} inProbes;
+
+struct SphericalHarmonic {
+    vec3 coeff[9];
+};
+
+layout(std430, set = 0, binding = 2) writeonly buffer SHBuffer {
+    SphericalHarmonic probeSH[];
+};
+
+layout(push_constant) uniform PushConstants {
+    uint atlasTilesX;
+    float directionJitterX;
+    float directionJitterY;
+} uPushConstants;
+
+vec3 SampleHemisphere(vec2 uv, vec3 normal) {
+    float cosTheta = sqrt(max(0.0, 1.0 - uv.x));
+    float sinTheta = sqrt(uv.x);
+
+    float phi = uv.y * 2.0 * PI;
+    vec3 localDir = vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
+
+    vec3 up = abs(normal.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 tangent = normalize(cross(up, normal));
+    vec3 bitangent = cross(normal, tangent);
+
+    return normalize(tangent * localDir.x + bitangent * localDir.y +
+            normal * localDir.z);
+}
+
+float SamplePdf(float cosTheta) {
+    return max(cosTheta, 0.001) / PI;
+}
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+void main() {
+    uint probeId = gl_GlobalInvocationID.x;
+
+    if (probeId >= inProbes.count) return;
+
+    uvec2 tileCoord = uvec2(probeId % uPushConstants.atlasTilesX, probeId / uPushConstants.atlasTilesX);
+    ivec2 tileBaseTexel = ivec2(tileCoord * PROBE_TEXEL_SIZE);
+
+    uvec2 probePixelCoord = inProbes.probeCoords[probeId];
+    vec3 probeNormal =
+        normalize(texelFetch(gNormalTexture, ivec2(probePixelCoord), 0).xyz);
+
+    vec3 sh[9] = vec3[](vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(0));
+    const float invSampleCount =
+        1.0 / float(PROBE_TEXEL_SIZE * PROBE_TEXEL_SIZE);
+
+    for (uint y = 0u; y < PROBE_TEXEL_SIZE; ++y) {
+        for (uint x = 0u; x < PROBE_TEXEL_SIZE; ++x) {
+            ivec2 atlasTexel = tileBaseTexel + ivec2(x, y);
+
+            vec4 atlasData = texelFetch(uRadianceAtlas, atlasTexel, 0);
+            vec3 radiance = atlasData.rgb;
+
+            vec2 directionJitter = vec2(uPushConstants.directionJitterX,
+                    uPushConstants.directionJitterY);
+            vec2 stratum =
+                (vec2(x, y) + 0.5 + directionJitter) /
+                    float(PROBE_TEXEL_SIZE);
+            stratum.x = clamp(stratum.x, 0.0, 1.0);
+            stratum.y = fract(stratum.y);
+
+            vec3 dir = SampleHemisphere(stratum, probeNormal);
+
+            float cosTheta = max(dot(dir, probeNormal), 0.0);
+            float sampleWeight = invSampleCount / SamplePdf(cosTheta);
+
+            float Y0 = 0.282095;
+            float Y1 = 0.488603 * dir.y;
+            float Y2 = 0.488603 * dir.z;
+            float Y3 = 0.488603 * dir.x;
+            float Y4 = 1.092548 * dir.x * dir.y;
+            float Y5 = 1.092548 * dir.y * dir.z;
+            float Y6 = 0.315392 * (3.0 * dir.z * dir.z - 1.0);
+            float Y7 = 1.092548 * dir.x * dir.z;
+            float Y8 = 0.546274 * (dir.x * dir.x - dir.y * dir.y);
+
+            vec3 weightedRadiance = radiance * sampleWeight;
+            sh[0] += Y0 * weightedRadiance;
+            sh[1] += Y1 * weightedRadiance;
+            sh[2] += Y2 * weightedRadiance;
+            sh[3] += Y3 * weightedRadiance;
+            sh[4] += Y4 * weightedRadiance;
+            sh[5] += Y5 * weightedRadiance;
+            sh[6] += Y6 * weightedRadiance;
+            sh[7] += Y7 * weightedRadiance;
+            sh[8] += Y8 * weightedRadiance;
+        }
+    }
+
+    for (int i = 0; i < 9; ++i) {
+        probeSH[probeId].coeff[i] = sh[i];
+    }
+}

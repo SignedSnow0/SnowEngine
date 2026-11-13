@@ -28,6 +28,101 @@ template <> struct convert<glm::vec3> {
 } // namespace YAML
 
 namespace SnowEditor {
+namespace {
+YAML::Node
+SerializeMaterialNode(const SnowEngine::Asset<SnowEngine::Material> &material) {
+    YAML::Node node;
+    node["unique"] = material->IsUnique();
+    const auto &settings = material->GetMaterialSettings();
+    node["color"] = settings.Color;
+    node["metallicFactor"] = settings.MetallicFactor;
+    node["emissiveColor"] = settings.EmissiveColor;
+    node["roughnessFactor"] = settings.RoughnessFactor;
+    node["emissiveFactor"] = settings.EmissiveFactor;
+    return node;
+}
+
+void SerializeModelMaterials(
+    YAML::Node &node, const SnowEngine::Asset<SnowEngine::Model> &model) {
+    node["materials"] = YAML::Node(YAML::NodeType::Sequence);
+    for (const auto &material : model->Materials()) {
+        node["materials"].push_back(SerializeMaterialNode(material));
+    }
+    node["children"] = YAML::Node(YAML::NodeType::Sequence);
+    for (const auto &child : model->Children()) {
+        YAML::Node childNode;
+        SerializeModelMaterials(childNode, child);
+        node["children"].push_back(childNode);
+    }
+}
+
+b8 ApplyMaterialSettings(SnowEngine::Material &material,
+                         const YAML::Node &node) {
+    // New format: PBR fields directly. Legacy files (with isPbr == false)
+    // are converted: albedoColor -> color, others use PBR defaults.
+    SnowEngine::MaterialSettings settings = material.GetMaterialSettings();
+    if (node["color"]) {
+        settings.Color = node["color"].as<vec3>();
+    } else if (node["albedoColor"]) {
+        settings.Color = node["albedoColor"].as<vec3>();
+    } else {
+        return false;
+    }
+    if (node["metallicFactor"]) {
+        settings.MetallicFactor = node["metallicFactor"].as<f32>();
+    }
+    if (node["emissiveColor"]) {
+        settings.EmissiveColor = node["emissiveColor"].as<vec3>();
+    }
+    if (node["roughnessFactor"]) {
+        settings.RoughnessFactor = node["roughnessFactor"].as<f32>();
+    }
+    if (node["emissiveFactor"]) {
+        settings.EmissiveFactor = node["emissiveFactor"].as<f32>();
+    }
+    material.SetMaterialSettings(settings);
+    return true;
+}
+
+void ApplyModelOverrides(SnowEngine::Asset<SnowEngine::Model> &model,
+                         const YAML::Node &node) {
+    if (node["materials"] && node["materials"].IsSequence()) {
+        auto &materials = model->Materials();
+        u32 count = static_cast<u32>(node["materials"].size());
+        if (count > materials.size()) {
+            count = static_cast<u32>(materials.size());
+        }
+        for (u32 i = 0; i < count; ++i) {
+            const YAML::Node &entry = node["materials"][i];
+            if (!entry.IsMap() || !materials[i].IsValid()) {
+                continue;
+            }
+            if (entry["unique"] && entry["unique"].as<b8>()) {
+                SnowEngine::Asset<SnowEngine::Material> clone =
+                    SnowEngine::AssetLoader::DuplicateMaterial(materials[i]);
+                if (!clone.IsValid()) {
+                    continue;
+                }
+                materials[i] = clone;
+            }
+            ApplyMaterialSettings(*materials[i], entry);
+        }
+    }
+    if (node["children"] && node["children"].IsSequence()) {
+        auto &children = model->Children();
+        u32 count = static_cast<u32>(node["children"].size());
+        if (count > children.size()) {
+            count = static_cast<u32>(children.size());
+        }
+        for (u32 i = 0; i < count; ++i) {
+            if (node["children"][i].IsMap() && children[i].IsValid()) {
+                ApplyModelOverrides(children[i], node["children"][i]);
+            }
+        }
+    }
+}
+} // namespace
+
 Project Project::Create(const std::filesystem::path &path,
                         const std::string &name) {
     Project project;
@@ -90,17 +185,6 @@ Project Project::Load(const std::filesystem::path &path) {
                             .as<f32>();
                 }
                 graphics->SetCompositeSettings(compositeSettings);
-
-                if (sceneNode["settings"]["ambientLight"]) {
-                    SnowEngine::AmbientLight ambientLight;
-                    ambientLight.Color =
-                        sceneNode["settings"]["ambientLight"]["color"]
-                            .as<vec3>();
-                    ambientLight.Intensity =
-                        sceneNode["settings"]["ambientLight"]["intensity"]
-                            .as<f32>();
-                    graphics->SetAmbientLightSettings(ambientLight);
-                }
             }
 
             if (sceneNode["editorCamera"]) {
@@ -143,8 +227,21 @@ Project Project::Load(const std::filesystem::path &path) {
                         transform.Scale =
                             componentNode.second["scale"].as<vec3>();
                     } else if (componentType == "model") {
-                        std::string modelPath =
-                            componentNode.second.as<std::string>();
+                        // Legacy project files store the model as a plain
+                        // path string; newer files use a map with the path
+                        // plus per-mesh material overrides.
+                        std::string modelPath;
+                        const YAML::Node *overrides = nullptr;
+                        if (componentNode.second.IsMap()) {
+                            if (!componentNode.second["path"]) {
+                                continue;
+                            }
+                            modelPath =
+                                componentNode.second["path"].as<std::string>();
+                            overrides = &componentNode.second;
+                        } else {
+                            modelPath = componentNode.second.as<std::string>();
+                        }
 
                         std::filesystem::path absoluteModelPath =
                             project.mProjectPath / modelPath;
@@ -152,6 +249,18 @@ Project Project::Load(const std::filesystem::path &path) {
                         SnowEngine::Asset<SnowEngine::Model> model =
                             SnowEngine::AssetLoader::LoadModel(
                                 absoluteModelPath.string());
+                        if (model.IsValid() && overrides != nullptr &&
+                            ((*overrides)["materials"] ||
+                             (*overrides)["children"])) {
+                            // Give this entity an independent materials
+                            // vector so overrides do not leak into other
+                            // entities loading the same model file.
+                            model =
+                                SnowEngine::AssetLoader::CloneModelShell(model);
+                            if (model.IsValid()) {
+                                ApplyModelOverrides(model, *overrides);
+                            }
+                        }
                         entity.AddComponent<SnowEngine::ModelComponent>(
                             model, absoluteModelPath.string());
                     } else if (componentType == "directionalLight") {
@@ -258,11 +367,6 @@ void Project::Serialize() const {
             sceneNode["settings"]["composite"]["bloomIntensity"] =
                 compositeSettings.BloomIntensity;
 
-            const auto ambientLight = graphics->GetAmbientLightSettings();
-            sceneNode["settings"]["ambientLight"]["color"] = ambientLight.Color;
-            sceneNode["settings"]["ambientLight"]["intensity"] =
-                ambientLight.Intensity;
-
             const auto bloomSettings = graphics->GetBloomSettings();
             sceneNode["settings"]["bloom"]["radius"] = bloomSettings.Radius;
             sceneNode["settings"]["bloom"]["threshold"] =
@@ -298,9 +402,12 @@ void Project::Serialize() const {
             }
             if (entity.HasComponent<SnowEngine::ModelComponent>()) {
                 auto &model = entity.GetComponent<SnowEngine::ModelComponent>();
-                entityNode["model"] =
+                YAML::Node modelNode;
+                modelNode["path"] =
                     std::filesystem::relative(model.Path, mProjectPath)
                         .string();
+                SerializeModelMaterials(modelNode, model.Model);
+                entityNode["model"] = modelNode;
             }
             if (entity.HasComponent<SnowEngine::DirectionalLightComponent>()) {
                 auto &light =

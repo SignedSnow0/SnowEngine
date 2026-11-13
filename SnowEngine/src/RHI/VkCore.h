@@ -26,7 +26,7 @@ namespace SnowEngine::Vulkan {
 
 struct Queue {
     u32 Index{UINT32_MAX};
-    VkQueue Queue;
+    VkQueue Handle{VK_NULL_HANDLE};
 };
 
 class VkCore {

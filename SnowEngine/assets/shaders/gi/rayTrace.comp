@@ -1,0 +1,278 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_ray_tracing_position_fetch : require
+
+const uint PROBE_TEXEL_SIZE = 8u;
+const float PI = 3.14159265359;
+
+layout(set = 0, binding = 0) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+    vec4 CameraPos;
+} uCamera;
+
+layout(set = 0, binding = 1) uniform sampler2D gDepthTexture;
+layout(set = 0, binding = 2) uniform sampler2D gNormalTexture;
+
+layout(set = 0, binding = 3) uniform accelerationStructureEXT uTLAS;
+
+layout(set = 0, binding = 4, rgba16f) uniform image2D outRadianceAtlas;
+
+layout(set = 0, binding = 5, std430) readonly buffer ProbesBuffer {
+    uint count;
+    uvec3 _padding;
+    uvec2 probeCoords[];
+} inProbes;
+
+struct Material {
+    vec3 Color;
+    float MetallicFactor;
+    vec3 EmissiveColor;
+    float RoughnessFactor;
+    float EmissiveFactor;
+};
+
+struct DirectionalLight {
+    vec3 Direction;
+    vec3 Color;
+    float Intensity;
+    int ShadowMapIndex;
+};
+
+struct PointLight {
+    vec3 Position;
+    vec3 Color;
+    float Radius;
+    float Intensity;
+    float Falloff;
+};
+
+struct SpotLight {
+    vec3 Position;
+    vec3 Direction;
+    vec3 Color;
+    float InnerCutoff;
+    float OuterCutoff;
+    float Intensity;
+    float Radius;
+    float Falloff;
+};
+
+layout(set = 0, binding = 6, std430) readonly buffer Materials {
+    Material materials[];
+};
+
+layout(set = 0, binding = 7, std430) readonly buffer DirectionalLights {
+    DirectionalLight directionalLights[];
+};
+
+layout(set = 0, binding = 8, std430) readonly buffer PointLights {
+    PointLight pointLights[];
+};
+
+layout(set = 0, binding = 9, std430) readonly buffer SpotLights {
+    SpotLight spotLights[];
+};
+
+layout(set = 0, binding = 10) uniform LightCounts {
+    uint NumDirectionalLights;
+    uint NumPointLights;
+    uint NumSpotLights;
+} uLightCounts;
+
+layout(push_constant) uniform PushConstants {
+    uvec2 screenSize;
+    uint atlasTilesX;
+    float maxRayDistance;
+    float directionJitterX;
+    float directionJitterY;
+} uPushConstants;
+
+vec3 EvaluateMaterialColor(uint materialIndex) {
+    Material mat = materials[materialIndex];
+    return mat.Color + mat.EmissiveColor * mat.EmissiveFactor;
+}
+
+bool IsOccluded(vec3 origin, vec3 direction, float maxDistance) {
+    rayQueryEXT rayQuery;
+    rayQueryInitializeEXT(rayQuery, uTLAS, gl_RayFlagsOpaqueEXT, 0xFF, origin,
+        0.001, direction, maxDistance);
+    while (rayQueryProceedEXT(rayQuery)) {}
+    return rayQueryGetIntersectionTypeEXT(rayQuery, true) !=
+        gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
+    vec3 irradiance = vec3(0.0);
+    vec3 shadowOrigin = position + normal * 0.01;
+
+    for (uint i = 0u; i < uLightCounts.NumDirectionalLights; ++i) {
+        DirectionalLight light = directionalLights[i];
+
+        if (light.Intensity <= 0.0) continue;
+
+        vec3 L = normalize(-light.Direction);
+        float NdotL = max(dot(normal, L), 0.0);
+
+        if (NdotL <= 0.0) continue;
+        if (IsOccluded(shadowOrigin, L, uPushConstants.maxRayDistance)) {
+            continue;
+        }
+
+        irradiance += light.Color * light.Intensity * NdotL;
+    }
+
+    for (uint i = 0u; i < uLightCounts.NumPointLights; ++i) {
+        PointLight light = pointLights[i];
+
+        if (light.Intensity <= 0.0) continue;
+
+        vec3 lightDir = light.Position - position;
+        float distance = length(lightDir);
+
+        if (distance > light.Radius) continue;
+
+        vec3 L = normalize(lightDir);
+        float NdotL = max(dot(normal, L), 0.0);
+
+        if (NdotL <= 0.0) continue;
+        if (IsOccluded(shadowOrigin, L, max(distance - 0.01, 0.0))) {
+            continue;
+        }
+
+        float attenuation = 1.0 / (distance * distance + 1.0);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff);
+        irradiance += radiance * NdotL;
+    }
+
+    for (uint i = 0u; i < uLightCounts.NumSpotLights; ++i) {
+        SpotLight light = spotLights[i];
+
+        if (light.Intensity <= 0.0) continue;
+
+        vec3 lightDir = light.Position - position;
+        float distance = length(lightDir);
+
+        if (distance > light.Radius) continue;
+
+        vec3 L = normalize(lightDir);
+        float NdotL = max(dot(normal, L), 0.0);
+
+        if (NdotL <= 0.0) continue;
+
+        float theta = dot(L, normalize(-light.Direction));
+        float epsilon = light.InnerCutoff - light.OuterCutoff;
+        float spotIntensity = clamp((theta - light.OuterCutoff) / epsilon, 0.0, 1.0);
+
+        if (spotIntensity <= 0.0) continue;
+        if (IsOccluded(shadowOrigin, L, max(distance - 0.01, 0.0))) {
+            continue;
+        }
+
+        float attenuation = 1.0 / (distance * distance + 1.0);
+        float falloff = clamp(1.0 - pow(distance / light.Radius, 4.0), 0.0, 1.0);
+        vec3 radiance = light.Color * light.Intensity * attenuation * (falloff * falloff) * spotIntensity;
+        irradiance += radiance * NdotL;
+    }
+
+    return albedo / PI * irradiance;
+}
+
+vec3 SampleHemisphere(vec2 uv, vec3 normal) {
+    float cosTheta = sqrt(max(0.0, 1.0 - uv.x));
+    float sinTheta = sqrt(uv.x);
+
+    float phi = uv.y * 2.0 * PI;
+    vec3 localDir = vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
+
+    vec3 up = abs(normal.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 tangent = normalize(cross(up, normal));
+    vec3 bitangent = cross(normal, tangent);
+
+    return normalize(tangent * localDir.x + bitangent * localDir.y +
+            normal * localDir.z);
+}
+
+vec3 GetWorldPos(uvec2 pixelCoord, float depth) {
+    vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(uPushConstants.screenSize);
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    vec4 worldPos = uCamera.InvViewProj * clipSpacePos;
+    return worldPos.xyz / worldPos.w;
+}
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+void main() {
+    uint probeId = gl_WorkGroupID.x;
+
+    if (probeId >= inProbes.count) {
+        return;
+    }
+
+    uvec2 pixelCoord = inProbes.probeCoords[probeId];
+
+    uvec2 tileCoord = uvec2(probeId % uPushConstants.atlasTilesX, probeId / uPushConstants.atlasTilesX);
+    ivec2 atlasTexel = ivec2(tileCoord * PROBE_TEXEL_SIZE + gl_LocalInvocationID.xy);
+
+    float depth = texelFetch(gDepthTexture, ivec2(pixelCoord), 0).r;
+    vec3 rayOrigin = GetWorldPos(pixelCoord, depth);
+    vec3 surfaceNormal = texelFetch(gNormalTexture, ivec2(pixelCoord), 0).xyz;
+
+    if (dot(surfaceNormal, surfaceNormal) < 0.5) {
+        imageStore(outRadianceAtlas, atlasTexel, vec4(0.0, 0.0, 0.0, -1.0));
+        return;
+    }
+
+    surfaceNormal = normalize(surfaceNormal);
+    rayOrigin += surfaceNormal * 0.01;
+
+    vec2 directionJitter =
+        vec2(uPushConstants.directionJitterX, uPushConstants.directionJitterY);
+    vec2 stratum =
+        (vec2(gl_LocalInvocationID.xy) + 0.5 + directionJitter) /
+            float(PROBE_TEXEL_SIZE);
+    stratum.x = clamp(stratum.x, 0.0, 1.0);
+    stratum.y = fract(stratum.y);
+
+    vec3 rayDir = SampleHemisphere(stratum, surfaceNormal);
+
+    rayQueryEXT rayQuery;
+    float tMin = 0.001;
+    float tMax = uPushConstants.maxRayDistance;
+
+    rayQueryInitializeEXT(rayQuery, uTLAS, gl_RayFlagsOpaqueEXT, 0xFF, rayOrigin, tMin, rayDir, tMax);
+
+    while (rayQueryProceedEXT(rayQuery)) {}
+
+    vec3 radiance = vec3(0.0);
+    float hitDistance = -1.0;
+    if (rayQueryGetIntersectionTypeEXT(rayQuery, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+        hitDistance = rayQueryGetIntersectionTEXT(rayQuery, true);
+
+        uint materialIndex = rayQueryGetIntersectionInstanceCustomIndexEXT(rayQuery, true);
+        Material mat = materials[materialIndex];
+
+        vec3 hitPosition = rayOrigin + rayDir * hitDistance;
+
+        mat4x3 objectToWorld =
+            rayQueryGetIntersectionObjectToWorldEXT(rayQuery, true);
+        vec3 vertexPositions[3];
+        rayQueryGetIntersectionTriangleVertexPositionsEXT(rayQuery, true,
+            vertexPositions);
+        vec3 worldPos0 = objectToWorld * vec4(vertexPositions[0], 1.0);
+        vec3 worldPos1 = objectToWorld * vec4(vertexPositions[1], 1.0);
+        vec3 worldPos2 = objectToWorld * vec4(vertexPositions[2], 1.0);
+
+        vec3 hitNormal = cross(worldPos1 - worldPos0, worldPos2 - worldPos0);
+        float normalLength = length(hitNormal);
+        hitNormal = normalLength > 0.0 ? hitNormal / normalLength : -rayDir;
+        if (dot(hitNormal, rayDir) > 0.0) {
+            hitNormal = -hitNormal;
+        }
+
+        vec3 directLighting = EvaluateDirectLighting(hitPosition, hitNormal, mat.Color);
+        radiance = directLighting + mat.EmissiveColor * mat.EmissiveFactor;
+    }
+
+    imageStore(outRadianceAtlas, atlasTexel, vec4(radiance, hitDistance));
+}

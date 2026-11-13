@@ -63,20 +63,22 @@ public:
     }
 
     virtual void MemoryBarrierIndirect() const = 0;
+    virtual void MemoryBarrier() const = 0;
+    virtual void BufferMemoryBarrier(const StorageBufferImpl *buffer) const = 0;
+    virtual void FillBuffer(const StorageBufferImpl *buffer, u64 offset,
+                            u64 size, u32 data) const = 0;
 
     template <typename T>
     void DrawMeshTasksIndirect(const IndirectBuffer<T> &buffer, u32 drawCount,
                                u64 offset = 0) const {
-        DrawMeshTasksIndirect(buffer.mImpl.get(), offset, drawCount,
-                              sizeof(T));
+        DrawMeshTasksIndirect(buffer.mImpl.get(), offset, drawCount, sizeof(T));
     }
 
     template <typename T>
     void DrawMeshTasksIndirectCount(const IndirectBuffer<T> &buffer,
                                     u32 maxDrawCount,
                                     const IndirectBuffer<u32> &countBuffer,
-                                    u64 offset = 0,
-                                    u64 countOffset = 0) const {
+                                    u64 offset = 0, u64 countOffset = 0) const {
         DrawMeshTasksIndirectCount(buffer.mImpl.get(), offset,
                                    countBuffer.mImpl.get(), countOffset,
                                    maxDrawCount, sizeof(T));
@@ -102,9 +104,10 @@ protected:
     virtual void DrawMeshTasksIndirect(const IndirectBufferImpl *buffer,
                                        u64 offset, u32 drawCount,
                                        u32 stride) const = 0;
-    virtual void DrawMeshTasksIndirectCount(
-        const IndirectBufferImpl *buffer, u64 offset,
-        const IndirectBufferImpl *countBuffer, u64 countOffset,
-        u32 maxDrawCount, u32 stride) const = 0;
+    virtual void
+    DrawMeshTasksIndirectCount(const IndirectBufferImpl *buffer, u64 offset,
+                               const IndirectBufferImpl *countBuffer,
+                               u64 countOffset, u32 maxDrawCount,
+                               u32 stride) const = 0;
 };
 } // namespace SnowEngine

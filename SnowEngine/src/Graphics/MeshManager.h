@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Core/Types.h"
+#include "Graphics/DrawBufferSet.hpp"
 #include "Graphics/Mesh.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/Types.h"
@@ -16,6 +17,7 @@ struct MeshletBound;
 struct MeshDrawInstance {
     mat4 Model;
     mat4 TransposeInverseModel;
+    mat4 PrevModel;
     u32 MeshletCount{0};
     u32 MaterialIndex{0};
     u32 MeshIndex{0};
@@ -73,10 +75,7 @@ private:
     std::unique_ptr<StorageBuffer<MeshBufferAddresses>> mAddressBuffer;
     std::vector<MeshBuffers> mMeshes;
 
-    std::vector<std::shared_ptr<StorageBuffer<MeshDrawInstance>>>
-        mInstanceBuffers;
-    std::vector<std::unique_ptr<IndirectBuffer<MeshTasksIndirectCommand>>>
-        mIndirectBuffers;
+    DrawBufferSet<MeshDrawInstance, MeshTasksIndirectCommand> mDrawBuffers;
 
     static MeshManager *sInstance;
 };

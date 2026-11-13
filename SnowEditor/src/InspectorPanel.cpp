@@ -86,7 +86,7 @@ b8 DrawComponent(SnowEngine::Entity entity,
     return modified;
 }
 
-b8 DrawPbrMaterialSettings(SnowEngine::PbrMaterialSettings &settings) {
+b8 DrawMaterialSettings(SnowEngine::MaterialSettings &settings) {
     b8 modified = false;
 
     ImGui::TableNextRow();
@@ -133,28 +133,6 @@ b8 DrawPbrMaterialSettings(SnowEngine::PbrMaterialSettings &settings) {
     return modified;
 }
 
-b8 DrawDefaultMaterialSettings(SnowEngine::DefaultMaterialSettings &settings) {
-    b8 modified = false;
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("Specular Color");
-    ImGui::TableNextColumn();
-    ImGui::PushID("SpecularColor");
-    modified |= Controls::Color("", settings.SpecularColor);
-    ImGui::PopID();
-
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::Text("Shininess");
-    ImGui::TableNextColumn();
-    ImGui::PushID("Shininess");
-    modified |= Controls::Scalar("", settings.Shininess, 1.0f, 1.0f, 0.0f);
-    ImGui::PopID();
-
-    return modified;
-}
-
 b8 DrawMaterialTextures(SnowEngine::Asset<SnowEngine::Material> &material) {
     b8 modified = false;
 
@@ -176,21 +154,10 @@ b8 DrawMaterial(SnowEngine::Asset<SnowEngine::Material> &material) {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
 
-        if (material->IsPbr()) {
-            if (DrawPbrMaterialSettings(material->GetMaterialSettings().Pbr)) {
-                modified = true;
+        if (DrawMaterialSettings(material->GetMaterialSettings())) {
+            modified = true;
 
-                material->SetMaterialSettings(
-                    material->GetMaterialSettings().Pbr);
-            }
-        } else {
-            if (DrawDefaultMaterialSettings(
-                    material->GetMaterialSettings().Default)) {
-                modified = true;
-
-                material->SetMaterialSettings(
-                    material->GetMaterialSettings().Default);
-            }
+            material->SetMaterialSettings(material->GetMaterialSettings());
         }
 
         if (DrawMaterialTextures(material)) {
@@ -210,10 +177,22 @@ b8 DrawComponent(SnowEngine::Entity entity,
 
     if (ImGui::CollapsingHeader("Model")) {
         if (ImGui::CollapsingHeader("Materials")) {
-            for (SnowEngine::Asset<SnowEngine::Material> &material :
-                 component.Model->Materials()) {
-
-                DrawMaterial(material);
+            auto &materials = component.Model->Materials();
+            for (u32 i = 0; i < materials.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::Text("Material %u (slot %u)", i,
+                            materials[i]->GetMaterialIndex());
+                if (ImGui::Button("Make Unique")) {
+                    SnowEngine::Asset<SnowEngine::Material> clone =
+                        SnowEngine::AssetLoader::DuplicateMaterial(
+                            materials[i]);
+                    if (clone.IsValid()) {
+                        materials[i] = clone;
+                        modified = true;
+                    }
+                }
+                DrawMaterial(materials[i]);
+                ImGui::PopID();
             }
         }
 
@@ -223,8 +202,22 @@ b8 DrawComponent(SnowEngine::Entity entity,
             if (ImGui::CollapsingHeader(
                     ("Child Model " + std::to_string(childIndex)).c_str())) {
 
-                for (auto &material : child->Materials()) {
-                    DrawMaterial(material);
+                auto &childMaterials = child->Materials();
+                for (u32 i = 0; i < childMaterials.size(); ++i) {
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::Text("Material %u (slot %u)", i,
+                                childMaterials[i]->GetMaterialIndex());
+                    if (ImGui::Button("Make Unique")) {
+                        SnowEngine::Asset<SnowEngine::Material> clone =
+                            SnowEngine::AssetLoader::DuplicateMaterial(
+                                childMaterials[i]);
+                        if (clone.IsValid()) {
+                            childMaterials[i] = clone;
+                            modified = true;
+                        }
+                    }
+                    DrawMaterial(childMaterials[i]);
+                    ImGui::PopID();
                 }
             }
             ImGui::PopID();

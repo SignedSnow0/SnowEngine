@@ -9,6 +9,7 @@
 #include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine::RenderGraph {
+
 std::shared_ptr<Image> ExecuteContext::GetTexture(ResourceID handle) const {
     return Graph->GetTexture(handle, FrameIndex);
 }
@@ -40,6 +41,7 @@ ImageLayout DefaultLayoutForUsage(ResourceUsage usage) {
         return ImageLayout::ShaderReadOnly;
     case ResourceUsage::ShaderWrite:
     case ResourceUsage::ComputeWrite:
+    case ResourceUsage::ShaderReadStorage:
     case ResourceUsage::TransferSrc:
     case ResourceUsage::TransferDst:
         return ImageLayout::General;
@@ -124,6 +126,14 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
 
         if (id < mBarrierOps.size()) {
             for (const BarrierOp &op : mBarrierOps[id]) {
+                if (op.Kind == BarrierKind::BufferDependency) {
+                    auto buffer = GetBuffer(op.Handle, frameIndex);
+                    if (buffer) {
+                        cmd->BufferMemoryBarrier(buffer.get());
+                    }
+                    continue;
+                }
+
                 const auto &image = GetTexture(op.Handle, frameIndex);
                 if (image) {
                     image->ChangeLayout(cmd, op.NewLayout);
@@ -213,6 +223,7 @@ void RenderGraph::RecordBufferAccess(PassID pass, BufferID resource,
 void RenderGraph::AddDependencyEdge(PassID producer, PassID consumer) {
     if (producer != static_cast<PassID>(-1) && producer != consumer) {
         mPasses[producer].Consumers.push_back(consumer);
+        mPasses[consumer].Producers.push_back(producer);
     }
 }
 
@@ -253,7 +264,8 @@ b8 RenderGraph::ValidateTextureAccess(PassID pass, ResourceID handle,
     }
 
     PassID producer = GetTextureProducer(handle);
-    if (write && producer != static_cast<PassID>(-1) && producer != pass) {
+    if (write && producer != static_cast<PassID>(-1) && producer != pass &&
+        !mTextures[handle].Desc.MultiWriter) {
         LOG_ERROR("RenderGraph: texture '{}' is already written by pass {}; "
                   "pass {} overwrites it. Create a new transient resource "
                   "instead.",
@@ -285,7 +297,8 @@ b8 RenderGraph::ValidateBufferAccess(PassID pass, BufferID handle,
     }
 
     PassID producer = GetBufferProducer(handle);
-    if (write && producer != static_cast<PassID>(-1) && producer != pass) {
+    if (write && producer != static_cast<PassID>(-1) && producer != pass &&
+        !mBuffers[handle].Desc.MultiWriter) {
         LOG_ERROR("RenderGraph: buffer '{}' is already written by pass {}; "
                   "pass {} overwrites it. Create a new transient resource "
                   "instead.",
@@ -390,6 +403,8 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
     mBarrierOps.assign(mPasses.size(), {});
     std::vector<ImageLayout> currentLayout(mTextures.size(),
                                            ImageLayout::Undefined);
+    std::vector<b8> textureWritten(mTextures.size(), false);
+    std::vector<b8> bufferWritten(mBuffers.size(), false);
 
     for (PassID passId : passes) {
         const PassNode &pass = mPasses[passId];
@@ -412,8 +427,28 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
         std::vector<BarrierOp> &ops = mBarrierOps[passId];
         for (const auto &[handle, layout] : passLayouts) {
             if (currentLayout[handle] != layout) {
-                ops.push_back({handle, layout});
+                ops.push_back({BarrierKind::ImageLayout, handle, layout});
                 currentLayout[handle] = layout;
+            } else if (textureWritten[handle]) {
+                ops.push_back({BarrierKind::ImageDependency, handle, layout});
+            }
+        }
+
+        for (const auto &access : pass.BufferAccesses) {
+            if (bufferWritten[access.Handle]) {
+                ops.push_back({BarrierKind::BufferDependency, access.Handle,
+                               ImageLayout::Undefined});
+            }
+        }
+
+        for (const auto &access : pass.TextureAccesses) {
+            if (IsWriteUsage(access.Usage)) {
+                textureWritten[access.Handle] = true;
+            }
+        }
+        for (const auto &access : pass.BufferAccesses) {
+            if (IsWriteUsage(access.Usage)) {
+                bufferWritten[access.Handle] = true;
             }
         }
     }
@@ -457,19 +492,8 @@ std::vector<PassID> RenderGraph::CullDeadPasses() {
         PassID current = stack.back();
         stack.pop_back();
 
-        for (const auto &access : mPasses[current].TextureAccesses) {
-            PassID producer = GetTextureProducer(access.Handle);
-
-            if (producer != static_cast<PassID>(-1) && !keep[producer]) {
-                keep[producer] = true;
-                stack.push_back(producer);
-            }
-        }
-
-        for (const auto &access : mPasses[current].BufferAccesses) {
-            PassID producer = GetBufferProducer(access.Handle);
-
-            if (producer != static_cast<PassID>(-1) && !keep[producer]) {
+        for (PassID producer : mPasses[current].Producers) {
+            if (!keep[producer]) {
                 keep[producer] = true;
                 stack.push_back(producer);
             }

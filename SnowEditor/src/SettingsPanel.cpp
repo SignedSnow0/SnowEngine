@@ -39,20 +39,50 @@ void SettingsPanel::Render() {
                              compositeSettings.BloomIntensity, 1.0f, 0.1f,
                              0.0f);
             Controls::Scalar("Exposure", compositeSettings.Exposure, 1.0f,
-                              0.01f, 0.0, FLT_MAX, 0, "%.3f");
+                             0.01f, 0.0, FLT_MAX, 0, "%.3f");
+
+            const char *debugViews[] = {"Final",
+                                        "Motion",
+                                        "Albedo",
+                                        "Normal",
+                                        "Metallic/Roughness/AO",
+                                        "Emissive",
+                                        "Indirect Light"};
+            static_assert(
+                IM_ARRAYSIZE(debugViews) ==
+                    static_cast<size_t>(
+                        SnowEngine::CompositeDebugView::Indirect) +
+                        1,
+                "Debug view list out of sync with CompositeDebugView");
+            ImGui::Combo("Debug View", &compositeSettings.DebugView, debugViews,
+                         IM_ARRAYSIZE(debugViews));
+            if (compositeSettings.DebugView ==
+                static_cast<::i32>(SnowEngine::CompositeDebugView::Motion)) {
+                Controls::Scalar("Motion Scale", compositeSettings.MotionScale,
+                                 20.0f, 0.5f, 0.0f, FLT_MAX, 0, "%.1f");
+            }
+            if (compositeSettings.DebugView ==
+                static_cast<::i32>(
+                    SnowEngine::CompositeDebugView::MetallicRoughnessAo)) {
+                bool showAO = compositeSettings.ShowAOMetalnessRoughness.x != 0;
+                bool showMetalness =
+                    compositeSettings.ShowAOMetalnessRoughness.y != 0;
+                bool showRoughness =
+                    compositeSettings.ShowAOMetalnessRoughness.z != 0;
+                if ( ImGui::Checkbox("Show Ambient Occlusion", &showAO)) {
+                    compositeSettings.ShowAOMetalnessRoughness.x =
+                        showAO ? 1 : 0;
+                }
+                if ( ImGui::Checkbox("Show Metalness", &showMetalness)) {
+                    compositeSettings.ShowAOMetalnessRoughness.y =
+                        showMetalness ? 1 : 0;
+                }
+                if ( ImGui::Checkbox("Show Roughness", &showRoughness)) {
+                    compositeSettings.ShowAOMetalnessRoughness.z =
+                        showRoughness ? 1 : 0;
+                }
+            }
             graphics->SetCompositeSettings(compositeSettings);
-        }
-
-        if (ImGui::CollapsingHeader("Lighting")) {
-            SnowEngine::Graphics *graphics =
-                SnowEngine::Application::Get()->GetGraphicsLayer();
-
-            SnowEngine::AmbientLight ambientLight =
-                graphics->GetAmbientLightSettings();
-            Controls::Color("Color", ambientLight.Color);
-            Controls::Scalar("Intensity", ambientLight.Intensity, 1.0f, 0.1f,
-                             0.0f);
-            graphics->SetAmbientLightSettings(ambientLight);
         }
 
         if (ImGui::CollapsingHeader("Shadows")) {

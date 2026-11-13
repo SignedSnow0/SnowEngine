@@ -31,6 +31,15 @@ public:
     u32 GetPointLightCount() const;
     u32 GetSpotLightCount() const;
 
+    /**
+     * @brief Bumped whenever ChangeScene resets the light buffers.
+     *
+     * Lets consumers that bound the buffers once know when the contents
+     * have been invalidated.
+     * TODO: Directly use the event
+     */
+    u32 GetGeneration() const { return mGeneration; }
+
     DirectionalLightComponent
     AddDirectionalLight(const DirectionalLight &light);
     PointLightComponent AddPointLight(const PointLight &light);
@@ -68,5 +77,6 @@ private:
     std::unique_ptr<StorageBuffer<DirectionalLight>> mDirectionalLights;
     std::unique_ptr<StorageBuffer<PointLight>> mPointLights;
     std::unique_ptr<StorageBuffer<SpotLight>> mSpotLights;
+    u32 mGeneration{0};
 };
 } // namespace SnowEngine

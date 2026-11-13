@@ -33,10 +33,14 @@ void VkDescriptorSet::BindTexture(u32 binding, u32 arrayElement,
                                   Texture *texture, u32 frameIndex,
                                   ImageLayout layout,
                                   std::optional<u32> mipLevel) const {
-    const auto *vkImage =
-        reinterpret_cast<const VkImage *>(texture->GetImage());
+    const auto *vkImage = dynamic_cast<const VkImage *>(texture->GetImage());
     const auto *sampler =
-        reinterpret_cast<const VkImageSampler *>(texture->GetSampler());
+        dynamic_cast<const VkImageSampler *>(texture->GetSampler());
+
+    if (!vkImage || !sampler) {
+        LOG_ERROR("Texture is not backed by Vulkan image/sampler objects");
+        return;
+    }
 
     VkDescriptorImageInfo imageInfo{
         .sampler = sampler->GetSampler(),
@@ -77,6 +81,10 @@ void VkDescriptorSet::BindTexture(const std::string &binding, u32 arrayElement,
                 mipLevel);
 }
 
+b8 VkDescriptorSet::HasBinding(const std::string &binding) const {
+    return mBindingMap.find(binding) != mBindingMap.end();
+}
+
 void VkDescriptorSet::BindTexture(const std::string &binding, Texture *texture,
                                   u32 frameIndex, ImageLayout layout,
                                   std::optional<u32> mipLevel) const {
@@ -99,7 +107,11 @@ void VkDescriptorSet::BindImage(u32 binding, Image *image, u32 frameIndex,
 void VkDescriptorSet::BindImage(u32 binding, u32 arrayElement, Image *image,
                                 u32 frameIndex, ImageLayout layout,
                                 std::optional<u32> mipLevel) const {
-    const auto *vkImage = reinterpret_cast<const VkImage *>(image);
+    const auto *vkImage = dynamic_cast<const VkImage *>(image);
+    if (!vkImage) {
+        LOG_ERROR("Image is not backed by a Vulkan image object");
+        return;
+    }
 
     VkDescriptorImageInfo imageInfo{
         .sampler = VK_NULL_HANDLE,
@@ -185,12 +197,21 @@ void VkDescriptorSet::BindAccelerationStructure(
     u32 binding, u32 arrayElement,
     const TopLevelAccelerationStructure *accelerationStructure,
     u32 frameIndex) const {
-    const auto *vkTopLevelAccelerationStructure =
-        reinterpret_cast<const VkTopLevelAccelerationStructure *>(
-            accelerationStructure);
+    VkAccelerationStructureKHR handle = VK_NULL_HANDLE;
+    if (!accelerationStructure) {
+        LOG_ERROR("Cannot bind a null acceleration structure");
+        return;
+    }
 
-    VkAccelerationStructureKHR handle =
-        vkTopLevelAccelerationStructure->GetAccelerationStructure();
+    const auto *vkTopLevelAccelerationStructure =
+        dynamic_cast<const VkTopLevelAccelerationStructure *>(
+            accelerationStructure);
+    if (!vkTopLevelAccelerationStructure) {
+        LOG_ERROR("Acceleration structure is not a Vulkan acceleration "
+                  "structure");
+        return;
+    }
+    handle = vkTopLevelAccelerationStructure->GetAccelerationStructure();
 
     VkWriteDescriptorSetAccelerationStructureKHR accelerationStructureInfo{
         .sType =
@@ -317,9 +338,9 @@ void VkDescriptorSet::BindStorageBuffer(u32 binding, u32 descriptorIndex,
 }
 
 void VkDescriptorSet::BindIndirectBuffer(const std::string &binding,
-                                           const IndirectBufferImpl *buffer,
-                                           u32 frameIndex, VkDeviceSize offset,
-                                           VkDeviceSize range) const {
+                                         const IndirectBufferImpl *buffer,
+                                         u32 frameIndex, VkDeviceSize offset,
+                                         VkDeviceSize range) const {
     auto it = mBindingMap.find(binding);
     if (it == mBindingMap.end()) {
         LOG_WARNING("Binding not found for indirect buffer: {}", binding);
@@ -330,9 +351,9 @@ void VkDescriptorSet::BindIndirectBuffer(const std::string &binding,
 }
 
 void VkDescriptorSet::BindIndirectBuffer(u32 binding,
-                                          const IndirectBufferImpl *buffer,
-                                          u32 frameIndex, VkDeviceSize offset,
-                                          VkDeviceSize range) const {
+                                         const IndirectBufferImpl *buffer,
+                                         u32 frameIndex, VkDeviceSize offset,
+                                         VkDeviceSize range) const {
     const auto *vkBuffer = static_cast<const VkIndirectBuffer *>(buffer);
 
     VkDescriptorBufferInfo bufferInfo{

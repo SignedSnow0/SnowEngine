@@ -178,6 +178,7 @@ void VkUniformBuffer::Update(const void *data, u32 size) {
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size)
     : VkBuffer(core, size,
                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                    VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
                    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
@@ -187,6 +188,7 @@ VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data,
                                  u32 size)
     : VkBuffer(core, size,
                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                    VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
                    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
@@ -197,6 +199,11 @@ VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data,
 void VkStorageBuffer::Update(const void *data, u32 offset, u32 size) {
     memcpy(static_cast<u8 *>(mMappedData) + offset, data,
            static_cast<size_t>(size));
+}
+
+void VkStorageBuffer::Invalidate() const {
+    vmaInvalidateAllocation(mCore->GetAllocator(), mAllocation, 0,
+                            VK_WHOLE_SIZE);
 }
 
 void VkStorageBuffer::CopyTo(const StorageBufferImpl *dst, u32 srcOffset,

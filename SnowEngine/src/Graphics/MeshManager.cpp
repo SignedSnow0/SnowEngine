@@ -1,7 +1,5 @@
 #include "Graphics/MeshManager.h"
 
-#include <algorithm>
-
 namespace SnowEngine {
 MeshManager *MeshManager::sInstance{nullptr};
 
@@ -90,49 +88,16 @@ u32 MeshManager::GetIndexCount(u32 meshIndex) const {
 
 void MeshManager::EnsureIndirectCapacity(u32 frameIndex, u32 imageCount,
                                          u32 drawCount) {
-    if (mInstanceBuffers.size() < imageCount) {
-        mInstanceBuffers.resize(imageCount);
-        mIndirectBuffers.resize(imageCount);
-    }
-    if (frameIndex >= imageCount) {
-        return;
-    }
-    if (!mInstanceBuffers[frameIndex]) {
-        static constexpr u32 kInitial = 256;
-        u32 cap = std::max(drawCount, kInitial);
-        mInstanceBuffers[frameIndex] =
-            std::shared_ptr<StorageBuffer<MeshDrawInstance>>(
-                StorageBuffer<MeshDrawInstance>::Create(cap));
-        mIndirectBuffers[frameIndex] =
-            std::unique_ptr<IndirectBuffer<MeshTasksIndirectCommand>>(
-                IndirectBuffer<MeshTasksIndirectCommand>::Create(cap));
-    } else {
-        if (mInstanceBuffers[frameIndex]->GetCapacity() < drawCount) {
-            u32 cap = std::max(drawCount,
-                               mInstanceBuffers[frameIndex]->GetCapacity() * 2);
-            mInstanceBuffers[frameIndex]->Resize(cap);
-        }
-        if (mIndirectBuffers[frameIndex]->GetCapacity() < drawCount) {
-            u32 cap = std::max(drawCount,
-                               mIndirectBuffers[frameIndex]->GetCapacity() * 2);
-            mIndirectBuffers[frameIndex]->Resize(cap);
-        }
-    }
+    mDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount);
 }
 
 StorageBuffer<MeshDrawInstance> *
 MeshManager::GetInstanceBuffer(u32 frameIndex) const {
-    if (frameIndex >= mInstanceBuffers.size()) {
-        return nullptr;
-    }
-    return mInstanceBuffers[frameIndex].get();
+    return mDrawBuffers.GetInstance(frameIndex);
 }
 
 IndirectBuffer<MeshTasksIndirectCommand> *
 MeshManager::GetIndirectBuffer(u32 frameIndex) const {
-    if (frameIndex >= mIndirectBuffers.size()) {
-        return nullptr;
-    }
-    return mIndirectBuffers[frameIndex].get();
+    return mDrawBuffers.GetIndirect(frameIndex);
 }
 } // namespace SnowEngine

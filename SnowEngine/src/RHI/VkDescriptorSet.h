@@ -44,6 +44,8 @@ public:
                      ImageLayout layout = ImageLayout::Undefined,
                      std::optional<u32> mipLevel = std::nullopt) const override;
 
+    b8 HasBinding(const std::string &binding) const override;
+
     void BindImage(u32 binding, Image *image, u32 frameIndex,
                    ImageLayout layout = ImageLayout::Undefined,
                    std::optional<u32> mipLevel = std::nullopt) const override;

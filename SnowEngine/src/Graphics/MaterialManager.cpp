@@ -20,8 +20,7 @@ MaterialManager &MaterialManager::Get() {
 }
 
 std::shared_ptr<DescriptorSet>
-MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
-                                          b8 isPbr) {
+MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline) {
     auto it = mDescriptorSets.find(pipeline);
     if (it != mDescriptorSets.end()) {
         return it->second;
@@ -32,28 +31,24 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
     auto descriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(pipeline.Get(), 0, imageCount, MaxMaterials));
 
-    if (isPbr) {
-        if (!mPbrMaterialsBuffer) {
-            mPbrMaterialsBuffer =
-                std::shared_ptr<StorageBuffer<PbrMaterialSettings>>(
-                    StorageBuffer<PbrMaterialSettings>::Create(MaxMaterials));
-        }
+    if (!mMaterialsBuffer) {
+        mMaterialsBuffer = std::shared_ptr<StorageBuffer<MaterialSettings>>(
+            StorageBuffer<MaterialSettings>::Create(MaxMaterials));
+    }
 
-        for (u32 i = 0; i < imageCount; i++) {
-            descriptorSet->BindStorageBuffer("Materials",
-                                             mPbrMaterialsBuffer.get(), i);
-        }
-    } else {
-        if (!mDefaultMaterialsBuffer) {
-            mDefaultMaterialsBuffer =
-                std::shared_ptr<StorageBuffer<DefaultMaterialSettings>>(
-                    StorageBuffer<DefaultMaterialSettings>::Create(
-                        MaxMaterials));
-        }
+    for (u32 i = 0; i < imageCount; i++) {
+        descriptorSet->BindStorageBuffer("Materials", mMaterialsBuffer.get(),
+                                         i);
+    }
 
-        for (u32 i = 0; i < imageCount; i++) {
-            descriptorSet->BindStorageBuffer("Materials",
-                                             mDefaultMaterialsBuffer.get(), i);
+    for (auto &[index, bindings] : mTextures) {
+        for (auto &[binding, texture] : bindings) {
+            if (!descriptorSet->HasBinding(binding)) {
+                continue;
+            }
+            for (u32 i = 0; i < imageCount; i++) {
+                descriptorSet->BindTexture(binding, index, texture.Get(), i);
+            }
         }
     }
 
@@ -61,67 +56,47 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline,
     return descriptorSet;
 }
 
-u32 MaterialManager::RegisterMaterial(const Asset<Pipeline> &pipeline,
-                                      b8 isPbr) {
-    GetOrCreateDescriptorSet(pipeline, isPbr);
-
-    if (isPbr) {
-        if (mPbrMaterialCount >= MaxMaterials) {
-            LOG_WARNING("MaterialManager has reached its maximum PBR material "
-                        "count ({}).",
-                        MaxMaterials);
-            return 0;
-        }
-
-        auto settings = PbrMaterialSettings{};
-
-        u32 index = mPbrMaterialCount++;
-        mPbrMaterialsBuffer->Update(&settings, index);
-
-        return index;
+StorageBuffer<MaterialSettings> *MaterialManager::GetMaterialsBuffer() {
+    if (!mMaterialsBuffer) {
+        mMaterialsBuffer = std::shared_ptr<StorageBuffer<MaterialSettings>>(
+            StorageBuffer<MaterialSettings>::Create(MaxMaterials));
     }
+    return mMaterialsBuffer.get();
+}
 
-    if (mDefaultMaterialCount >= MaxMaterials) {
-        LOG_WARNING("MaterialManager has reached its maximum default material "
+u32 MaterialManager::RegisterMaterial(const Asset<Pipeline> &pipeline) {
+    GetOrCreateDescriptorSet(pipeline);
+
+    if (mMaterialCount >= MaxMaterials) {
+        LOG_WARNING("MaterialManager has reached its maximum material "
                     "count ({}).",
                     MaxMaterials);
         return 0;
     }
 
-    auto settings = DefaultMaterialSettings{};
+    auto settings = MaterialSettings{};
 
-    u32 index = mDefaultMaterialCount++;
-    mDefaultMaterialsBuffer->Update(&settings, index);
+    u32 index = mMaterialCount++;
+    mMaterialsBuffer->Update(&settings, index);
 
     return index;
 }
 
-void MaterialManager::SetPbrMaterialSettings(
-    u32 index, const PbrMaterialSettings &settings) {
-    if (index >= mPbrMaterialCount) {
-        LOG_WARNING("Trying to update PBR material settings for invalid "
+void MaterialManager::SetMaterialSettings(u32 index,
+                                          const MaterialSettings &settings) {
+    if (index >= mMaterialCount) {
+        LOG_WARNING("Trying to update material settings for invalid "
                     "material index {}.",
                     index);
         return;
     }
 
-    mPbrMaterialsBuffer->Update(&settings, index);
-}
-
-void MaterialManager::SetDefaultMaterialSettings(
-    u32 index, const DefaultMaterialSettings &settings) {
-    if (index >= mDefaultMaterialCount) {
-        LOG_WARNING("Trying to update default material settings for invalid "
-                    "material index {}.",
-                    index);
-        return;
-    }
-
-    mDefaultMaterialsBuffer->Update(&settings, index);
+    mMaterialsBuffer->Update(&settings, index);
 }
 
 void MaterialManager::SetTexture(const Asset<Pipeline> &pipeline, u32 index,
-                                 const std::string &binding, Texture *texture) {
+                                 const std::string &binding,
+                                 Asset<Texture> texture) {
     auto it = mDescriptorSets.find(pipeline);
     if (it == mDescriptorSets.end()) {
         LOG_WARNING("Trying to set texture for a material with an unregistered "
@@ -129,9 +104,17 @@ void MaterialManager::SetTexture(const Asset<Pipeline> &pipeline, u32 index,
         return;
     }
 
+    mTextures[index][binding] = texture;
+
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
-    for (u32 i = 0; i < imageCount; i++) {
-        it->second->BindTexture(binding, index, texture, i);
+    for (const auto &[descriptorPipeline, descriptorSet] : mDescriptorSets) {
+        (void)descriptorPipeline;
+        if (!descriptorSet->HasBinding(binding)) {
+            continue;
+        }
+        for (u32 i = 0; i < imageCount; i++) {
+            descriptorSet->BindTexture(binding, index, texture.Get(), i);
+        }
     }
 }
 

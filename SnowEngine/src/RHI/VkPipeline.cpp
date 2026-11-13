@@ -9,6 +9,16 @@
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
+std::shared_ptr<VkCommandBuffer>
+GetVkCommandBuffer(const std::shared_ptr<CommandBuffer> &commandBuffer) {
+    auto vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    if (!vkCommandBuffer) {
+        LOG_ERROR("Command buffer is not a Vulkan command buffer");
+    }
+    return vkCommandBuffer;
+}
+
 VkCullModeFlags ConvertCullMode(CullMode cullMode) {
     switch (cullMode) {
     case CullMode::None:
@@ -98,23 +108,24 @@ VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
 }
 
 VkPipeline::~VkPipeline() {
+    vkDestroyPipeline(mVkCore->GetDevice(), mPipeline, nullptr);
+    vkDestroyPipelineLayout(mVkCore->GetDevice(), mPipelineLayout, nullptr);
+
     for (const auto &descriptorSetLayout : mDescriptorSetLayouts) {
         vkDestroyDescriptorSetLayout(mVkCore->GetDevice(), descriptorSetLayout,
                                      nullptr);
     }
-
-    vkDestroyPipeline(mVkCore->GetDevice(), mPipeline, nullptr);
-    vkDestroyPipelineLayout(mVkCore->GetDevice(), mPipelineLayout, nullptr);
 }
 
 void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
                       const uvec2 &extent, const uvec2 &offset) const {
-    ::VkCommandBuffer vkCommandBuffer =
-        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
-            ->GetCommandBuffer();
+    const auto vkCommandBuffer = GetVkCommandBuffer(commandBuffer);
+    if (!vkCommandBuffer) {
+        return;
+    }
 
-    vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                      mPipeline);
+    vkCmdBindPipeline(vkCommandBuffer->GetCommandBuffer(),
+                      VK_PIPELINE_BIND_POINT_GRAPHICS, mPipeline);
 
     VkViewport viewport{
         .x = static_cast<f32>(offset.x),
@@ -125,7 +136,7 @@ void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
         .maxDepth = 1.0f,
     };
 
-    vkCmdSetViewport(vkCommandBuffer, 0, 1, &viewport);
+    vkCmdSetViewport(vkCommandBuffer->GetCommandBuffer(), 0, 1, &viewport);
 
     VkRect2D scissor{
         .offset = {static_cast<i32>(offset.x), static_cast<i32>(offset.y)},
@@ -133,7 +144,7 @@ void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
             VkExtent2D{static_cast<u32>(extent.x), static_cast<u32>(extent.y)},
     };
 
-    vkCmdSetScissor(vkCommandBuffer, 0, 1, &scissor);
+    vkCmdSetScissor(vkCommandBuffer->GetCommandBuffer(), 0, 1, &scissor);
 }
 
 void VkPipeline::BindDescriptorSet(
@@ -156,14 +167,13 @@ void VkPipeline::BindDescriptorSet(
 void VkPipeline::PushConstant(
     const std::shared_ptr<CommandBuffer> &commandBuffer,
     const std::string &name, const void *data, u32 size) const {
-    std::shared_ptr<VkCommandBuffer> vkCommandBuffer =
-        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    const auto vkCommandBuffer = GetVkCommandBuffer(commandBuffer);
+    if (!vkCommandBuffer) {
+        return;
+    }
 
-    std::map<std::string, std::pair<VkShaderStageFlags, VkPushConstantRange>>
-        pushConstantRanges = mPushConstantRanges;
-
-    auto it = pushConstantRanges.find(name);
-    if (it == pushConstantRanges.end()) {
+    auto it = mPushConstantRanges.find(name);
+    if (it == mPushConstantRanges.end()) {
         LOG_WARNING("Push constant not found: {}", name);
         return;
     }
@@ -610,12 +620,13 @@ VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
 
 void VkComputePipeline::Bind(
     const std::shared_ptr<CommandBuffer> &commandBuffer) const {
-    ::VkCommandBuffer vkCommandBuffer =
-        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
-            ->GetCommandBuffer();
+    const auto vkCommandBuffer = GetVkCommandBuffer(commandBuffer);
+    if (!vkCommandBuffer) {
+        return;
+    }
 
-    vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-                      mPipeline);
+    vkCmdBindPipeline(vkCommandBuffer->GetCommandBuffer(),
+                      VK_PIPELINE_BIND_POINT_COMPUTE, mPipeline);
 }
 
 void VkComputePipeline::BindDescriptorSet(
@@ -638,11 +649,13 @@ void VkComputePipeline::BindDescriptorSet(
 void VkComputePipeline::Dispatch(
     const std::shared_ptr<CommandBuffer> &commandBuffer,
     uvec3 groupCount) const {
-    ::VkCommandBuffer vkCommandBuffer =
-        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
-            ->GetCommandBuffer();
+    const auto vkCommandBuffer = GetVkCommandBuffer(commandBuffer);
+    if (!vkCommandBuffer) {
+        return;
+    }
 
-    vkCmdDispatch(vkCommandBuffer, groupCount.x, groupCount.y, groupCount.z);
+    vkCmdDispatch(vkCommandBuffer->GetCommandBuffer(), groupCount.x,
+                  groupCount.y, groupCount.z);
 }
 
 void VkComputePipeline::CreateComputePipeline(const VkShader *shader) {
@@ -677,12 +690,13 @@ VkRayTracingPipeline::~VkRayTracingPipeline() = default;
 
 void VkRayTracingPipeline::Bind(
     const std::shared_ptr<CommandBuffer> &commandBuffer) const {
-    ::VkCommandBuffer vkCommandBuffer =
-        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
-            ->GetCommandBuffer();
+    const auto vkCommandBuffer = GetVkCommandBuffer(commandBuffer);
+    if (!vkCommandBuffer) {
+        return;
+    }
 
-    vkCmdBindPipeline(vkCommandBuffer, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
-                      mPipeline);
+    vkCmdBindPipeline(vkCommandBuffer->GetCommandBuffer(),
+                      VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR, mPipeline);
 }
 
 void VkRayTracingPipeline::BindDescriptorSet(
@@ -705,12 +719,14 @@ void VkRayTracingPipeline::BindDescriptorSet(
 void VkRayTracingPipeline::TraceRays(
     const std::shared_ptr<CommandBuffer> &commandBuffer, u32 width, u32 height,
     u32 depth) const {
-    ::VkCommandBuffer vkCommandBuffer =
-        reinterpret_cast<VkCommandBuffer *>(commandBuffer.get())
-            ->GetCommandBuffer();
+    const auto vkCommandBuffer = GetVkCommandBuffer(commandBuffer);
+    if (!vkCommandBuffer) {
+        return;
+    }
 
-    vkCmdTraceRaysKHR(vkCommandBuffer, &mRaygenRegion, &mMissRegion,
-                      &mHitRegion, &mCallableRegion, width, height, depth);
+    vkCmdTraceRaysKHR(vkCommandBuffer->GetCommandBuffer(), &mRaygenRegion,
+                      &mMissRegion, &mHitRegion, &mCallableRegion, width,
+                      height, depth);
 }
 
 static VkDeviceSize AlignUp(VkDeviceSize size, VkDeviceSize alignment) {

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Core/Types.h"
+#include "Graphics/DrawBufferSet.hpp"
 #include "Graphics/Lights.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/MeshManager.h"
@@ -23,6 +24,7 @@ struct Camera;
 struct CascadeData {
     mat4 lightSpaceMatrices[4];
     vec4 splitDepths[4];
+    float cascadeWorldSize[4];
 };
 
 class ShadowMapping {
@@ -55,9 +57,10 @@ private:
 
     std::vector<std::vector<std::unique_ptr<UniformBuffer<TaskCameraData>>>>
         mTaskCameraBuffers;
+    DrawBufferSet<MeshDrawInstance, MeshTasksIndirectCommand>
+        mShadowDrawBuffers;
     std::vector<std::shared_ptr<DescriptorSet>> mDescriptorSets;
     u32 mInstanceDescriptorImageCount{0};
-
 
     u32 mCascadeCount;
     u32 mResolution;

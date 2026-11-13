@@ -18,12 +18,15 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
     mPointLightEntities.clear();
     mSpotLightEntities.clear();
 
-    mDirectionalLights = std::unique_ptr<StorageBuffer<DirectionalLight>>(
-        StorageBuffer<DirectionalLight>::Create(1024));
-    mPointLights = std::unique_ptr<StorageBuffer<PointLight>>(
-        StorageBuffer<PointLight>::Create(1024));
-    mSpotLights = std::unique_ptr<StorageBuffer<SpotLight>>(
-        StorageBuffer<SpotLight>::Create(1024));
+    // Reuse the allocations instead of recreating them: descriptor sets hold
+    // references to these buffers, and a scene can change while frames that
+    // still use them are in flight. Recreating would destroy VkBuffers that a
+    // submitted command buffer may still be reading.
+    mDirectionalLights->Clear();
+    mPointLights->Clear();
+    mSpotLights->Clear();
+
+    mGeneration++;
 
     scene->GlobalOnUpdate<TransformComponent,
                           &LightManager::OnTransformModified>(this);
@@ -38,8 +41,9 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
                           &LightManager::OnDirectionalLightCreated>(this);
     scene->GlobalOnCreate<PointLightComponent,
                           &LightManager::OnPointLightCreated>(this);
-    scene->GlobalOnCreate<SpotLightComponent,
-                          &LightManager::OnSpotLightCreated>(this);
+    scene
+        ->GlobalOnCreate<SpotLightComponent, &LightManager::OnSpotLightCreated>(
+            this);
 
     scene->GlobalOnRemove<DirectionalLightComponent,
                           &LightManager::OnDirectionalLightRemoved>(this);

@@ -175,7 +175,7 @@ void VkGui::InitImGui(VkFormat colorFormat) {
         .PhysicalDevice = mCore->GetPhysicalDevice(),
         .Device = mCore->GetDevice(),
         .QueueFamily = mCore->GetGraphicsQueue().Index,
-        .Queue = mCore->GetGraphicsQueue().Queue,
+        .Queue = mCore->GetGraphicsQueue().Handle,
         .DescriptorPool = mDescriptorPool,
         .MinImageCount = mSurface->GetImageCount(),
         .ImageCount = mSurface->GetImageCount(),

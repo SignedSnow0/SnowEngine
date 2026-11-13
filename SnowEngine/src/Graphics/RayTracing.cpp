@@ -1,5 +1,6 @@
 #include "Graphics/RayTracing.h"
 
+#include <algorithm>
 #include <unordered_map>
 
 #include "Core/Application.h"
@@ -21,10 +22,12 @@
 
 namespace SnowEngine {
 void RayTracing::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
+    Application::Get()->WaitGpuIdle();
+
     mScene = scene;
 
-    mBottomLevelAccelerationStructures.clear();
     mTopLevelAccelerationStructure.reset();
+    mBottomLevelAccelerationStructures.clear();
     mInstances.clear();
 }
 
@@ -35,7 +38,6 @@ void RayTracing::Update() {
 
     u32 instanceCount = mTopLevelAccelerationStructure ? mInstances.size() : 0;
 
-    u32 instanceCustomIndex{0};
     mInstances.clear();
     mScene->ForEach<TransformComponent,
                     ModelComponent>([&](Entity,
@@ -48,7 +50,13 @@ void RayTracing::Update() {
             [&, this](const Asset<Model> &m)
                 -> std::vector<AccelerationStructureInstance> {
                 std::vector<AccelerationStructureInstance> instances;
-                for (const auto &mesh : m->Meshes()) {
+                const auto &meshes = m->Meshes();
+                const auto &materials = m->Materials();
+                const u32 count =
+                    static_cast<u32>(std::min(meshes.size(), materials.size()));
+                for (u32 i = 0; i < count; ++i) {
+                    const auto &mesh = meshes[i];
+                    const auto &material = materials[i];
                     if (!mBottomLevelAccelerationStructures.contains(mesh)) {
                         mBottomLevelAccelerationStructures[mesh] =
                             std::unique_ptr<BottomLevelAccelerationStructure>(
@@ -60,7 +68,7 @@ void RayTracing::Update() {
                     instances.push_back(AccelerationStructureInstance{
                         .Transform = parentTransform,
                         .Blas = mBottomLevelAccelerationStructures[mesh].get(),
-                        .InstanceCustomIndex = instanceCustomIndex++,
+                        .InstanceCustomIndex = material->GetMaterialIndex(),
                     });
                 }
                 return instances;
@@ -74,6 +82,10 @@ void RayTracing::Update() {
     }
 
     if (instanceCount != mInstances.size()) {
+        if (mTopLevelAccelerationStructure && Application::Get()) {
+            Application::Get()->WaitGpuIdle();
+        }
+
         mTopLevelAccelerationStructure =
             std::unique_ptr<TopLevelAccelerationStructure>(
                 TopLevelAccelerationStructure::Create(
