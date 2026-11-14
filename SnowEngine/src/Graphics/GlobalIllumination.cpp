@@ -1,7 +1,5 @@
 #include "Graphics/GlobalIllumination.h"
 
-#include <iterator>
-
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/ICamera.h"
@@ -134,16 +132,13 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         [this, extent](RenderGraph::RenderGraphBuilder &builder,
                        ResetProbesPassData &passData) {
             mProbeIndirectionHandle = builder.CreateTexture(
-                "ProbeIndirection", {.Size = uvec3(extent, 1),
-                                     .Format = ImageFormat::R32_UINT,
-                                     .MultiWriter = true});
+                "ProbeIndirection",
+                {.Size = uvec3(extent, 1), .Format = ImageFormat::R32_UINT});
             mProbeErrorMaskHandle = builder.CreateTexture(
-                "ProbeErrorMask", {.Size = uvec3(extent, 1),
-                                   .Format = ImageFormat::R8_UINT,
-                                   .MultiWriter = true});
+                "ProbeErrorMask",
+                {.Size = uvec3(extent, 1), .Format = ImageFormat::R8_UINT});
             mProbesBufferHandle = builder.CreateBuffer(
-                "ProbesBuffer",
-                {.Size = mSettings.ProbesBufferSize(), .MultiWriter = true});
+                "ProbesBuffer", {.Size = mSettings.ProbesBufferSize()});
 
             passData.indirection = mProbeIndirectionHandle;
             passData.errorMask = mProbeErrorMaskHandle;

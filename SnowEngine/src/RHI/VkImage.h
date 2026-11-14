@@ -33,7 +33,8 @@ class VkImage : public Image {
 public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
-            u32 arrayLayers, u32 mipLevels, b8 separateViews);
+            u32 arrayLayers, u32 mipLevels, b8 separateViews,
+            u32 sampleCount = 1);
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageLayout layout, const void *data,
             u32 arrayLayers, u32 mipLevels, b8 separateViews);
@@ -51,13 +52,13 @@ public:
     void ChangeLayout(ImageLayout newLayout, u32 baseMipLevel,
                       u32 mipLevels) override;
     void CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
-                 Image *dstImage) override;
+                Image *dstImage) override;
     void Clear(const std::shared_ptr<CommandBuffer> &commandBuffer,
                const ClearColorValue &color, ImageLayout layout) override;
 
-    inline void ResetLayouts() override {
-        mImageLayouts.assign(mMipLevels, VK_IMAGE_LAYOUT_UNDEFINED);
-    }
+    void TrackLayout(VkImageLayout layout, u32 baseMipLevel = 0,
+                     u32 mipLevelCount = 0, u32 baseArrayLayer = 0,
+                     u32 arrayLayerCount = 0);
 
     inline ::VkImage GetImage() const { return mImage; }
     inline VkImageView GetImageView() const { return mGlobalImageView; }
@@ -67,8 +68,11 @@ public:
     inline VkImageView GetArrayImageView(u32 arrayLayer) const {
         return mLayerImageViews[arrayLayer];
     }
-    inline VkImageLayout GetLayout(u32 mipLevel = 0) const {
-        return mImageLayouts[mipLevel];
+    inline VkImageLayout GetLayout(u32 mipLevel = 0,
+                                   u32 arrayLayer = 0) const {
+        const u32 index = mipLevel * mArrayLayers + arrayLayer;
+        return index < mImageLayouts.size() ? mImageLayouts[index]
+                                            : VK_IMAGE_LAYOUT_UNDEFINED;
     }
     inline VkFormat GetFormat() const { return mFormat; }
     inline u32 GetMipLevels() const { return mMipLevels; }
@@ -85,6 +89,7 @@ private:
     VkFormat mFormat;
 
     u32 mMipLevels{1};
+    u32 mSampleCount{1};
     std::vector<VkImageLayout> mImageLayouts;
 
     u32 mArrayLayers{1};

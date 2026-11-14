@@ -163,14 +163,61 @@ struct PipelineDynamicInfo {
     ImageFormat StencilAttachmentFormat{ImageFormat::Undefined};
 };
 
+/**
+ * @brief Describes how an image is going to be used during its lifetime.
+ *
+ * The graph derives the usage of transient images from the accesses of the
+ * passes, but callers can also request additional usages explicitly when they
+ * know that the image will be used outside of the graph's tracking (for
+ * example as a transfer source).
+ */
+enum class ImageUsage : u32 {
+    None = 0,
+    Sampled = 1 << 0,
+    Storage = 1 << 1,
+    ColorAttachment = 1 << 2,
+    DepthStencilAttachment = 1 << 3,
+    InputAttachment = 1 << 4,
+    TransferSrc = 1 << 5,
+    TransferDst = 1 << 6,
+};
+
+inline ImageUsage operator|(ImageUsage lhs, ImageUsage rhs) {
+    return static_cast<ImageUsage>(static_cast<u32>(lhs) |
+                                   static_cast<u32>(rhs));
+}
+
+inline ImageUsage &operator|=(ImageUsage &lhs, ImageUsage rhs) {
+    lhs = lhs | rhs;
+    return lhs;
+}
+
+inline b8 HasImageUsage(ImageUsage usage, ImageUsage flag) {
+    return (static_cast<u32>(usage) & static_cast<u32>(flag)) != 0;
+}
+
+enum class AttachmentLoadOp {
+    Load,
+    Clear,
+    DontCare,
+};
+
+enum class AttachmentStoreOp {
+    Store,
+    DontCare,
+};
+
 struct RenderImage {
     Image *Image{nullptr};
     ClearValue ClearValue{};
     u32 MipLevel{0};
     u32 ArrayLayer{0};
+    AttachmentLoadOp LoadOp{AttachmentLoadOp::Clear};
+    AttachmentStoreOp StoreOp{AttachmentStoreOp::Store};
+    SnowEngine::Image *ResolveImage{nullptr};
 };
 
-struct RenderingTargets {
+struct RenderTargets {
     std::vector<RenderImage> ColorTargets{};
     RenderImage DepthTarget{};
     RenderImage StencilTarget{};

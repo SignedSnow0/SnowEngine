@@ -1,5 +1,7 @@
 #include "VkUtils.h"
 
+#include <algorithm>
+
 #include <vulkan/vk_enum_string_helper.h>
 
 #include "Graphics/Renderer/Vertex.h"
@@ -381,25 +383,23 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
 
 void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                            VkFormat format,
-                           const std::vector<VkImageLayout> &currentMipLayouts,
-                           VkImageLayout newLayout, u32 baseMipLevel,
-                           u32 mipLevels, u32 layerCount) {
-    if (mipLevels == 0)
+                           const std::vector<VkImageLayout> &currentLayouts,
+                           u32 arrayLayers, VkImageLayout newLayout,
+                           u32 baseMipLevel, u32 mipLevels, u32 layerCount) {
+    if (mipLevels == 0 || arrayLayers == 0) {
         return;
+    }
 
     std::vector<VkImageMemoryBarrier2> barriers;
+    const u32 lastMip = baseMipLevel + mipLevels;
+    const u32 lastLayer = std::min(arrayLayers, layerCount);
 
-    for (u32 i = 0; i < mipLevels; i++) {
-        u32 currentMip = baseMipLevel + i;
-        VkImageLayout oldLayout = currentMipLayouts[currentMip];
-
-        if (oldLayout == newLayout)
-            continue;
-
+    auto appendBarrier = [&](u32 mipLevel, u32 baseLayer, u32 layers,
+                             VkImageLayout oldLayout) {
         auto [srcStage, srcAccess] = GetBarrierFlagsForLayout(oldLayout);
         auto [dstStage, dstAccess] = GetBarrierFlagsForLayout(newLayout);
 
-        VkImageMemoryBarrier2 barrier{
+        barriers.push_back(VkImageMemoryBarrier2{
             .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
             .srcStageMask = srcStage,
             .srcAccessMask = srcAccess,
@@ -413,14 +413,32 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
             .subresourceRange =
                 {
                     .aspectMask = GetImageAspectFlags(format),
-                    .baseMipLevel = currentMip,
+                    .baseMipLevel = mipLevel,
                     .levelCount = 1,
-                    .baseArrayLayer = 0,
-                    .layerCount = layerCount,
+                    .baseArrayLayer = baseLayer,
+                    .layerCount = layers,
                 },
-        };
+        });
+    };
 
-        barriers.push_back(barrier);
+    for (u32 mip = baseMipLevel; mip < lastMip; ++mip) {
+        u32 runStart = 0;
+        VkImageLayout runLayout =
+            currentLayouts[mip * arrayLayers];
+        for (u32 layer = 1; layer < lastLayer; ++layer) {
+            const VkImageLayout layout =
+                currentLayouts[mip * arrayLayers + layer];
+            if (layout != runLayout) {
+                if (runLayout != newLayout) {
+                    appendBarrier(mip, runStart, layer - runStart, runLayout);
+                }
+                runStart = layer;
+                runLayout = layout;
+            }
+        }
+        if (runLayout != newLayout) {
+            appendBarrier(mip, runStart, lastLayer - runStart, runLayout);
+        }
     }
 
     if (!barriers.empty()) {

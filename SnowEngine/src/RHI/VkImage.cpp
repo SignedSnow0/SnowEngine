@@ -1,5 +1,7 @@
 #include "VkImage.h"
 
+#include <algorithm>
+
 #include "RHI/VkBuffers.h"
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
@@ -110,23 +112,28 @@ void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
-                 u32 arrayLayers, u32 mipLevels, b8 separateViews)
+                 u32 arrayLayers, u32 mipLevels, b8 separateViews,
+                 u32 sampleCount)
     : mCore(core), mExtent({width, height}), mFormat(format),
-      mArrayLayers(arrayLayers), mMipLevels(mipLevels) {
+      mArrayLayers(arrayLayers == 0 ? 1 : arrayLayers),
+      mMipLevels(mipLevels == 0 ? 1 : mipLevels),
+      mSampleCount(sampleCount == 0 ? 1 : sampleCount) {
     // Used in copy operations
     usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    if (mipLevels > 1) {
+    if (mMipLevels > 1) {
         usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     }
-    mImageLayouts = std::vector<VkImageLayout>(mMipLevels, layout);
+    mImageLayouts =
+        std::vector<VkImageLayout>(mMipLevels * mArrayLayers, layout);
 
     AllocateImage(usage);
 
-    if (mipLevels > 1) {
+    if (mMipLevels > 1) {
         TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
                               mMipLevels, mArrayLayers);
-        mImageLayouts.assign(mMipLevels, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        mImageLayouts.assign(mMipLevels * mArrayLayers,
+                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
         GenerateMipmaps(mCore, mImage, mFormat, width, height, mMipLevels,
                         mArrayLayers, mImageLayouts[0], layout);
@@ -134,7 +141,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
         TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
                               mImageLayouts[0], 0, mMipLevels, mArrayLayers);
     }
-    mImageLayouts.assign(mMipLevels, layout);
+    mImageLayouts.assign(mMipLevels * mArrayLayers, layout);
 
     CreateImageView(usage, separateViews);
 }
@@ -178,7 +185,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
         TransitionImageLayout(mCore, mImage, mFormat, mImageLayouts[0], layout,
                               0, 1, mArrayLayers);
     }
-    mImageLayouts.assign(mMipLevels, layout);
+    mImageLayouts.assign(mMipLevels * mArrayLayers, layout);
 
     CreateImageView(usage, separateViews);
 }
@@ -222,30 +229,51 @@ void VkImage::ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
 
     VkImageLayout newVkLayout = ConvertImageLayout(newLayout);
+    const u32 targetMipLevels =
+        mipLevels == 0 ? mMipLevels - baseMipLevel : mipLevels;
 
     TransitionImageLayout(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
-                          mImageLayouts, newVkLayout, baseMipLevel,
-                          mipLevels ? mipLevels : mMipLevels, mArrayLayers);
+                          mImageLayouts, mArrayLayers, newVkLayout,
+                          baseMipLevel, targetMipLevels, mArrayLayers);
 
-    u32 endMipLevel = mipLevels ? baseMipLevel + mipLevels : mMipLevels;
-    for (u32 i = baseMipLevel; i < endMipLevel; i++) {
-        mImageLayouts[i] = newVkLayout;
-    }
+    TrackLayout(newVkLayout, baseMipLevel, targetMipLevels, 0, mArrayLayers);
 }
 
 void VkImage::ChangeLayout(ImageLayout newLayout, u32 baseMipLevel,
                            u32 mipLevels) {
     VkImageLayout newVkLayout = ConvertImageLayout(newLayout);
+    const u32 targetMipLevels =
+        mipLevels == 0 ? mMipLevels - baseMipLevel : mipLevels;
 
     mCore->SubmitInstantCommand([&](::VkCommandBuffer cmdBuffer) {
         TransitionImageLayout(cmdBuffer, mImage, mFormat, mImageLayouts,
-                              newVkLayout, baseMipLevel,
-                              mipLevels ? mipLevels : mMipLevels, mArrayLayers);
+                              mArrayLayers, newVkLayout, baseMipLevel,
+                              targetMipLevels, mArrayLayers);
     });
 
-    u32 endMipLevel = mipLevels ? baseMipLevel + mipLevels : mMipLevels;
-    for (u32 i = baseMipLevel; i < endMipLevel; i++) {
-        mImageLayouts[i] = newVkLayout;
+    TrackLayout(newVkLayout, baseMipLevel, targetMipLevels, 0, mArrayLayers);
+}
+
+void VkImage::TrackLayout(VkImageLayout layout, u32 baseMipLevel,
+                          u32 mipLevelCount, u32 baseArrayLayer,
+                          u32 arrayLayerCount) {
+    if (baseMipLevel >= mMipLevels || baseArrayLayer >= mArrayLayers) {
+        return;
+    }
+
+    const u32 endMipLevel =
+        mipLevelCount == 0
+            ? mMipLevels
+            : std::min(mMipLevels, baseMipLevel + mipLevelCount);
+    const u32 endArrayLayer =
+        arrayLayerCount == 0
+            ? mArrayLayers
+            : std::min(mArrayLayers, baseArrayLayer + arrayLayerCount);
+
+    for (u32 mip = baseMipLevel; mip < endMipLevel; ++mip) {
+        for (u32 layer = baseArrayLayer; layer < endArrayLayer; ++layer) {
+            mImageLayouts[mip * mArrayLayers + layer] = layout;
+        }
     }
 }
 
@@ -256,8 +284,9 @@ void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
     VkImage *vkDstImage = reinterpret_cast<VkImage *>(dstImage);
 
     TransitionImageLayout(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
-                          mImageLayouts, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                          0, mMipLevels, mArrayLayers);
+                          mImageLayouts[0],
+                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, mMipLevels,
+                          mArrayLayers);
 
     VkImageLayout dstLayout = vkDstImage->mImageLayouts[0];
     TransitionImageLayout(vkCommandBuffer->GetCommandBuffer(),
@@ -319,14 +348,15 @@ void VkImage::Clear(const std::shared_ptr<CommandBuffer> &commandBuffer,
                          &clearColor, 1, &subresourceRange);
 }
 
-void VkImage::AllocateImage(VkImageUsageFlags usage) {    VkImageCreateInfo imageInfo{
+void VkImage::AllocateImage(VkImageUsageFlags usage) {
+    VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = mFormat,
         .extent = {mExtent.width, mExtent.height, 1},
         .mipLevels = mMipLevels,
         .arrayLayers = mArrayLayers,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .samples = static_cast<VkSampleCountFlagBits>(mSampleCount),
         .tiling = VK_IMAGE_TILING_OPTIMAL,
         .usage = usage,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,

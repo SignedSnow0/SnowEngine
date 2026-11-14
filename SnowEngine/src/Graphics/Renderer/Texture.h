@@ -27,7 +27,8 @@ public:
     static Image *Create(u32 width, u32 height, ImageFormat format,
                          ImageLayout layout = ImageLayout::ShaderReadOnly,
                          u32 layerCount = 1, u32 mipLevels = 1,
-                         bool separateViews = false);
+                         bool separateViews = false, u32 sampleCount = 1,
+                         ImageUsage usage = ImageUsage::None);
     static Image *Create(u32 width, u32 height, ImageFormat format,
                          const void *data,
                          ImageLayout layout = ImageLayout::ShaderReadOnly,
@@ -47,8 +48,6 @@ public:
 
     virtual void Clear(const std::shared_ptr<CommandBuffer> &commandBuffer,
                        const ClearColorValue &color, ImageLayout layout) = 0;
-
-    virtual void ResetLayouts() = 0;
 
 protected:
     Image() = default;

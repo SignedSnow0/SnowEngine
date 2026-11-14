@@ -6,6 +6,7 @@
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/ICamera.h"
+#include "Core/Logger.h"
 #include "Core/Profiler.h"
 #include "Core/Scene.h"
 #include "Graphics/Material.h"
@@ -285,19 +286,50 @@ void Graphics::RebuildRenderGraph() {
                 "GPassEmissive", {.Size = uvec3(extent, 1),
                                   .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
-            builder.WriteTexture(passData.color,
-                                 RenderGraph::ResourceUsage::ColorAttachment);
-            builder.WriteTexture(passData.normal,
-                                 RenderGraph::ResourceUsage::ColorAttachment);
-            builder.WriteTexture(passData.motion,
-                                 RenderGraph::ResourceUsage::ColorAttachment);
+            builder.WriteTexture(
+                passData.color, RenderGraph::ResourceUsage::ColorAttachment,
+                {
+                    .Load = AttachmentLoadOp::Clear,
+                    .Store = AttachmentStoreOp::Store,
+                    .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
+                });
+            builder.WriteTexture(
+                passData.normal, RenderGraph::ResourceUsage::ColorAttachment,
+                {
+                    .Load = AttachmentLoadOp::Clear,
+                    .Store = AttachmentStoreOp::Store,
+                    .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
+                });
+            builder.WriteTexture(
+                passData.motion, RenderGraph::ResourceUsage::ColorAttachment,
+                {
+                    .Load = AttachmentLoadOp::Clear,
+                    .Store = AttachmentStoreOp::Store,
+                    .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 0.0f),
+                });
             builder.WriteTexture(
                 passData.depth,
-                RenderGraph::ResourceUsage::DepthStencilAttachment);
-            builder.WriteTexture(passData.metallicRoughnessAo,
-                                 RenderGraph::ResourceUsage::ColorAttachment);
-            builder.WriteTexture(passData.emissive,
-                                 RenderGraph::ResourceUsage::ColorAttachment);
+                RenderGraph::ResourceUsage::DepthStencilAttachment,
+                {
+                    .Load = AttachmentLoadOp::Clear,
+                    .Store = AttachmentStoreOp::Store,
+                    .Clear = ClearValue(1.0f, 0),
+                });
+            builder.WriteTexture(
+                passData.metallicRoughnessAo,
+                RenderGraph::ResourceUsage::ColorAttachment,
+                {
+                    .Load = AttachmentLoadOp::Clear,
+                    .Store = AttachmentStoreOp::Store,
+                    .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
+                });
+            builder.WriteTexture(
+                passData.emissive, RenderGraph::ResourceUsage::ColorAttachment,
+                {
+                    .Load = AttachmentLoadOp::Clear,
+                    .Store = AttachmentStoreOp::Store,
+                    .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
+                });
 
             passData.extent = extent;
 
@@ -341,38 +373,6 @@ void Graphics::RebuildRenderGraph() {
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
             auto scene = Application::Get()->GetActiveScene();
-
-            cmd->BeginRendering(
-                {
-                    .ColorTargets{
-                        {
-                            .Image = ctx.GetTexture(passData.color).get(),
-                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                        },
-                        {
-                            .Image = ctx.GetTexture(passData.normal).get(),
-                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                        },
-                        {
-                            .Image = ctx.GetTexture(passData.motion).get(),
-                            .ClearValue = {{0.0f, 0.0f, 0.0f, 0.0f}},
-                        },
-                        {
-                            .Image =
-                                ctx.GetTexture(passData.metallicRoughnessAo)
-                                    .get(),
-                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                        },
-                        {
-                            .Image = ctx.GetTexture(passData.emissive).get(),
-                            .ClearValue = {{0.0f, 0.0f, 0.0f, 1.0f}},
-                        }},
-                    .DepthTarget{
-                        .Image = ctx.GetTexture(passData.depth).get(),
-                        .ClearValue = {{1.0f, 0}},
-                    },
-                },
-                passData.extent);
 
             std::vector<DrawData> drawData;
             scene->ForEach<TransformComponent, ModelComponent>(
@@ -464,8 +464,6 @@ void Graphics::RebuildRenderGraph() {
                             sizeof(MeshTasksIndirectCommand));
                 }
             }
-
-            cmd->EndRendering();
         });
 
     mGI.AddPasses(mRenderGraph, extent, mGNormalHandle, mGDepthHandle,
@@ -479,6 +477,8 @@ void Graphics::RebuildRenderGraph() {
         "Shadow Mapping", RenderGraph::PassType::Graphics,
         [this](RenderGraph::RenderGraphBuilder &builder,
                ShadowPassData &passData) {
+            builder.SetAutoRendering(false);
+
             mShadowMapHandle = builder.CreateTexture(
                 "ShadowMap", {.Size = uvec3(mShadowMapping.GetResolution(),
                                             mShadowMapping.GetResolution(), 1),
@@ -613,6 +613,8 @@ void Graphics::RebuildRenderGraph() {
             builder.WriteTexture(mCompositeHandle,
                                  RenderGraph::ResourceUsage::ComputeWrite);
 
+            builder.SetSideEffect(true);
+
             passData.extent = extent;
         },
         [this](CompositePassData &passData,
@@ -635,19 +637,11 @@ void Graphics::RebuildRenderGraph() {
             mCompositePipeline->Dispatch(cmd, groupCount);
         });
 
-    struct OutputPassData {};
-
-    mRenderGraph.AddPass<OutputPassData>(
-        "Output", RenderGraph::PassType::Transfer,
-        [this](RenderGraph::RenderGraphBuilder &builder,
-               OutputPassData &passData) {
-            builder.ReadTexture(mCompositeHandle,
-                                RenderGraph::ResourceUsage::TransferSrc);
-        },
-        [](OutputPassData &passData, const RenderGraph::ExecuteContext &ctx,
-           const std::shared_ptr<CommandBuffer> &cmd) {});
-
-    mRenderGraph.Compile(imageCount);
+    if (!mRenderGraph.Compile(imageCount)) {
+        LOG_ERROR("Graphics: render graph compilation failed; keeping the "
+                  "previous frame resources and skipping the rebuild.");
+        return;
+    }
 
     mSceneTextures.resize(imageCount);
     mShadowMapTextures.resize(imageCount);

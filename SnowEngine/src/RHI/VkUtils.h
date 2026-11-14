@@ -41,9 +41,9 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                            u32 mipLevels, u32 layerCount);
 void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
                            VkFormat format,
-                           const std::vector<VkImageLayout> &currentMipLayouts,
-                           VkImageLayout newLayout, u32 baseMipLevel,
-                           u32 mipLevels, u32 layerCount);
+                           const std::vector<VkImageLayout> &currentLayouts,
+                           u32 arrayLayers, VkImageLayout newLayout,
+                           u32 baseMipLevel, u32 mipLevels, u32 layerCount);
 void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
                      VkFormat format, u32 width, u32 height, u32 mipLevels,
                      u32 layerCount, VkImageLayout oldLayout,

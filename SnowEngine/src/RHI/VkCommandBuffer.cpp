@@ -1,10 +1,13 @@
 #include "VkCommandBuffer.h"
 
+#include <algorithm>
+
 #include "Core/Logger.h"
 #include "Graphics/Renderer/Types.h"
 #include "RHI/VkBuffers.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkImage.h"
+#include "RHI/VkUtils.h"
 
 namespace SnowEngine::Vulkan {
 VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
@@ -37,88 +40,87 @@ void VkCommandBuffer::End() {
     VK_CHECK(vkEndCommandBuffer(mCommandBuffers[mCurrentCommandBufferIndex]));
 }
 
-void VkCommandBuffer::BeginRendering(const RenderingTargets &targets,
-                                     uvec2 extent, ivec2 offset) {
+namespace {
+VkAttachmentLoadOp ConvertLoadOp(AttachmentLoadOp loadOp) {
+    switch (loadOp) {
+    case AttachmentLoadOp::Load:
+        return VK_ATTACHMENT_LOAD_OP_LOAD;
+    case AttachmentLoadOp::Clear:
+        return VK_ATTACHMENT_LOAD_OP_CLEAR;
+    case AttachmentLoadOp::DontCare:
+        return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    default:
+        return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    }
+}
+
+VkAttachmentStoreOp ConvertStoreOp(AttachmentStoreOp storeOp) {
+    switch (storeOp) {
+    case AttachmentStoreOp::Store:
+        return VK_ATTACHMENT_STORE_OP_STORE;
+    case AttachmentStoreOp::DontCare:
+        return VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    default:
+        return VK_ATTACHMENT_STORE_OP_STORE;
+    }
+}
+
+VkRenderingAttachmentInfo MakeAttachment(const RenderImage &target) {
+    const auto *vkImage = reinterpret_cast<VkImage *>(target.Image);
+
+    VkImageView imageView = vkImage->GetImageView();
+    VkImageLayout imageLayout = vkImage->GetLayout();
+    if (target.MipLevel > 0) {
+        imageView = vkImage->GetMipImageView(target.MipLevel);
+        imageLayout = vkImage->GetLayout(target.MipLevel);
+    } else if (target.ArrayLayer > 0) {
+        imageView = vkImage->GetArrayImageView(target.ArrayLayer);
+    }
+
+    VkImageView resolveImageView = VK_NULL_HANDLE;
+    VkImageLayout resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkResolveModeFlagBits resolveMode = VK_RESOLVE_MODE_NONE;
+    if (target.ResolveImage) {
+        const auto *resolveImage =
+            reinterpret_cast<VkImage *>(target.ResolveImage);
+        resolveImageView = resolveImage->GetImageView();
+        resolveImageLayout = resolveImage->GetLayout();
+        resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+    }
+
+    return VkRenderingAttachmentInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = imageView,
+        .imageLayout = imageLayout,
+        .resolveMode = resolveMode,
+        .resolveImageView = resolveImageView,
+        .resolveImageLayout = resolveImageLayout,
+        .loadOp = ConvertLoadOp(target.LoadOp),
+        .storeOp = ConvertStoreOp(target.StoreOp),
+        .clearValue =
+            *reinterpret_cast<const VkClearValue *>(&target.ClearValue),
+    };
+}
+} // namespace
+
+void VkCommandBuffer::BeginRendering(const RenderTargets &targets, uvec2 extent,
+                                     ivec2 offset) {
     std::vector<VkRenderingAttachmentInfo> colorAttachments{};
     colorAttachments.reserve(targets.ColorTargets.size());
     for (const RenderImage &colorTarget : targets.ColorTargets) {
-        const auto *vkImage = reinterpret_cast<VkImage *>(colorTarget.Image);
-        const auto *vkClearValues =
-            reinterpret_cast<const VkClearValue *>(&colorTarget.ClearValue);
-
-        VkImageView imageView = vkImage->GetImageView();
-        VkImageLayout imageLayout = vkImage->GetLayout();
-        if (colorTarget.MipLevel > 0) {
-            imageView = vkImage->GetMipImageView(colorTarget.MipLevel);
-            imageLayout = vkImage->GetLayout(colorTarget.MipLevel);
-        } else if (colorTarget.ArrayLayer > 0) {
-            imageView = vkImage->GetArrayImageView(colorTarget.ArrayLayer);
+        if (colorTarget.Image) {
+            colorAttachments.push_back(MakeAttachment(colorTarget));
         }
-
-        VkRenderingAttachmentInfo colorAttachment{
-            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = imageView,
-            .imageLayout = imageLayout,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-            .clearValue = *vkClearValues,
-        };
-        colorAttachments.push_back(colorAttachment);
     }
 
     VkRenderingAttachmentInfo depthAttachment{};
     if (targets.DepthTarget.Image) {
-        const auto *vkImage =
-            reinterpret_cast<VkImage *>(targets.DepthTarget.Image);
-        const auto *vkClearValues = reinterpret_cast<const VkClearValue *>(
-            &targets.DepthTarget.ClearValue);
-
-        VkImageView imageView = vkImage->GetImageView();
-        VkImageLayout imageLayout = vkImage->GetLayout();
-        if (targets.DepthTarget.MipLevel > 0) {
-            imageView = vkImage->GetMipImageView(targets.DepthTarget.MipLevel);
-            imageLayout = vkImage->GetLayout(targets.DepthTarget.MipLevel);
-        } else if (targets.DepthTarget.ArrayLayer > 0) {
-            imageView =
-                vkImage->GetArrayImageView(targets.DepthTarget.ArrayLayer);
-        }
-
-        depthAttachment = VkRenderingAttachmentInfo{
-            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = imageView,
-            .imageLayout = imageLayout,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-            .clearValue = *vkClearValues,
-        };
+        depthAttachment = MakeAttachment(targets.DepthTarget);
     }
 
     VkRenderingAttachmentInfo stencilAttachment{};
     if (targets.StencilTarget.Image) {
-        const auto *vkImage =
-            reinterpret_cast<VkImage *>(targets.StencilTarget.Image);
-        const auto *vkClearValues = reinterpret_cast<const VkClearValue *>(
-            &targets.StencilTarget.ClearValue);
-
-        VkImageView imageView = vkImage->GetImageView();
-        VkImageLayout imageLayout = vkImage->GetLayout();
-        if (targets.StencilTarget.MipLevel > 0) {
-            imageView =
-                vkImage->GetMipImageView(targets.StencilTarget.MipLevel);
-            imageLayout = vkImage->GetLayout(targets.StencilTarget.MipLevel);
-        } else if (targets.StencilTarget.ArrayLayer > 0) {
-            imageView =
-                vkImage->GetArrayImageView(targets.StencilTarget.ArrayLayer);
-        }
-
-        stencilAttachment = VkRenderingAttachmentInfo{
-            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView = imageView,
-            .imageLayout = imageLayout,
-            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-            .clearValue = *vkClearValues,
-        };
+        stencilAttachment = MakeAttachment(targets.StencilTarget);
     }
 
     VkRenderingInfo renderingInfo{
@@ -276,8 +278,8 @@ void VkCommandBuffer::BufferMemoryBarrier(
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
                         VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-        .srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT |
-                         VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .srcAccessMask =
+            VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
         .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
                         VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
         .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
@@ -299,6 +301,139 @@ void VkCommandBuffer::BufferMemoryBarrier(
         .pBufferMemoryBarriers = &barrier,
         .imageMemoryBarrierCount = 0,
         .pImageMemoryBarriers = nullptr,
+    };
+
+    vkCmdPipelineBarrier2(mCommandBuffers[mCurrentCommandBufferIndex],
+                          &dependencyInfo);
+}
+
+void VkCommandBuffer::PipelineBarrier(
+    const std::vector<ImageBarrierInfo> &imageBarriers,
+    const std::vector<const StorageBufferImpl *> &bufferBarriers) {
+    std::vector<VkImageMemoryBarrier2> vkImageBarriers;
+    std::vector<VkBufferMemoryBarrier2> vkBufferBarriers;
+    vkImageBarriers.reserve(imageBarriers.size());
+    vkBufferBarriers.reserve(bufferBarriers.size());
+
+    for (const ImageBarrierInfo &info : imageBarriers) {
+        if (!info.Image) {
+            continue;
+        }
+
+        auto *image = reinterpret_cast<VkImage *>(info.Image);
+        const VkImageLayout newLayout = ConvertImageLayout(info.NewLayout);
+        const auto [dstStage, dstAccess] = GetBarrierFlagsForLayout(newLayout);
+        const u32 imageMipLevels = std::max(1u, image->GetMipLevels());
+        const u32 baseMipLevel =
+            std::min(info.BaseMipLevel, imageMipLevels - 1);
+        const u32 requestedMips =
+            info.MipLevelCount == 0
+                ? imageMipLevels - baseMipLevel
+                : std::min(info.MipLevelCount, imageMipLevels - baseMipLevel);
+
+        const u32 imageArrayLayers = std::max(1u, image->GetArrayLayers());
+        const u32 baseArrayLayer =
+            std::min(info.BaseArrayLayer, imageArrayLayers - 1);
+        const u32 requestedLayers =
+            info.LayerCount == 0
+                ? imageArrayLayers - baseArrayLayer
+                : std::min(info.LayerCount, imageArrayLayers - baseArrayLayer);
+        if (requestedMips == 0 || requestedLayers == 0) {
+            continue;
+        }
+
+        auto appendRun = [&](u32 runBaseMipLevel, u32 runMipLevels,
+                             u32 runBaseLayer, u32 runLayers,
+                             VkImageLayout oldLayout) {
+            const auto [srcStage, srcAccess] =
+                GetBarrierFlagsForLayout(oldLayout);
+
+            vkImageBarriers.push_back(VkImageMemoryBarrier2{
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                .srcStageMask = srcStage,
+                .srcAccessMask = srcAccess,
+                .dstStageMask = dstStage,
+                .dstAccessMask = dstAccess,
+                .oldLayout = oldLayout,
+                .newLayout = newLayout,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = image->GetImage(),
+                .subresourceRange =
+                    {
+                        .aspectMask = GetImageAspectFlags(image->GetFormat()),
+                        .baseMipLevel = runBaseMipLevel,
+                        .levelCount = runMipLevels,
+                        .baseArrayLayer = runBaseLayer,
+                        .layerCount = runLayers,
+                    },
+            });
+        };
+
+        for (u32 mip = baseMipLevel; mip < baseMipLevel + requestedMips;
+             ++mip) {
+            u32 runStart = baseArrayLayer;
+            VkImageLayout runLayout = image->GetLayout(mip, baseArrayLayer);
+
+            for (u32 layer = baseArrayLayer + 1;
+                 layer < baseArrayLayer + requestedLayers; ++layer) {
+                const VkImageLayout sliceLayout = image->GetLayout(mip, layer);
+                if (sliceLayout != runLayout) {
+                    appendRun(mip, 1, runStart, layer - runStart, runLayout);
+                    runStart = layer;
+                    runLayout = sliceLayout;
+                }
+            }
+            appendRun(mip, 1, runStart,
+                      baseArrayLayer + requestedLayers - runStart, runLayout);
+        }
+
+        image->TrackLayout(newLayout, baseMipLevel, requestedMips,
+                           baseArrayLayer, requestedLayers);
+    }
+
+    for (const StorageBufferImpl *buffer : bufferBarriers) {
+        if (!buffer) {
+            continue;
+        }
+
+        const auto *vkBuffer =
+            reinterpret_cast<const VkStorageBuffer *>(buffer);
+
+        vkBufferBarriers.push_back(VkBufferMemoryBarrier2{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+            .srcAccessMask =
+                VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                            VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+            .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
+                             VK_ACCESS_2_SHADER_WRITE_BIT |
+                             VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = vkBuffer->GetBuffer(),
+            .offset = 0,
+            .size = VK_WHOLE_SIZE,
+        });
+    }
+
+    if (vkImageBarriers.empty() && vkBufferBarriers.empty()) {
+        return;
+    }
+
+    VkDependencyInfo dependencyInfo{
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .dependencyFlags = 0,
+        .memoryBarrierCount = 0,
+        .pMemoryBarriers = nullptr,
+        .bufferMemoryBarrierCount = static_cast<u32>(vkBufferBarriers.size()),
+        .pBufferMemoryBarriers =
+            vkBufferBarriers.empty() ? nullptr : vkBufferBarriers.data(),
+        .imageMemoryBarrierCount = static_cast<u32>(vkImageBarriers.size()),
+        .pImageMemoryBarriers =
+            vkImageBarriers.empty() ? nullptr : vkImageBarriers.data(),
     };
 
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentCommandBufferIndex],

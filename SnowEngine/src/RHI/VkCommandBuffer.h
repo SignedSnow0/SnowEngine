@@ -33,7 +33,7 @@ public:
     void Begin(u32 frameIndex = 0) override;
     void End() override;
 
-    void BeginRendering(const RenderingTargets &targets, uvec2 extent,
+    void BeginRendering(const RenderTargets &targets, uvec2 extent,
                         ivec2 offset = {0, 0}) override;
     void EndRendering() override;
 
@@ -50,6 +50,11 @@ public:
     void MemoryBarrierIndirect() const override;
     void MemoryBarrier() const override;
     void BufferMemoryBarrier(const StorageBufferImpl *buffer) const override;
+
+    void PipelineBarrier(
+        const std::vector<ImageBarrierInfo> &imageBarriers,
+        const std::vector<const StorageBufferImpl *> &bufferBarriers) override;
+
     void FillBuffer(const StorageBufferImpl *buffer, u64 offset, u64 size,
                     u32 data) const override;
 

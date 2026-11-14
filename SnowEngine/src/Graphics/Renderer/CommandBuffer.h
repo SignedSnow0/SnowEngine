@@ -2,14 +2,34 @@
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
-struct RenderingTargets;
+struct RenderTargets;
 class Image;
+
+/**
+ * @brief Describes an image layout transition (and/or memory dependency) to be
+ * recorded by CommandBuffer::PipelineBarrier.
+ *
+ * The current layout is taken from the image's tracked state, so multiple
+ * barriers can be recorded in a single pipeline barrier while keeping the
+ * image state consistent.
+ */
+struct ImageBarrierInfo {
+    Image *Image{nullptr};
+    ImageLayout NewLayout{ImageLayout::Undefined};
+    u32 BaseMipLevel{0};
+    // 0 means "all mip levels from BaseMipLevel to the end of the image".
+    u32 MipLevelCount{0};
+    u32 BaseArrayLayer{0};
+    // 0 means "all array layers from BaseArrayLayer to the end of the image".
+    u32 LayerCount{0};
+};
 
 class CommandBuffer {
 public:
@@ -21,7 +41,7 @@ public:
     virtual void Begin(u32 index = 0) = 0;
     virtual void End() = 0;
 
-    virtual void BeginRendering(const RenderingTargets &targets, uvec2 extent,
+    virtual void BeginRendering(const RenderTargets &targets, uvec2 extent,
                                 ivec2 offset = {0, 0}) = 0;
     virtual void EndRendering() = 0;
 
@@ -65,6 +85,20 @@ public:
     virtual void MemoryBarrierIndirect() const = 0;
     virtual void MemoryBarrier() const = 0;
     virtual void BufferMemoryBarrier(const StorageBufferImpl *buffer) const = 0;
+
+    /**
+     * @brief Records all supplied image and buffer barriers as a single
+     * pipeline barrier.
+     *
+     * Image barriers transition from the layout the image is currently in to
+     * ImageBarrierInfo::NewLayout, even when both layouts are equal (which
+     * records a plain memory dependency and is what the render graph uses for
+     * read-after-write hazards).
+     */
+    virtual void PipelineBarrier(
+        const std::vector<ImageBarrierInfo> &imageBarriers,
+        const std::vector<const StorageBufferImpl *> &bufferBarriers) = 0;
+
     virtual void FillBuffer(const StorageBufferImpl *buffer, u64 offset,
                             u64 size, u32 data) const = 0;
 
