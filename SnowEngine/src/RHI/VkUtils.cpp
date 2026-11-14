@@ -423,8 +423,7 @@ void TransitionImageLayout(::VkCommandBuffer cmd, ::VkImage image,
 
     for (u32 mip = baseMipLevel; mip < lastMip; ++mip) {
         u32 runStart = 0;
-        VkImageLayout runLayout =
-            currentLayouts[mip * arrayLayers];
+        VkImageLayout runLayout = currentLayouts[mip * arrayLayers];
         for (u32 layer = 1; layer < lastLayer; ++layer) {
             const VkImageLayout layout =
                 currentLayouts[mip * arrayLayers + layer];
@@ -580,5 +579,21 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
             vkCmdPipelineBarrier2(commandBuffer, &finalInfo);
         }
     });
+}
+
+void SetDebugName(std::shared_ptr<VkCore> core, VkObjectType objectType,
+                  u64 objectHandle, const std::string &name) {
+    if (name.empty()) {
+        return;
+    }
+
+    VkDebugUtilsObjectNameInfoEXT nameInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+        .objectType = objectType,
+        .objectHandle = objectHandle,
+        .pObjectName = name.c_str(),
+    };
+
+    vkSetDebugUtilsObjectNameEXT(core->GetDevice(), &nameInfo);
 }
 } // namespace SnowEngine::Vulkan

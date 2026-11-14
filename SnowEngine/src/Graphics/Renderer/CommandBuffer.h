@@ -33,13 +33,17 @@ struct ImageBarrierInfo {
 
 class CommandBuffer {
 public:
-    static CommandBuffer *Create(u32 count = 1);
+    static CommandBuffer *Create(u32 count = 1,
+                                 const std::string &debugName = "");
     virtual ~CommandBuffer() = default;
 
     virtual u32 GetCurrentFrameIndex() const = 0;
 
     virtual void Begin(u32 index = 0) = 0;
     virtual void End() = 0;
+
+    virtual void BeginDebugLabel(const std::string &labelName) = 0;
+    virtual void EndDebugLabel() = 0;
 
     virtual void BeginRendering(const RenderTargets &targets, uvec2 extent,
                                 ivec2 offset = {0, 0}) = 0;

@@ -28,11 +28,13 @@ public:
                          ImageLayout layout = ImageLayout::ShaderReadOnly,
                          u32 layerCount = 1, u32 mipLevels = 1,
                          bool separateViews = false, u32 sampleCount = 1,
-                         ImageUsage usage = ImageUsage::None);
+                         ImageUsage usage = ImageUsage::None,
+                         const std::string &debugName = "");
     static Image *Create(u32 width, u32 height, ImageFormat format,
                          const void *data,
                          ImageLayout layout = ImageLayout::ShaderReadOnly,
-                         u32 mipLevels = 1, bool separateViews = false);
+                         u32 mipLevels = 1, bool separateViews = false,
+                         const std::string &debugName = "");
     virtual ~Image() = default;
 
     virtual uvec2 GetExtent() const = 0;
@@ -55,9 +57,9 @@ protected:
 
 class Texture {
 public:
-    Texture(const std::string &filePath);
+    Texture(const std::string &filePath, const std::string &debugName = "");
     Texture(const void *data, u32 width, u32 height, ImageFormat format,
-            u32 mipLevels = 1);
+            u32 mipLevels = 1, const std::string &debugName = "");
     Texture(const std::shared_ptr<Image> &image,
             ImageSampler *sampler = nullptr);
 

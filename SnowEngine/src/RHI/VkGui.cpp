@@ -47,24 +47,28 @@ void VkGui::Begin(const std::shared_ptr<CommandBuffer> &commandBuffer) const {
 void VkGui::End(const std::shared_ptr<CommandBuffer> &commandBuffer) const {
     ImGui::Render();
 
-    if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-        ImGui::UpdatePlatformWindows();
-        ImGui::RenderPlatformWindowsDefault();
-    }
-
     auto vkCommandBuffer =
         std::static_pointer_cast<VkCommandBuffer>(commandBuffer);
 
+    vkCommandBuffer->BeginDebugLabel("Gui Pass");
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(),
                                     vkCommandBuffer->GetCommandBuffer());
+    vkCommandBuffer->EndDebugLabel();
+
+    if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+        ImGui::UpdatePlatformWindows();
+
+        vkCommandBuffer->BeginDebugLabel("Gui Pass (Secondary Viewports)");
+        ImGui::RenderPlatformWindowsDefault();
+        vkCommandBuffer->EndDebugLabel();
+    }
 }
 
 ImTextureID VkGui::SetSceneImage(const std::shared_ptr<Image> &image) {
     auto vkImage = std::dynamic_pointer_cast<VkImage>(image);
 
-    return reinterpret_cast<ImTextureID>(
-        ImGui_ImplVulkan_AddTexture(mSceneSampler, vkImage->GetImageView(),
-                                    VK_IMAGE_LAYOUT_GENERAL));
+    return reinterpret_cast<ImTextureID>(ImGui_ImplVulkan_AddTexture(
+        mSceneSampler, vkImage->GetImageView(), VK_IMAGE_LAYOUT_GENERAL));
 }
 
 void VkGui::DeregisterSceneImage(ImTextureID textureId) {

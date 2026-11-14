@@ -14,7 +14,8 @@ class VkCore;
 class VkCommandBuffer : public CommandBuffer {
 public:
     VkCommandBuffer(std::shared_ptr<VkCore> core, u32 queueFamilyIndex,
-                    u32 commandBufferCount = 1);
+                    u32 commandBufferCount = 1,
+                    const std::string &debugName = "");
     ~VkCommandBuffer();
 
     u32 GetCurrentFrameIndex() const override {
@@ -32,6 +33,9 @@ public:
 
     void Begin(u32 frameIndex = 0) override;
     void End() override;
+
+    void BeginDebugLabel(const std::string &labelName) override;
+    void EndDebugLabel() override;
 
     void BeginRendering(const RenderTargets &targets, uvec2 extent,
                         ivec2 offset = {0, 0}) override;

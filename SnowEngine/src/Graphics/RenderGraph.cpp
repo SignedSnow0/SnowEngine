@@ -246,13 +246,15 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
                     extent = targets.DepthTarget.Image->GetExtent();
                 }
 
-                cmd->BeginRendering(targets, extent);
+                cmd->BeginRendering(targets, extent, ivec2{0, 0});
                 rendering = true;
             }
         }
 
         if (pass.ExecuteCallback) {
+            cmd->BeginDebugLabel(pass.Name);
             pass.ExecuteCallback(ctx, cmd);
+            cmd->EndDebugLabel();
         } else {
             LOG_WARNING("RenderGraph: pass '{}' has no execute callback and "
                         "will be skipped.",
@@ -554,12 +556,14 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
 
         const TextureDesc &desc = mTextures[id].Desc;
         std::vector<std::shared_ptr<Image>> frames;
+        std::string debugName = mTextures[id].Name + "_";
         frames.reserve(frameCount);
         for (u32 i = 0; i < frameCount; ++i) {
             frames.push_back(std::shared_ptr<Image>(Image::Create(
                 desc.Size.x, desc.Size.y, desc.Format,
                 mTextureLifetimes[id].FirstLayout, desc.ArrayLayers,
-                desc.MipLevels, desc.SeparateViews, desc.SampleCount)));
+                desc.MipLevels, desc.SeparateViews, desc.SampleCount,
+                ImageUsage::None, debugName + std::to_string(i))));
         }
         mPhysicalTextures[id] = std::move(frames);
     }

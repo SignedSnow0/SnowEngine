@@ -80,7 +80,8 @@ VkBool32 ConvertDepthWrite(DepthWrite depthWrite) {
 VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
                        const std::vector<const VkShader *> &shaders,
                        VkExtent2D extent, const VkRenderPass *renderPass,
-                       const PipelineSettings &settings)
+                       const PipelineSettings &settings,
+                       const std::string &debugName)
     : mVkCore(vkCore) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
@@ -90,12 +91,14 @@ VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
 
     CreatePipelineLayout();
     CreateGraphicsPipeline(shaders, extent, renderPass, {}, settings);
+    SetDebugName(vkCore, VK_OBJECT_TYPE_PIPELINE, (u64)mPipeline, debugName);
 }
 
 VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
                        const std::vector<const VkShader *> &shaders,
                        VkExtent2D extent, const DynamicRenderingInfo &formats,
-                       const PipelineSettings &settings)
+                       const PipelineSettings &settings,
+                       const std::string &debugName)
     : mVkCore(vkCore) {
     MergeDescriptorSetLayoutBindings(shaders);
     CreateDescriptorSetLayouts();
@@ -105,6 +108,7 @@ VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
 
     CreatePipelineLayout();
     CreateGraphicsPipeline(shaders, extent, nullptr, formats, settings);
+    SetDebugName(vkCore, VK_OBJECT_TYPE_PIPELINE, (u64)mPipeline, debugName);
 }
 
 VkPipeline::~VkPipeline() {
@@ -605,7 +609,8 @@ void VkPipeline::MergePushConstantRanges(
 }
 
 VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
-                                     const VkShader *shader)
+                                     const VkShader *shader,
+                                     const std::string &debugName)
     : VkPipeline(vkCore, shader->GetDescriptorSetLayoutBindings(),
                  shader->GetBindingMap()) {
     CreateDescriptorSetLayouts();
@@ -616,6 +621,7 @@ VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
 
     CreatePipelineLayout();
     CreateComputePipeline(shader);
+    SetDebugName(vkCore, VK_OBJECT_TYPE_PIPELINE, (u64)mPipeline, debugName);
 }
 
 void VkComputePipeline::Bind(
@@ -674,7 +680,8 @@ void VkComputePipeline::CreateComputePipeline(const VkShader *shader) {
 
 VkRayTracingPipeline::VkRayTracingPipeline(
     std::shared_ptr<VkCore> vkCore,
-    const std::vector<const VkShader *> &shaders, u32 maxRecursionDepth)
+    const std::vector<const VkShader *> &shaders, u32 maxRecursionDepth,
+    const std::string &debugName)
     : VkPipeline(vkCore, {}, {}) {
     MergeDescriptorSetLayoutBindings(shaders);
     MergeBindingMaps(shaders);
@@ -684,6 +691,7 @@ VkRayTracingPipeline::VkRayTracingPipeline(
     CreatePipelineLayout();
 
     CreateRayTracingPipeline(shaders, maxRecursionDepth);
+    SetDebugName(vkCore, VK_OBJECT_TYPE_PIPELINE, (u64)mPipeline, debugName);
 }
 
 VkRayTracingPipeline::~VkRayTracingPipeline() = default;

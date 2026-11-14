@@ -5,56 +5,63 @@
 #include "RHI/VkCore.h"
 
 namespace SnowEngine {
-VertexBuffer *VertexBuffer::Create(const Vertex *data, u32 count) {
+VertexBuffer *VertexBuffer::Create(const Vertex *data, u32 count,
+                                   const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
-    return new Vulkan::VkVertexBuffer(core, data, count);
+    return new Vulkan::VkVertexBuffer(core, data, count, debugName);
 }
 
-IndexBuffer *IndexBuffer::Create(const uint32_t *data, u32 count) {
+IndexBuffer *IndexBuffer::Create(const uint32_t *data, u32 count,
+                                 const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
-    return new Vulkan::VkIndexBuffer(core, data, count);
+    return new Vulkan::VkIndexBuffer(core, data, count, debugName);
 }
 
-std::unique_ptr<UniformBufferImpl> UniformBufferImpl::Create(const void *data,
-                                                             u64 size) {
+std::unique_ptr<UniformBufferImpl>
+UniformBufferImpl::Create(const void *data, u64 size,
+                          const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
     if (data == nullptr) {
         return std::make_unique<Vulkan::VkUniformBuffer>(
-            core, static_cast<uint32_t>(size));
+            core, static_cast<uint32_t>(size), debugName);
     }
 
     return std::make_unique<Vulkan::VkUniformBuffer>(
-        core, data, static_cast<uint32_t>(size));
+        core, data, static_cast<uint32_t>(size), debugName);
 }
 
-std::unique_ptr<StorageBufferImpl> StorageBufferImpl::Create(u32 size) {
+std::unique_ptr<StorageBufferImpl>
+StorageBufferImpl::Create(u32 size, const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
-    return std::make_unique<Vulkan::VkStorageBuffer>(core, size);
+    return std::make_unique<Vulkan::VkStorageBuffer>(core, size, debugName);
 }
 
-std::unique_ptr<StorageBufferImpl> StorageBufferImpl::Create(const void *data,
-                                                             u32 size) {
+std::unique_ptr<StorageBufferImpl>
+StorageBufferImpl::Create(const void *data, u32 size,
+                          const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
     return std::make_unique<Vulkan::VkStorageBuffer>(
-        core, data, static_cast<uint32_t>(size));
+        core, data, static_cast<uint32_t>(size), debugName);
 }
 
-std::unique_ptr<IndirectBufferImpl> IndirectBufferImpl::Create(u32 size) {
+std::unique_ptr<IndirectBufferImpl>
+IndirectBufferImpl::Create(u32 size, const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
-    return std::make_unique<Vulkan::VkIndirectBuffer>(core, size);
+    return std::make_unique<Vulkan::VkIndirectBuffer>(core, size, debugName);
 }
 
-std::unique_ptr<IndirectBufferImpl> IndirectBufferImpl::Create(const void *data,
-                                                               u32 size) {
+std::unique_ptr<IndirectBufferImpl>
+IndirectBufferImpl::Create(const void *data, u32 size,
+                           const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
     return std::make_unique<Vulkan::VkIndirectBuffer>(
-        core, data, static_cast<uint32_t>(size));
+        core, data, static_cast<uint32_t>(size), debugName);
 }
 
 } // namespace SnowEngine

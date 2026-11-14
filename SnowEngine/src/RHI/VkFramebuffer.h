@@ -3,8 +3,6 @@
 #include <memory>
 #include <optional>
 
-#include <volk.h>
-
 #include "Core/Types.h"
 #include "Graphics/Renderer/Framebuffer.h"
 #include "RHI/VkImage.h"

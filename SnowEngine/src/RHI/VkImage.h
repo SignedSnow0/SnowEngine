@@ -34,12 +34,13 @@ public:
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
             u32 arrayLayers, u32 mipLevels, b8 separateViews,
-            u32 sampleCount = 1);
+            u32 sampleCount = 1, const std::string &debugName = "");
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageLayout layout, const void *data,
-            u32 arrayLayers, u32 mipLevels, b8 separateViews);
+            u32 arrayLayers, u32 mipLevels, b8 separateViews,
+            const std::string &debugName = "");
     VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
-            u32 height, VkFormat format);
+            u32 height, VkFormat format, const std::string &debugName = "");
     ~VkImage();
 
     inline uvec2 GetExtent() const override {
@@ -68,8 +69,7 @@ public:
     inline VkImageView GetArrayImageView(u32 arrayLayer) const {
         return mLayerImageViews[arrayLayer];
     }
-    inline VkImageLayout GetLayout(u32 mipLevel = 0,
-                                   u32 arrayLayer = 0) const {
+    inline VkImageLayout GetLayout(u32 mipLevel = 0, u32 arrayLayer = 0) const {
         const u32 index = mipLevel * mArrayLayers + arrayLayer;
         return index < mImageLayouts.size() ? mImageLayouts[index]
                                             : VK_IMAGE_LAYOUT_UNDEFINED;

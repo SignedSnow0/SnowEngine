@@ -111,48 +111,49 @@ void Graphics::OnAttach() {
     mResizedSubscriptionId = mFramebufferResizedEvent->Subscribe(
         std::bind(&Graphics::OnResize, this, std::placeholders::_1));
 
-    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
-         i++) {
-        mCameraUniformBuffers.push_back(
-            std::unique_ptr<UniformBuffer<VertexCameraData>>(
-                UniformBuffer<VertexCameraData>::Create()));
-
-        mCameraFragUniformBuffers.push_back(
-            std::unique_ptr<UniformBuffer<FragmentCameraData>>(
-                UniformBuffer<FragmentCameraData>::Create()));
-
-        mTaskCameraBuffers.push_back(
-            std::unique_ptr<UniformBuffer<TaskCameraData>>(
-                UniformBuffer<TaskCameraData>::Create()));
-
-        mLightCountsBuffers.push_back(
-            std::unique_ptr<UniformBuffer<LightCounts>>(
-                UniformBuffer<LightCounts>::Create()));
-    }
-
-    mGI.OnAttach(Application::Get()->GetSurface()->GetImageCount());
-
-    mSkyUniformBuffer = std::unique_ptr<UniformBuffer<SkySettings>>(
-        UniformBuffer<SkySettings>::Create());
-
     Asset<Shader> compositeShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/composite.comp", ShaderStage::Compute);
 
     mCompositePipeline = std::shared_ptr<ComputePipeline>(
-        ComputePipeline::Create(compositeShader));
+        ComputePipeline::Create(compositeShader, "CompositePipeline"));
 
     Asset<Shader> pbrShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/pbrDeferred.comp", ShaderStage::Compute);
 
-    mPbrPipeline =
-        std::shared_ptr<ComputePipeline>(ComputePipeline::Create(pbrShader));
+    mPbrPipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(pbrShader, "PbrPipeline"));
 
-    for (u32 i = 0; i < Application::Get()->GetSurface()->GetImageCount();
-         i++) {
+    mGI.OnAttach(imageCount);
+
+    for (u32 i = 0; i < imageCount; i++) {
+        mCameraUniformBuffers.push_back(
+            std::unique_ptr<UniformBuffer<VertexCameraData>>(
+                UniformBuffer<VertexCameraData>::Create(
+                    nullptr, "CameraUBO_" + std::to_string(i))));
+
+        mCameraFragUniformBuffers.push_back(
+            std::unique_ptr<UniformBuffer<FragmentCameraData>>(
+                UniformBuffer<FragmentCameraData>::Create(
+                    nullptr, "CameraFragUBO_" + std::to_string(i))));
+
+        mTaskCameraBuffers.push_back(
+            std::unique_ptr<UniformBuffer<TaskCameraData>>(
+                UniformBuffer<TaskCameraData>::Create(
+                    nullptr, "TaskCameraUBO_" + std::to_string(i))));
+
+        mLightCountsBuffers.push_back(
+            std::unique_ptr<UniformBuffer<LightCounts>>(
+                UniformBuffer<LightCounts>::Create(
+                    nullptr, "LightCountsUBO_" + std::to_string(i))));
+
         mCascadeDataUniformBuffers.push_back(
             std::unique_ptr<UniformBuffer<CascadeData>>(
-                UniformBuffer<CascadeData>::Create()));
+                UniformBuffer<CascadeData>::Create(
+                    nullptr, "CascadeDataUBO_" + std::to_string(i))));
     }
+
+    mSkyUniformBuffer = std::unique_ptr<UniformBuffer<SkySettings>>(
+        UniformBuffer<SkySettings>::Create(nullptr, "SkyUBO"));
 
     OnResize(framebufferSize);
 }
@@ -364,7 +365,8 @@ void Graphics::RebuildRenderGraph() {
                                 ImageFormat::R16G16B16A16_SFLOAT,
                             },
                         .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
-                    });
+                    },
+                    PipelineSettings(), "GPassPipeline");
                 passData.pipeline = AssetLoader::LoadPipeline(
                     "GPassPipeline", std::shared_ptr<Pipeline>(pipeline));
             }
@@ -531,9 +533,6 @@ void Graphics::RebuildRenderGraph() {
                                 RenderGraph::ResourceUsage::ShaderRead);
             builder.ReadTexture(mShadowMapHandle,
                                 RenderGraph::ResourceUsage::ShaderRead);
-            // The lighting pass is a compute pass: declare the target as a
-            // compute write only. Declaring a color-attachment use first
-            // would create the image without VK_IMAGE_USAGE_STORAGE_BIT.
             builder.WriteTexture(passData.color,
                                  RenderGraph::ResourceUsage::ComputeWrite);
 

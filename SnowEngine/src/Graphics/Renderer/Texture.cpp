@@ -35,17 +35,19 @@ ImageSampler *ImageSampler::Create(AddressMode addressMode,
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
                      const void *data, ImageLayout layout, u32 mipLevels,
-                     bool separateViews) {
+                     bool separateViews, const std::string &debugName) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
-    return new Vulkan::VkImage(
-        vkCore, width, height, Vulkan::ConvertImageFormat(format),
-        Vulkan::ConvertImageLayout(layout), data, 1, mipLevels, separateViews);
+    return new Vulkan::VkImage(vkCore, width, height,
+                               Vulkan::ConvertImageFormat(format),
+                               Vulkan::ConvertImageLayout(layout), data, 1,
+                               mipLevels, separateViews, debugName);
 }
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
                      ImageLayout layout, u32 layerCount, u32 mipLevels,
-                     bool separateViews, u32 sampleCount, ImageUsage usage) {
+                     bool separateViews, u32 sampleCount, ImageUsage usage,
+                     const std::string &debugName) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
     VkImageUsageFlags vkUsage{};
@@ -59,8 +61,7 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
             vkUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
                       VK_IMAGE_USAGE_SAMPLED_BIT;
         } else {
-            vkUsage = VK_IMAGE_USAGE_SAMPLED_BIT |
-                      VK_IMAGE_USAGE_STORAGE_BIT |
+            vkUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
                       VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         }
     } else {
@@ -87,13 +88,13 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
         }
     }
 
-    return new Vulkan::VkImage(vkCore, width, height,
-                               Vulkan::ConvertImageFormat(format), vkUsage,
-                               Vulkan::ConvertImageLayout(layout), layerCount,
-                               mipLevels, separateViews, sampleCount);
+    return new Vulkan::VkImage(
+        vkCore, width, height, Vulkan::ConvertImageFormat(format), vkUsage,
+        Vulkan::ConvertImageLayout(layout), layerCount, mipLevels,
+        separateViews, sampleCount, debugName);
 }
 
-Texture::Texture(const std::string &filePath) {
+Texture::Texture(const std::string &filePath, const std::string &debugName) {
     i32 width, height, channels;
     stbi_uc *data = LoadImage(filePath, &width, &height, &channels);
 
@@ -101,9 +102,9 @@ Texture::Texture(const std::string &filePath) {
         static_cast<u32>(std::floor(std::log2(std::max(width, height)))) + 1;
 
     auto vkCore = Application::Get()->GetGraphicsCore();
-    mImage = std::shared_ptr<Image>(
-        Image::Create(width, height, ImageFormat::R8G8B8A8_UNORM, data,
-                      ImageLayout::ShaderReadOnly, mipLevels));
+    mImage = std::shared_ptr<Image>(Image::Create(
+        width, height, ImageFormat::R8G8B8A8_UNORM, data,
+        ImageLayout::ShaderReadOnly, mipLevels, false, debugName));
 
     stbi_image_free(data);
 
@@ -111,10 +112,11 @@ Texture::Texture(const std::string &filePath) {
 }
 
 Texture::Texture(const void *data, u32 width, u32 height, ImageFormat format,
-                 u32 mipLevels) {
+                 u32 mipLevels, const std::string &debugName) {
     auto vkCore = Application::Get()->GetGraphicsCore();
-    mImage = std::shared_ptr<Image>(Image::Create(
-        width, height, format, data, ImageLayout::ShaderReadOnly, mipLevels));
+    mImage = std::shared_ptr<Image>(Image::Create(width, height, format, data,
+                                                  ImageLayout::ShaderReadOnly,
+                                                  mipLevels, false, debugName));
 
     mSampler = std::unique_ptr<ImageSampler>(ImageSampler::Create());
 }

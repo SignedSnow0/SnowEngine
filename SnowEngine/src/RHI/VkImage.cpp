@@ -113,7 +113,7 @@ void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
                  u32 arrayLayers, u32 mipLevels, b8 separateViews,
-                 u32 sampleCount)
+                 u32 sampleCount, const std::string &debugName)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mArrayLayers(arrayLayers == 0 ? 1 : arrayLayers),
       mMipLevels(mipLevels == 0 ? 1 : mipLevels),
@@ -127,6 +127,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
         std::vector<VkImageLayout>(mMipLevels * mArrayLayers, layout);
 
     AllocateImage(usage);
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
 
     if (mMipLevels > 1) {
         TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -144,17 +145,33 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     mImageLayouts.assign(mMipLevels * mArrayLayers, layout);
 
     CreateImageView(usage, separateViews);
+
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mGlobalImageView,
+                 debugName);
+    if (separateViews) {
+        for (u32 i = 0; i < mMipImageViews.size(); i++) {
+            SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW,
+                         (u64)mMipImageViews[i],
+                         debugName + "_mip_" + std::to_string(i));
+        }
+    }
+    for (u32 i = 0; i < mLayerImageViews.size(); i++) {
+        SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mLayerImageViews[i],
+                     debugName + "_layer_" + std::to_string(i));
+    }
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                  VkFormat format, VkImageLayout layout, const void *data,
-                 u32 arrayLayers, u32 mipLevels, b8 separateViews)
+                 u32 arrayLayers, u32 mipLevels, b8 separateViews,
+                 const std::string &debugName)
     : mCore(core), mExtent({width, height}), mFormat(format),
       mArrayLayers(arrayLayers), mMipLevels(mipLevels) {
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     AllocateImage(usage);
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
 
     TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, mMipLevels,
@@ -188,14 +205,35 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     mImageLayouts.assign(mMipLevels * mArrayLayers, layout);
 
     CreateImageView(usage, separateViews);
+
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mGlobalImageView,
+                 debugName);
+    if (separateViews) {
+        for (u32 i = 0; i < mMipImageViews.size(); i++) {
+            SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW,
+                         (u64)mMipImageViews[i],
+                         debugName + "_mip_" + std::to_string(i));
+        }
+    }
+    for (u32 i = 0; i < mLayerImageViews.size(); i++) {
+        SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mLayerImageViews[i],
+                     debugName + "_layer_" + std::to_string(i));
+    }
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, ::VkImage image, u32 width,
-                 u32 height, VkFormat format)
+                 u32 height, VkFormat format, const std::string &debugName)
     : mCore(core), mImage(image), mExtent({width, height}), mFormat(format),
       mArrayLayers(1), mMipLevels(1),
       mImageLayouts(1, VK_IMAGE_LAYOUT_UNDEFINED) {
     CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT, false);
+
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mGlobalImageView,
+                 debugName);
+    for (u32 i = 0; i < mLayerImageViews.size(); i++) {
+        SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mLayerImageViews[i],
+                     debugName + "_layer_" + std::to_string(i));
+    }
 }
 
 VkImage::~VkImage() {
@@ -262,9 +300,8 @@ void VkImage::TrackLayout(VkImageLayout layout, u32 baseMipLevel,
     }
 
     const u32 endMipLevel =
-        mipLevelCount == 0
-            ? mMipLevels
-            : std::min(mMipLevels, baseMipLevel + mipLevelCount);
+        mipLevelCount == 0 ? mMipLevels
+                           : std::min(mMipLevels, baseMipLevel + mipLevelCount);
     const u32 endArrayLayer =
         arrayLayerCount == 0
             ? mArrayLayers
@@ -283,10 +320,9 @@ void VkImage::CopyTo(const std::shared_ptr<CommandBuffer> &commandBuffer,
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     VkImage *vkDstImage = reinterpret_cast<VkImage *>(dstImage);
 
-    TransitionImageLayout(vkCommandBuffer->GetCommandBuffer(), mImage, mFormat,
-                          mImageLayouts[0],
-                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, mMipLevels,
-                          mArrayLayers);
+    TransitionImageLayout(
+        vkCommandBuffer->GetCommandBuffer(), mImage, mFormat, mImageLayouts[0],
+        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, mMipLevels, mArrayLayers);
 
     VkImageLayout dstLayout = vkDstImage->mImageLayouts[0];
     TransitionImageLayout(vkCommandBuffer->GetCommandBuffer(),

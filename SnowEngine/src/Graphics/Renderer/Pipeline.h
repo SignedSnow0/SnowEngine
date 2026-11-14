@@ -18,11 +18,13 @@ public:
     static Pipeline *
     Create(const std::vector<Asset<Shader>> &shaders,
            const RenderPass *renderPass,
-           const PipelineSettings &settings = PipelineSettings());
+           const PipelineSettings &settings = PipelineSettings(),
+           const std::string &debugName = "");
     static Pipeline *
     CreateDynamic(const std::vector<Asset<Shader>> &shaders,
                   const PipelineDynamicInfo &dynamicInfo,
-                  const PipelineSettings &settings = PipelineSettings());
+                  const PipelineSettings &settings = PipelineSettings(),
+                  const std::string &debugName = "");
     virtual ~Pipeline() = default;
 
     virtual void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -42,7 +44,8 @@ protected:
 
 class ComputePipeline {
 public:
-    static ComputePipeline *Create(const Asset<Shader> &shader);
+    static ComputePipeline *Create(const Asset<Shader> &shader,
+                                   const std::string &debugName = "");
     virtual ~ComputePipeline() = default;
 
     virtual void
@@ -72,7 +75,8 @@ protected:
 class RayTracingPipeline {
 public:
     static RayTracingPipeline *Create(const std::vector<Asset<Shader>> &shaders,
-                                      u32 maxRecursionDepth = 1);
+                                      u32 maxRecursionDepth = 1,
+                                      const std::string &debugName = "");
     virtual ~RayTracingPipeline() = default;
 
     virtual void

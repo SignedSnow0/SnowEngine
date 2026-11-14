@@ -11,10 +11,16 @@
 
 namespace SnowEngine::Vulkan {
 VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
-                                 u32 queueFamilyIndex, u32 commandBufferCount)
+                                 u32 queueFamilyIndex, u32 commandBufferCount,
+                                 const std::string &debugName)
     : mCore(core) {
     CreateCommandPool(mCore->GetDevice(), queueFamilyIndex);
     CreateCommandBuffers(mCore->GetDevice(), commandBufferCount);
+    for (u32 i = 0; i < mCommandBuffers.size(); i++) {
+        SetDebugName(mCore, VK_OBJECT_TYPE_COMMAND_BUFFER,
+                     (u64)mCommandBuffers[i],
+                     debugName + "_" + std::to_string(i));
+    }
 }
 
 VkCommandBuffer::~VkCommandBuffer() {
@@ -38,6 +44,19 @@ void VkCommandBuffer::Begin(u32 frameIndex) {
 
 void VkCommandBuffer::End() {
     VK_CHECK(vkEndCommandBuffer(mCommandBuffers[mCurrentCommandBufferIndex]));
+}
+
+void VkCommandBuffer::BeginDebugLabel(const std::string &labelName) {
+    VkDebugUtilsLabelEXT labelInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
+        .pLabelName = labelName.c_str(),
+    };
+    vkCmdBeginDebugUtilsLabelEXT(mCommandBuffers[mCurrentCommandBufferIndex],
+                                 &labelInfo);
+}
+
+void VkCommandBuffer::EndDebugLabel() {
+    vkCmdEndDebugUtilsLabelEXT(mCommandBuffers[mCurrentCommandBufferIndex]);
 }
 
 namespace {

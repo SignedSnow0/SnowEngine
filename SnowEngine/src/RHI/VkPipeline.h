@@ -28,11 +28,13 @@ public:
     VkPipeline(std::shared_ptr<VkCore> vkCore,
                const std::vector<const VkShader *> &shaders, VkExtent2D extent,
                const VkRenderPass *renderPass,
-               const PipelineSettings &settings = PipelineSettings());
+               const PipelineSettings &settings = PipelineSettings(),
+               const std::string &debugName = "");
     VkPipeline(std::shared_ptr<VkCore> vkCore,
                const std::vector<const VkShader *> &shaders, VkExtent2D extent,
                const DynamicRenderingInfo &formats,
-               const PipelineSettings &settings = PipelineSettings());
+               const PipelineSettings &settings = PipelineSettings(),
+               const std::string &debugName = "");
     ~VkPipeline();
 
     void Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -107,7 +109,8 @@ private:
 
 class VkComputePipeline : public ComputePipeline, public VkPipeline {
 public:
-    VkComputePipeline(std::shared_ptr<VkCore> vkCore, const VkShader *shader);
+    VkComputePipeline(std::shared_ptr<VkCore> vkCore, const VkShader *shader,
+                      const std::string &debugName = "");
 
     void
     Bind(const std::shared_ptr<CommandBuffer> &commandBuffer) const override;
@@ -130,7 +133,8 @@ class VkRayTracingPipeline : public RayTracingPipeline, public VkPipeline {
 public:
     VkRayTracingPipeline(std::shared_ptr<VkCore> vkCore,
                          const std::vector<const VkShader *> &shaders,
-                         u32 maxRecursionDepth = 1);
+                         u32 maxRecursionDepth = 1,
+                         const std::string &debugName = "");
     ~VkRayTracingPipeline();
 
     void

@@ -10,7 +10,8 @@
 namespace SnowEngine {
 Pipeline *Pipeline::Create(const std::vector<Asset<Shader>> &shaders,
                            const RenderPass *renderPass,
-                           const PipelineSettings &settings) {
+                           const PipelineSettings &settings,
+                           const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
     std::vector<const Vulkan::VkShader *> vkShaders;
@@ -26,12 +27,13 @@ Pipeline *Pipeline::Create(const std::vector<Asset<Shader>> &shaders,
 
     return new Vulkan::VkPipeline(core, vkShaders,
                                   VkExtent2D{extent.x, extent.y}, vkRenderPass,
-                                  settings);
+                                  settings, debugName);
 }
 
 Pipeline *Pipeline::CreateDynamic(const std::vector<Asset<Shader>> &shaders,
                                   const PipelineDynamicInfo &dynamicInfo,
-                                  const PipelineSettings &settings) {
+                                  const PipelineSettings &settings,
+                                  const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
     std::vector<const Vulkan::VkShader *> vkShaders;
@@ -52,20 +54,24 @@ Pipeline *Pipeline::CreateDynamic(const std::vector<Asset<Shader>> &shaders,
 
     auto extent = Application::Get()->GetSurface()->GetExtent();
 
-    return new Vulkan::VkPipeline(
-        core, vkShaders, VkExtent2D{extent.x, extent.y}, formats, settings);
+    return new Vulkan::VkPipeline(core, vkShaders,
+                                  VkExtent2D{extent.x, extent.y}, formats,
+                                  settings, debugName);
 }
 
-ComputePipeline *ComputePipeline::Create(const Asset<Shader> &shader) {
+ComputePipeline *ComputePipeline::Create(const Asset<Shader> &shader,
+                                         const std::string &debugName) {
     const auto *vkShader =
         reinterpret_cast<const Vulkan::VkShader *>(shader.Get());
 
     return new Vulkan::VkComputePipeline(Application::Get()->GetGraphicsCore(),
-                                         vkShader);
+                                         vkShader, debugName);
 }
 
-RayTracingPipeline *RayTracingPipeline::Create(
-    const std::vector<Asset<Shader>> &shaders, u32 maxRecursionDepth) {
+RayTracingPipeline *
+RayTracingPipeline::Create(const std::vector<Asset<Shader>> &shaders,
+                           u32 maxRecursionDepth,
+                           const std::string &debugName) {
     auto core = Application::Get()->GetGraphicsCore();
 
     std::vector<const Vulkan::VkShader *> vkShaders;
@@ -74,6 +80,7 @@ RayTracingPipeline *RayTracingPipeline::Create(
             reinterpret_cast<const Vulkan::VkShader *>(shader.Get()));
     }
 
-    return new Vulkan::VkRayTracingPipeline(core, vkShaders, maxRecursionDepth);
+    return new Vulkan::VkRayTracingPipeline(core, vkShaders, maxRecursionDepth,
+                                            debugName);
 }
 } // namespace SnowEngine

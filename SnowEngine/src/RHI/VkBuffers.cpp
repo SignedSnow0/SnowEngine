@@ -17,7 +17,8 @@ b8 IsDeviceLocal(VmaAllocationCreateFlags allocationFlags,
 VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
                    VkBufferUsageFlags usage,
                    VmaAllocationCreateFlags allocationFlags,
-                   VkMemoryPropertyFlags requiredFlags, VkDeviceSize alignment)
+                   VkMemoryPropertyFlags requiredFlags, VkDeviceSize alignment,
+                   const std::string &debugName)
     : mCore(core), mSize(size) {
     if (IsDeviceLocal(allocationFlags, requiredFlags)) {
         usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
@@ -26,6 +27,8 @@ VkBuffer::VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
     mDeviceAddress = usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
     CreateBuffer(usage, allocationFlags, requiredFlags, alignment);
+
+    SetDebugName(mCore, VK_OBJECT_TYPE_BUFFER, (u64)mBuffer, debugName);
 }
 
 VkBuffer::~VkBuffer() {
@@ -72,10 +75,11 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
 }
 
 VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
-                               u32 count)
+                               u32 count, const std::string &debugName)
     : VkBuffer(core, sizeof(Vertex) * count,
                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT),
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+               0, 0, 0, debugName),
       mCount(count) {
     VkDeviceSize bufferSize = sizeof(Vertex) * count;
 
@@ -117,10 +121,11 @@ void VkVertexBuffer::Draw(const std::shared_ptr<CommandBuffer> &commandBuffer,
 }
 
 VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const u32 *data,
-                             u32 count)
+                             u32 count, const std::string &debugName)
     : VkBuffer(core, sizeof(u32) * count,
                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT),
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+               0, 0, 0, debugName),
       mCount(count) {
     VkDeviceSize bufferSize = sizeof(u32) * count;
 
@@ -158,16 +163,19 @@ void VkIndexBuffer::DrawIndexed(
                      firstIndex, vertexOffset, firstInstance);
 }
 
-VkUniformBuffer::VkUniformBuffer(std::shared_ptr<VkCore> core, u32 size)
+VkUniformBuffer::VkUniformBuffer(std::shared_ptr<VkCore> core, u32 size,
+                                 const std::string &debugName)
     : VkBuffer(core, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT,
+               0, 0, debugName) {}
 
 VkUniformBuffer::VkUniformBuffer(std::shared_ptr<VkCore> core, const void *data,
-                                 u32 size)
+                                 u32 size, const std::string &debugName)
     : VkBuffer(core, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT,
+               0, 0, debugName) {
     Update(data, size);
 }
 
@@ -175,24 +183,29 @@ void VkUniformBuffer::Update(const void *data, u32 size) {
     memcpy(mMappedData, data, static_cast<size_t>(size));
 }
 
-VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size)
-    : VkBuffer(core, size,
-               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
+VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size,
+                                 const std::string &debugName)
+    : VkBuffer(
+          core, size,
+          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+              VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+              VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+              VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+          VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+              VMA_ALLOCATION_CREATE_MAPPED_BIT,
+          0, 0, debugName) {}
 
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data,
-                                 u32 size)
-    : VkBuffer(core, size,
-               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-               VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {
+                                 u32 size, const std::string &debugName)
+    : VkBuffer(
+          core, size,
+          VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+              VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+              VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+              VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+          VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+              VMA_ALLOCATION_CREATE_MAPPED_BIT,
+          0, 0, debugName) {
     Update(data, 0, size);
 }
 
@@ -213,24 +226,28 @@ void VkStorageBuffer::CopyTo(const StorageBufferImpl *dst, u32 srcOffset,
     CopyBuffer(mCore, mBuffer, vkDst->GetBuffer(), size, srcOffset, dstOffset);
 }
 
-VkIndirectBuffer::VkIndirectBuffer(std::shared_ptr<VkCore> core, u32 size)
+VkIndirectBuffer::VkIndirectBuffer(std::shared_ptr<VkCore> core, u32 size,
+                                   const std::string &debugName)
     : VkBuffer(core, size,
                VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                    VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {}
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT,
+               0, 0, debugName) {}
 
 VkIndirectBuffer::VkIndirectBuffer(std::shared_ptr<VkCore> core,
-                                   const void *data, u32 size)
+                                   const void *data, u32 size,
+                                   const std::string &debugName)
     : VkBuffer(core, size,
                VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
                    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                    VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                   VMA_ALLOCATION_CREATE_MAPPED_BIT) {
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT,
+               0, 0, debugName) {
     Update(data, 0, size);
 }
 

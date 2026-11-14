@@ -183,7 +183,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                     .ArrayLayer = cascadeIndex,
                 },
             },
-            {mResolution, mResolution});
+            {mResolution, mResolution}, {0, 0});
 
         commandBuffer->DrawMeshTasksIndirect(
             *mShadowDrawBuffers.GetIndirect(frameIndex), drawCount, 0);
