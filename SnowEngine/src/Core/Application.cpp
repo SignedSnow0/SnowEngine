@@ -6,11 +6,11 @@
 #include <imgui.h>
 
 #include "Core/Components.h"
+#include "Core/ILayer.h"
 #include "Core/Logger.h"
 #include "Core/Profiler.h"
 #include "Core/Scene.h"
 #include "Core/Window.h"
-#include "Core/ILayer.h"
 #include "Graphics/Graphics.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Surface.h"
@@ -102,7 +102,7 @@ void Application::Run() {
         mCommandBuffer->Begin(imageIndex);
 
         Profiler::Get().Start("Global Update");
-        Scripting::Get()->GetScriptApi().OnUpdate(dt.count());
+        Scripting::Get()->GetScriptApi().UpdateAll(dt.count());
 
         for (ILayer *layer : mLayers) {
             layer->OnUpdate(dt.count());

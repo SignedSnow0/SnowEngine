@@ -139,8 +139,19 @@ b8 Scripting::LoadScriptFunctions(void *loader) {
     if (!LoadCsFunction(
             {
                 .AssemblyPath = STR("SnowEngineScripts.dll"),
-                .TypeName =
-                    STR("SnowEngine.Core.ScriptComponent, SnowEngineScripts"),
+                .TypeName = STR(
+                    "SnowEngine.Scripting.ScriptManager, SnowEngineScripts"),
+                .MethodName = STR("CreateInstance"),
+            },
+            loaderPfn, (void **)&mScriptApi.CreateInstance)) {
+        return false;
+    }
+
+    if (!LoadCsFunction(
+            {
+                .AssemblyPath = STR("SnowEngineScripts.dll"),
+                .TypeName = STR(
+                    "SnowEngine.Scripting.ScriptManager, SnowEngineScripts"),
                 .MethodName = STR("OnCreate"),
             },
             loaderPfn, (void **)&mScriptApi.OnCreate)) {
@@ -150,8 +161,8 @@ b8 Scripting::LoadScriptFunctions(void *loader) {
     if (!LoadCsFunction(
             {
                 .AssemblyPath = STR("SnowEngineScripts.dll"),
-                .TypeName =
-                    STR("SnowEngine.Core.ScriptComponent, SnowEngineScripts"),
+                .TypeName = STR(
+                    "SnowEngine.Scripting.ScriptManager, SnowEngineScripts"),
                 .MethodName = STR("OnDestroy"),
             },
             loaderPfn, (void **)&mScriptApi.OnDestroy)) {
@@ -161,11 +172,33 @@ b8 Scripting::LoadScriptFunctions(void *loader) {
     if (!LoadCsFunction(
             {
                 .AssemblyPath = STR("SnowEngineScripts.dll"),
-                .TypeName =
-                    STR("SnowEngine.Core.ScriptComponent, SnowEngineScripts"),
+                .TypeName = STR(
+                    "SnowEngine.Scripting.ScriptManager, SnowEngineScripts"),
                 .MethodName = STR("OnUpdate"),
             },
             loaderPfn, (void **)&mScriptApi.OnUpdate)) {
+        return false;
+    }
+
+    if (!LoadCsFunction(
+            {
+                .AssemblyPath = STR("SnowEngineScripts.dll"),
+                .TypeName = STR(
+                    "SnowEngine.Scripting.ScriptManager, SnowEngineScripts"),
+                .MethodName = STR("DestroyInstance"),
+            },
+            loaderPfn, (void **)&mScriptApi.DestroyInstance)) {
+        return false;
+    }
+
+    if (!LoadCsFunction(
+            {
+                .AssemblyPath = STR("SnowEngineScripts.dll"),
+                .TypeName = STR(
+                    "SnowEngine.Scripting.ScriptManager, SnowEngineScripts"),
+                .MethodName = STR("UpdateAll"),
+            },
+            loaderPfn, (void **)&mScriptApi.UpdateAll)) {
         return false;
     }
 

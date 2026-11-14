@@ -3,10 +3,13 @@
 #include "Core/Types.h"
 
 namespace SnowEngine {
-struct ScriptApi {
-    void (*OnCreate)(){nullptr};
-    void (*OnDestroy)(){nullptr};
-    void (*OnUpdate)(f32){nullptr};
+struct ScriptManagerApi {
+    u32 (*CreateInstance)(const wchar_t *typeName){nullptr};
+    void (*OnCreate)(u32 handle){nullptr};
+    void (*OnUpdate)(u32 handle, f32 deltaTime){nullptr};
+    void (*OnDestroy)(u32 handle){nullptr};
+    void (*DestroyInstance)(u32 handle){nullptr};
+    void (*UpdateAll)(f32 deltaTime){nullptr};
 };
 
 struct CppApi {
@@ -23,7 +26,7 @@ public:
 
     static Scripting *Get();
 
-    const ScriptApi &GetScriptApi() const { return mScriptApi; }
+    const ScriptManagerApi &GetScriptApi() const { return mScriptApi; }
 
 private:
     Scripting() = default;
@@ -32,7 +35,7 @@ private:
     b8 LoadScriptFunctions(void *loader);
     b8 LoadCppFunctions(void *loader);
 
-    ScriptApi mScriptApi;
+    ScriptManagerApi mScriptApi;
     CppApi mCppApi;
 };
 } // namespace SnowEngine
