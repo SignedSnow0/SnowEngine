@@ -235,6 +235,7 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
         ctx.Pass = id;
 
         b8 rendering = false;
+        cmd->BeginDebugLabel(pass.Name);
         if (pass.AutoRendering && pass.Type == PassType::Graphics) {
             const RenderTargets targets = ctx.GetRenderTargets();
             if (!targets.ColorTargets.empty() || targets.DepthTarget.Image) {
@@ -252,9 +253,7 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
         }
 
         if (pass.ExecuteCallback) {
-            cmd->BeginDebugLabel(pass.Name);
             pass.ExecuteCallback(ctx, cmd);
-            cmd->EndDebugLabel();
         } else {
             LOG_WARNING("RenderGraph: pass '{}' has no execute callback and "
                         "will be skipped.",
@@ -264,6 +263,7 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
         if (rendering) {
             cmd->EndRendering();
         }
+        cmd->EndDebugLabel();
     }
 }
 

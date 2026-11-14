@@ -175,6 +175,8 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         mShadowPipeline->PushConstant(commandBuffer, "PushConstants", &meshPush,
                                       sizeof(ShadowMeshPush));
 
+        commandBuffer->BeginDebugLabel("Shadow Cascade " +
+                                       std::to_string(cascadeIndex));
         commandBuffer->BeginRendering(
             {
                 .DepthTarget{
@@ -189,6 +191,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
             *mShadowDrawBuffers.GetIndirect(frameIndex), drawCount, 0);
 
         commandBuffer->EndRendering();
+        commandBuffer->EndDebugLabel();
     }
 }
 
