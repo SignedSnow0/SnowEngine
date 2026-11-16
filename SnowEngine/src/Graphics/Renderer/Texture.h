@@ -35,6 +35,26 @@ public:
                          ImageLayout layout = ImageLayout::ShaderReadOnly,
                          u32 mipLevels = 1, bool separateViews = false,
                          const std::string &debugName = "");
+
+    /**
+     * @brief Creates an image that shares its memory with other images of a
+     * render graph physical block (VRAM aliasing, similar to a placed
+     * resource).
+     *
+     * @param aliasedHeap In/out opaque handle of the backend memory heap the
+     * image is bound into. Pass an empty shared_ptr to let the backend
+     * allocate a fresh heap sized to this image's real memory requirements
+     * (it is returned through this parameter); pass an existing heap to bind
+     * the image into it. If the image does not fit the heap, it falls back to
+     * a dedicated allocation of its own. The heap is freed when the last
+     * image bound to it is destroyed.
+     */
+    static Image *CreateAliased(u32 width, u32 height, ImageFormat format,
+                                ImageLayout layout, u32 layerCount,
+                                u32 mipLevels, bool separateViews,
+                                u32 sampleCount, std::shared_ptr<void> &aliasedHeap,
+                                const std::string &debugName = "");
+
     virtual ~Image() = default;
 
     virtual uvec2 GetExtent() const = 0;

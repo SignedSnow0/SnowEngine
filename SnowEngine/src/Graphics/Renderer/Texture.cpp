@@ -33,6 +33,49 @@ ImageSampler *ImageSampler::Create(AddressMode addressMode,
                                       borderColor, compareOp);
 }
 
+static VkImageUsageFlags DeriveImageUsageFlags(ImageLayout layout,
+                                               ImageUsage usage) {
+    if (usage == ImageUsage::None) {
+        // Keep the historical behaviour: derive a sensible set of usages from
+        // the initial layout when the caller does not specify any.
+        if (layout == ImageLayout::ColorAttachment) {
+            return VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                   VK_IMAGE_USAGE_SAMPLED_BIT;
+        } else if (layout == ImageLayout::DepthStencilAttachment) {
+            return VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                   VK_IMAGE_USAGE_SAMPLED_BIT;
+        } else {
+            return VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
+                   VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        }
+    }
+
+    VkImageUsageFlags vkUsage{};
+    if (HasImageUsage(usage, ImageUsage::Sampled)) {
+        vkUsage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    }
+    if (HasImageUsage(usage, ImageUsage::Storage)) {
+        vkUsage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
+    if (HasImageUsage(usage, ImageUsage::ColorAttachment)) {
+        vkUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    }
+    if (HasImageUsage(usage, ImageUsage::DepthStencilAttachment)) {
+        vkUsage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    }
+    if (HasImageUsage(usage, ImageUsage::InputAttachment)) {
+        vkUsage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
+    }
+    if (HasImageUsage(usage, ImageUsage::TransferSrc)) {
+        vkUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
+    if (HasImageUsage(usage, ImageUsage::TransferDst)) {
+        vkUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    }
+
+    return vkUsage;
+}
+
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
                      const void *data, ImageLayout layout, u32 mipLevels,
                      bool separateViews, const std::string &debugName) {
@@ -50,48 +93,25 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
                      const std::string &debugName) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
-    VkImageUsageFlags vkUsage{};
-    if (usage == ImageUsage::None) {
-        // Keep the historical behaviour: derive a sensible set of usages from
-        // the initial layout when the caller does not specify any.
-        if (layout == ImageLayout::ColorAttachment) {
-            vkUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                      VK_IMAGE_USAGE_SAMPLED_BIT;
-        } else if (layout == ImageLayout::DepthStencilAttachment) {
-            vkUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-                      VK_IMAGE_USAGE_SAMPLED_BIT;
-        } else {
-            vkUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
-                      VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        }
-    } else {
-        if (HasImageUsage(usage, ImageUsage::Sampled)) {
-            vkUsage |= VK_IMAGE_USAGE_SAMPLED_BIT;
-        }
-        if (HasImageUsage(usage, ImageUsage::Storage)) {
-            vkUsage |= VK_IMAGE_USAGE_STORAGE_BIT;
-        }
-        if (HasImageUsage(usage, ImageUsage::ColorAttachment)) {
-            vkUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-        }
-        if (HasImageUsage(usage, ImageUsage::DepthStencilAttachment)) {
-            vkUsage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-        }
-        if (HasImageUsage(usage, ImageUsage::InputAttachment)) {
-            vkUsage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
-        }
-        if (HasImageUsage(usage, ImageUsage::TransferSrc)) {
-            vkUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        }
-        if (HasImageUsage(usage, ImageUsage::TransferDst)) {
-            vkUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        }
-    }
-
     return new Vulkan::VkImage(
-        vkCore, width, height, Vulkan::ConvertImageFormat(format), vkUsage,
+        vkCore, width, height, Vulkan::ConvertImageFormat(format),
+        DeriveImageUsageFlags(layout, usage),
         Vulkan::ConvertImageLayout(layout), layerCount, mipLevels,
         separateViews, sampleCount, debugName);
+}
+
+Image *Image::CreateAliased(u32 width, u32 height, ImageFormat format,
+                            ImageLayout layout, u32 layerCount, u32 mipLevels,
+                            bool separateViews, u32 sampleCount,
+                            std::shared_ptr<void> &aliasedHeap,
+                            const std::string &debugName) {
+    auto vkCore = Application::Get()->GetGraphicsCore();
+
+    return new Vulkan::VkImage(
+        vkCore, width, height, Vulkan::ConvertImageFormat(format),
+        DeriveImageUsageFlags(layout, ImageUsage::None),
+        Vulkan::ConvertImageLayout(layout), layerCount, mipLevels,
+        separateViews, sampleCount, debugName, aliasedHeap);
 }
 
 Texture::Texture(const std::string &filePath, const std::string &debugName) {

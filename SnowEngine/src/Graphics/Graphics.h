@@ -121,18 +121,18 @@ private:
     u32 mResizedSubscriptionId;
     uvec2 mFramebufferSize;
 
-    RenderGraph::RenderGraph mRenderGraph;
-    RenderGraph::ResourceID mSceneColorHandle{0};
-    RenderGraph::ResourceID mShadowMapHandle{0};
-    RenderGraph::ResourceID mBloomHandle{0};
-    RenderGraph::ResourceID mCompositeHandle{0};
+    RenderGraph mRenderGraph;
+    ResourceHandle mSceneColorHandle;
+    ResourceHandle mShadowMapHandle;
+    ResourceHandle mBloomHandle;
+    ResourceHandle mCompositeHandle;
 
-    RenderGraph::ResourceID mGColorHandle{0};
-    RenderGraph::ResourceID mGNormalHandle{0};
-    RenderGraph::ResourceID mGMotionHandle{0};
-    RenderGraph::ResourceID mGDepthHandle{0};
-    RenderGraph::ResourceID mGMetallicRoughnessAoHandle{0};
-    RenderGraph::ResourceID mGEmissiveHandle{0};
+    ResourceHandle mGColorHandle;
+    ResourceHandle mGNormalHandle;
+    ResourceHandle mGMotionHandle;
+    ResourceHandle mGDepthHandle;
+    ResourceHandle mGMetallicRoughnessAoHandle;
+    ResourceHandle mGEmissiveHandle;
 
     mat4 mPrevViewProj{1.0f};
     mat4 mCurrentViewProj{1.0f};

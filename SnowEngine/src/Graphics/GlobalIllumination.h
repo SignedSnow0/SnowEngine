@@ -30,23 +30,20 @@ public:
     void OnSceneChanged(const std::shared_ptr<Scene> &scene);
     void OnUpdate(const std::shared_ptr<ICamera> &camera, u32 frameIndex);
 
-    void AddPasses(RenderGraph::RenderGraph &graph, uvec2 extent,
-                   RenderGraph::ResourceID gNormal,
-                   RenderGraph::ResourceID gDepth,
-                   RenderGraph::ResourceID gMotion);
+    void AddPasses(RenderGraph &graph, uvec2 extent, ResourceHandle gNormal,
+                   ResourceHandle gDepth, ResourceHandle gMotion);
 
-    void Rebuild(u32 imageCount, RenderGraph::RenderGraph &graph,
-                 LightManager &lightManager,
+    void Rebuild(u32 imageCount, RenderGraph &graph, LightManager &lightManager,
                  const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
                      &lightCountsBuffers);
 
     RayTracing &GetRayTracing() { return mRayTracing; }
 
-    RenderGraph::ResourceID GetGatherRadianceHandle() const {
+    ResourceHandle GetGatherRadianceHandle() const {
         return mGatherRadianceHandle;
     }
 
-    RenderGraph::ResourceID GetTemporalRadianceHandle() const {
+    ResourceHandle GetTemporalRadianceHandle() const {
         return mTemporalRadianceHandle;
     }
 
@@ -74,19 +71,19 @@ private:
         u64 SHBufferSize() const;
     } mSettings;
 
-    RenderGraph::ResourceID mGDepthHandle{0};
-    RenderGraph::ResourceID mGNormalHandle{0};
-    RenderGraph::ResourceID mGMotionHandle{0};
-    RenderGraph::ResourceID mRayAtlasHandle{0};
-    RenderGraph::BufferID mSHBufferHandle{0};
-    RenderGraph::BufferID mFilteredSHBufferHandle{0};
-    RenderGraph::ResourceID mGatherRadianceHandle{0};
-    RenderGraph::ResourceID mTemporalRadianceHandle{0};
+    ResourceHandle mGDepthHandle;
+    ResourceHandle mGNormalHandle;
+    ResourceHandle mGMotionHandle;
+    ResourceHandle mRayAtlasHandle;
+    BufferHandle mSHBufferHandle;
+    BufferHandle mFilteredSHBufferHandle;
+    ResourceHandle mGatherRadianceHandle;
+    ResourceHandle mTemporalRadianceHandle;
 
-    RenderGraph::ResourceID mProbeIndirectionHandle{0};
-    RenderGraph::ResourceID mProbeIndirectionDensifiedHandle{0};
-    RenderGraph::ResourceID mProbeErrorMaskHandle{0};
-    RenderGraph::BufferID mProbesBufferHandle{0};
+    ResourceHandle mProbeIndirectionHandle;
+    ResourceHandle mProbeIndirectionDensifiedHandle;
+    ResourceHandle mProbeErrorMaskHandle;
+    BufferHandle mProbesBufferHandle;
 
     RayTracing mRayTracing;
 

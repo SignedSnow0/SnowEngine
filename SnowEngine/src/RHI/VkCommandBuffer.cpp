@@ -331,10 +331,29 @@ void VkCommandBuffer::PipelineBarrier(
     const std::vector<const StorageBufferImpl *> &bufferBarriers) {
     std::vector<VkImageMemoryBarrier2> vkImageBarriers;
     std::vector<VkBufferMemoryBarrier2> vkBufferBarriers;
+    std::vector<VkMemoryBarrier2> vkMemoryBarriers;
     vkImageBarriers.reserve(imageBarriers.size());
     vkBufferBarriers.reserve(bufferBarriers.size());
 
     for (const ImageBarrierInfo &info : imageBarriers) {
+        if (info.Aliasing) {
+            // Aliasing barrier: full pipeline stall plus a memory dependency
+            // in both directions, so all accesses to the previously occupying
+            // resource complete and become visible before the new occupant
+            // starts using the same memory. This is the Vulkan equivalent of
+            // D3D12's D3D12_RESOURCE_BARRIER_TYPE_ALIASING.
+            vkMemoryBarriers.push_back(VkMemoryBarrier2{
+                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT |
+                                 VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT |
+                                 VK_ACCESS_2_MEMORY_WRITE_BIT,
+            });
+            continue;
+        }
+
         if (!info.Image) {
             continue;
         }
@@ -438,15 +457,17 @@ void VkCommandBuffer::PipelineBarrier(
         });
     }
 
-    if (vkImageBarriers.empty() && vkBufferBarriers.empty()) {
+    if (vkImageBarriers.empty() && vkBufferBarriers.empty() &&
+        vkMemoryBarriers.empty()) {
         return;
     }
 
     VkDependencyInfo dependencyInfo{
         .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
         .dependencyFlags = 0,
-        .memoryBarrierCount = 0,
-        .pMemoryBarriers = nullptr,
+        .memoryBarrierCount = static_cast<u32>(vkMemoryBarriers.size()),
+        .pMemoryBarriers =
+            vkMemoryBarriers.empty() ? nullptr : vkMemoryBarriers.data(),
         .bufferMemoryBarrierCount = static_cast<u32>(vkBufferBarriers.size()),
         .pBufferMemoryBarriers =
             vkBufferBarriers.empty() ? nullptr : vkBufferBarriers.data(),

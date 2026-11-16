@@ -112,31 +112,31 @@ void GlobalIllumination::ResetHistory() {
     mHistory.Valid = false;
 }
 
-void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
-                                   uvec2 extent,
-                                   RenderGraph::ResourceID gNormal,
-                                   RenderGraph::ResourceID gDepth,
-                                   RenderGraph::ResourceID gMotion) {
+void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
+                                   ResourceHandle gNormal,
+                                   ResourceHandle gDepth,
+                                   ResourceHandle gMotion) {
     mGDepthHandle = gDepth;
     mGNormalHandle = gNormal;
     mGMotionHandle = gMotion;
 
     struct ResetProbesPassData {
-        RenderGraph::ResourceID indirection;
-        RenderGraph::ResourceID errorMask;
-        RenderGraph::BufferID probesBuffer;
+        ResourceHandle indirection;
+        ResourceHandle errorMask;
+        BufferHandle probesBuffer;
     };
 
     graph.AddPass<ResetProbesPassData>(
-        "Reset Probes", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       ResetProbesPassData &passData) {
+        "Reset Probes", PassType::Compute,
+        [this, extent](RgBuilder &builder, ResetProbesPassData &passData) {
             mProbeIndirectionHandle = builder.CreateTexture(
-                "ProbeIndirection",
-                {.Size = uvec3(extent, 1), .Format = ImageFormat::R32_UINT});
+                "ProbeIndirection", {.Width = extent.x,
+                                     .Height = extent.y,
+                                     .Format = ImageFormat::R32_UINT});
             mProbeErrorMaskHandle = builder.CreateTexture(
-                "ProbeErrorMask",
-                {.Size = uvec3(extent, 1), .Format = ImageFormat::R8_UINT});
+                "ProbeErrorMask", {.Width = extent.x,
+                                   .Height = extent.y,
+                                   .Format = ImageFormat::R8_UINT});
             mProbesBufferHandle = builder.CreateBuffer(
                 "ProbesBuffer", {.Size = mSettings.ProbesBufferSize()});
 
@@ -145,14 +145,13 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
             passData.probesBuffer = mProbesBufferHandle;
 
             builder.WriteTexture(mProbeIndirectionHandle,
-                                 RenderGraph::ResourceUsage::ShaderWrite);
+                                 ResourceUsage::ShaderWrite);
             builder.WriteTexture(mProbeErrorMaskHandle,
-                                 RenderGraph::ResourceUsage::ShaderWrite);
+                                 ResourceUsage::ShaderWrite);
             builder.WriteBuffer(mProbesBufferHandle,
-                                RenderGraph::ResourceUsage::ShaderWrite);
+                                ResourceUsage::ShaderWrite);
         },
-        [](ResetProbesPassData &passData,
-           const RenderGraph::ExecuteContext &ctx,
+        [](ResetProbesPassData &passData, const RgContext &ctx,
            const std::shared_ptr<CommandBuffer> &cmd) {
             std::shared_ptr<Image> indirectionImage =
                 ctx.GetTexture(passData.indirection);
@@ -177,9 +176,9 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         });
 
     struct PlaceProbesPassData {
-        RenderGraph::ResourceID indirection;
-        RenderGraph::ResourceID errorMask;
-        RenderGraph::BufferID probesBuffer;
+        ResourceHandle indirection;
+        ResourceHandle errorMask;
+        BufferHandle probesBuffer;
         u32 gridSize;
         u32 maxProbes;
         uvec2 extent;
@@ -189,9 +188,8 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         u32 gridSize = mSettings.ProbeGridSizes[level];
 
         graph.AddPass<PlaceProbesPassData>(
-            "Place Probes " + std::to_string(gridSize),
-            RenderGraph::PassType::Compute,
-            [this, extent, gridSize](RenderGraph::RenderGraphBuilder &builder,
+            "Place Probes " + std::to_string(gridSize), PassType::Compute,
+            [this, extent, gridSize](RgBuilder &builder,
                                      PlaceProbesPassData &passData) {
                 passData.indirection = mProbeIndirectionHandle;
                 passData.errorMask = mProbeErrorMaskHandle;
@@ -200,30 +198,25 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
                 passData.maxProbes = mSettings.MaxProbes;
                 passData.extent = extent;
 
-                builder.ReadTexture(mGDepthHandle,
-                                    RenderGraph::ResourceUsage::ShaderRead);
-                builder.ReadTexture(mGNormalHandle,
-                                    RenderGraph::ResourceUsage::ShaderRead);
-                builder.ReadTexture(
-                    mProbeIndirectionHandle,
-                    RenderGraph::ResourceUsage::ShaderReadStorage);
-                builder.ReadTexture(
-                    mProbeErrorMaskHandle,
-                    RenderGraph::ResourceUsage::ShaderReadStorage);
+                builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+                builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
+                builder.ReadTexture(mProbeIndirectionHandle,
+                                    ResourceUsage::ShaderReadStorage);
+                builder.ReadTexture(mProbeErrorMaskHandle,
+                                    ResourceUsage::ShaderReadStorage);
 
                 builder.WriteTexture(mProbeIndirectionHandle,
-                                     RenderGraph::ResourceUsage::ShaderWrite);
+                                     ResourceUsage::ShaderWrite);
                 builder.WriteTexture(mProbeErrorMaskHandle,
-                                     RenderGraph::ResourceUsage::ShaderWrite);
+                                     ResourceUsage::ShaderWrite);
 
                 builder.ReadBuffer(mProbesBufferHandle,
-                                   RenderGraph::ResourceUsage::ShaderRead);
+                                   ResourceUsage::ShaderRead);
 
                 builder.WriteBuffer(mProbesBufferHandle,
-                                    RenderGraph::ResourceUsage::ShaderWrite);
+                                    ResourceUsage::ShaderWrite);
             },
-            [this](PlaceProbesPassData &passData,
-                   const RenderGraph::ExecuteContext &ctx,
+            [this](PlaceProbesPassData &passData, const RgContext &ctx,
                    const std::shared_ptr<CommandBuffer> &cmd) {
                 u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -262,34 +255,31 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
     }
 
     struct FloodFillPassData {
-        RenderGraph::ResourceID indirectionIn;
-        RenderGraph::ResourceID indirectionOut;
+        ResourceHandle indirectionIn;
+        ResourceHandle indirectionOut;
         uvec2 extent;
     };
 
     graph.AddPass<FloodFillPassData>(
-        "Flood Fill Probes", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       FloodFillPassData &passData) {
+        "Flood Fill Probes", PassType::Compute,
+        [this, extent](RgBuilder &builder, FloodFillPassData &passData) {
             passData.indirectionOut = builder.CreateTexture(
-                "ProbeIndirectionDensified",
-                {.Size = uvec3(extent, 1), .Format = ImageFormat::R32_UINT});
+                "ProbeIndirectionDensified", {.Width = extent.x,
+                                              .Height = extent.y,
+                                              .Format = ImageFormat::R32_UINT});
 
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mProbeIndirectionHandle,
-                                RenderGraph::ResourceUsage::ShaderReadStorage);
+                                ResourceUsage::ShaderReadStorage);
             builder.WriteTexture(passData.indirectionOut,
-                                 RenderGraph::ResourceUsage::ShaderWrite);
+                                 ResourceUsage::ShaderWrite);
 
             mProbeIndirectionDensifiedHandle = passData.indirectionOut;
             passData.indirectionIn = mProbeIndirectionHandle;
             passData.extent = extent;
         },
-        [this](FloodFillPassData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](FloodFillPassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -316,35 +306,31 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         });
 
     struct RayTracePassData {
-        RenderGraph::ResourceID radianceAtlas;
-        RenderGraph::BufferID probesBuffer;
+        ResourceHandle radianceAtlas;
+        BufferHandle probesBuffer;
         uvec2 extent;
     };
 
     graph.AddPass<RayTracePassData>(
-        "Ray Trace", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       RayTracePassData &passData) {
+        "Ray Trace", PassType::Compute,
+        [this, extent](RgBuilder &builder, RayTracePassData &passData) {
             passData.radianceAtlas = builder.CreateTexture(
                 "RayRadianceAtlas",
-                {.Size = uvec3(mSettings.AtlasExtent(), 1),
+                {.Width = mSettings.AtlasExtent().x,
+                 .Height = mSettings.AtlasExtent().y,
                  .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadBuffer(mProbesBufferHandle,
-                               RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
             builder.WriteTexture(passData.radianceAtlas,
-                                 RenderGraph::ResourceUsage::ShaderWrite);
+                                 ResourceUsage::ShaderWrite);
 
             mRayAtlasHandle = passData.radianceAtlas;
             passData.probesBuffer = mProbesBufferHandle;
             passData.extent = extent;
         },
-        [this](RayTracePassData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](RayTracePassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -389,31 +375,25 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         });
 
     struct ProjectToSHData {
-        RenderGraph::BufferID shBuffer;
-        RenderGraph::BufferID probesBuffer;
+        BufferHandle shBuffer;
+        BufferHandle probesBuffer;
     };
 
     graph.AddPass<ProjectToSHData>(
-        "Project To SH", RenderGraph::PassType::Compute,
-        [this](RenderGraph::RenderGraphBuilder &builder,
-               ProjectToSHData &passData) {
+        "Project To SH", PassType::Compute,
+        [this](RgBuilder &builder, ProjectToSHData &passData) {
             passData.shBuffer = builder.CreateBuffer(
                 "ProbeSH", {.Size = mSettings.SHBufferSize()});
 
-            builder.ReadTexture(mRayAtlasHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadBuffer(mProbesBufferHandle,
-                               RenderGraph::ResourceUsage::ShaderRead);
-            builder.WriteBuffer(passData.shBuffer,
-                                RenderGraph::ResourceUsage::ShaderWrite);
+            builder.ReadTexture(mRayAtlasHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
+            builder.WriteBuffer(passData.shBuffer, ResourceUsage::ShaderWrite);
 
             mSHBufferHandle = passData.shBuffer;
             passData.probesBuffer = mProbesBufferHandle;
         },
-        [this](ProjectToSHData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](ProjectToSHData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -438,35 +418,29 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         });
 
     struct FilterProbeSHData {
-        RenderGraph::BufferID filteredSHBuffer;
-        RenderGraph::BufferID probesBuffer;
+        BufferHandle filteredSHBuffer;
+        BufferHandle probesBuffer;
     };
 
     graph.AddPass<FilterProbeSHData>(
-        "Filter Probe SH", RenderGraph::PassType::Compute,
-        [this](RenderGraph::RenderGraphBuilder &builder,
-               FilterProbeSHData &passData) {
+        "Filter Probe SH", PassType::Compute,
+        [this](RgBuilder &builder, FilterProbeSHData &passData) {
             passData.filteredSHBuffer = builder.CreateBuffer(
                 "ProbeSHFiltered", {.Size = mSettings.SHBufferSize()});
 
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mProbeIndirectionDensifiedHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadBuffer(mProbesBufferHandle,
-                               RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadBuffer(mSHBufferHandle,
-                               RenderGraph::ResourceUsage::ShaderRead);
+                                ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mSHBufferHandle, ResourceUsage::ShaderRead);
             builder.WriteBuffer(passData.filteredSHBuffer,
-                                RenderGraph::ResourceUsage::ShaderWrite);
+                                ResourceUsage::ShaderWrite);
 
             mFilteredSHBufferHandle = passData.filteredSHBuffer;
             passData.probesBuffer = mProbesBufferHandle;
         },
-        [this](FilterProbeSHData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](FilterProbeSHData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             if (!mFilterProbeSHDescriptorSet) {
                 return;
@@ -486,36 +460,32 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         });
 
     struct LightGatherData {
-        RenderGraph::ResourceID radiance;
+        ResourceHandle radiance;
         uvec2 extent;
     };
 
     graph.AddPass<LightGatherData>(
-        "Light Gather", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       LightGatherData &passData) {
+        "Light Gather", PassType::Compute,
+        [this, extent](RgBuilder &builder, LightGatherData &passData) {
             passData.radiance = builder.CreateTexture(
-                "GatherRadiance", {.Size = uvec3(extent, 1),
+                "GatherRadiance", {.Width = extent.x,
+                                   .Height = extent.y,
                                    .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mProbeIndirectionDensifiedHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+                                ResourceUsage::ShaderRead);
 
             builder.ReadBuffer(mFilteredSHBufferHandle,
-                               RenderGraph::ResourceUsage::ShaderRead);
+                               ResourceUsage::ShaderRead);
 
-            builder.WriteTexture(passData.radiance,
-                                 RenderGraph::ResourceUsage::ShaderWrite);
+            builder.WriteTexture(passData.radiance, ResourceUsage::ShaderWrite);
 
             mGatherRadianceHandle = passData.radiance;
             passData.extent = extent;
         },
-        [this](LightGatherData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](LightGatherData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -538,35 +508,32 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
         });
 
     struct TemporalAccumulatePassData {
-        RenderGraph::ResourceID temporalRadiance;
+        ResourceHandle temporalRadiance;
         uvec2 extent;
     };
 
     graph.AddPass<TemporalAccumulatePassData>(
-        "Temporal Accumulate", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
+        "Temporal Accumulate", PassType::Compute,
+        [this, extent](RgBuilder &builder,
                        TemporalAccumulatePassData &passData) {
             passData.temporalRadiance = builder.CreateTexture(
                 "TemporalRadiance",
-                {.Size = uvec3(extent, 1),
+                {.Width = extent.x,
+                 .Height = extent.y,
                  .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
             builder.ReadTexture(mGatherRadianceHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGMotionHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+                                ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGMotionHandle, ResourceUsage::ShaderRead);
             builder.WriteTexture(passData.temporalRadiance,
-                                 RenderGraph::ResourceUsage::ShaderWrite);
+                                 ResourceUsage::ShaderWrite);
 
             mTemporalRadianceHandle = passData.temporalRadiance;
             passData.extent = extent;
         },
-        [this](TemporalAccumulatePassData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](TemporalAccumulatePassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             if (!mTemporalAccumulatePipeline) {
                 return;
@@ -611,7 +578,7 @@ void GlobalIllumination::AddPasses(RenderGraph::RenderGraph &graph,
 }
 
 void GlobalIllumination::Rebuild(
-    u32 imageCount, RenderGraph::RenderGraph &graph, LightManager &lightManager,
+    u32 imageCount, RenderGraph &graph, LightManager &lightManager,
     const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
         &lightCountsBuffers) {
     mMotionTextures.resize(imageCount);

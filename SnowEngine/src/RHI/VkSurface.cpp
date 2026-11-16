@@ -92,7 +92,7 @@ void VkSurface::SubmitCommandBuffer(
     VkSemaphore waitSemaphores[] = {mImageAvailableSemaphores[mCurrentFrame]};
     VkSemaphore signalSemaphores[] = {mRenderFinishedSemaphores[imageIndex]};
     VkPipelineStageFlags waitStages[] = {
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
+        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT};
 
     VkSubmitInfo submitInfo{
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,

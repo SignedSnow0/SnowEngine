@@ -127,6 +127,60 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
         std::vector<VkImageLayout>(mMipLevels * mArrayLayers, layout);
 
     AllocateImage(usage);
+    mOwnsImage = true;
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
+
+    if (mMipLevels > 1) {
+        TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+                              mMipLevels, mArrayLayers);
+        mImageLayouts.assign(mMipLevels * mArrayLayers,
+                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
+        GenerateMipmaps(mCore, mImage, mFormat, width, height, mMipLevels,
+                        mArrayLayers, mImageLayouts[0], layout);
+    } else {
+        TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
+                              mImageLayouts[0], 0, mMipLevels, mArrayLayers);
+    }
+    mImageLayouts.assign(mMipLevels * mArrayLayers, layout);
+
+    CreateImageView(usage, separateViews);
+
+    SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mGlobalImageView,
+                 debugName);
+    if (separateViews) {
+        for (u32 i = 0; i < mMipImageViews.size(); i++) {
+            SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW,
+                         (u64)mMipImageViews[i],
+                         debugName + "_mip_" + std::to_string(i));
+        }
+    }
+    for (u32 i = 0; i < mLayerImageViews.size(); i++) {
+        SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE_VIEW, (u64)mLayerImageViews[i],
+                     debugName + "_layer_" + std::to_string(i));
+    }
+}
+
+VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
+                 VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
+                 u32 arrayLayers, u32 mipLevels, b8 separateViews,
+                 u32 sampleCount, const std::string &debugName,
+                 std::shared_ptr<void> &aliasedHeap)
+    : mCore(core), mExtent({width, height}), mFormat(format),
+      mArrayLayers(arrayLayers == 0 ? 1 : arrayLayers),
+      mMipLevels(mipLevels == 0 ? 1 : mipLevels),
+      mSampleCount(sampleCount == 0 ? 1 : sampleCount) {
+    // Used in copy operations
+    usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    if (mMipLevels > 1) {
+        usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    }
+    mImageLayouts =
+        std::vector<VkImageLayout>(mMipLevels * mArrayLayers, layout);
+
+    AllocateImage(usage, aliasedHeap);
+    mOwnsImage = true;
     SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
 
     if (mMipLevels > 1) {
@@ -171,6 +225,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     AllocateImage(usage);
+    mOwnsImage = true;
     SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
 
     TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -255,9 +310,16 @@ VkImage::~VkImage() {
         }
     }
 
-    if (mAllocation != VK_NULL_HANDLE) {
-        vmaDestroyImage(mCore->GetAllocator(), mImage, mAllocation);
+    if (mOwnsImage) {
+        if (mAllocation != VK_NULL_HANDLE) {
+            vmaDestroyImage(mCore->GetAllocator(), mImage, mAllocation);
+        } else if (mImage != VK_NULL_HANDLE) {
+            vkDestroyImage(device, mImage, nullptr);
+        }
     }
+    // mAliasedHeap (if set) is released after the image has been destroyed,
+    // so the shared heap outlives every image bound into it and is freed
+    // exactly when the last one goes away.
 }
 
 void VkImage::ChangeLayout(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -398,6 +460,116 @@ void VkImage::AllocateImage(VkImageUsageFlags usage) {
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
+
+    VmaAllocationCreateInfo allocInfo{
+        .usage = VMA_MEMORY_USAGE_AUTO,
+    };
+
+    VK_CHECK(vmaCreateImage(mCore->GetAllocator(), &imageInfo, &allocInfo,
+                            &mImage, &mAllocation, nullptr));
+}
+
+void VkImage::AllocateImage(VkImageUsageFlags usage,
+                            std::shared_ptr<void> &aliasedHeap) {
+    static constexpr VkDeviceSize kPlacementAlignment = 65536; // 64 KB
+    auto alignUp = [](VkDeviceSize value, VkDeviceSize alignment) {
+        return (value + alignment - 1) & ~(alignment - 1);
+    };
+
+    VkImageCreateInfo imageInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = mFormat,
+        .extent = {mExtent.width, mExtent.height, 1},
+        .mipLevels = mMipLevels,
+        .arrayLayers = mArrayLayers,
+        .samples = static_cast<VkSampleCountFlagBits>(mSampleCount),
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = usage,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+
+    // Create the image unbound first so its real memory requirements are
+    // known, then bind it into the (new or shared) heap at offset zero.
+    VK_CHECK(vkCreateImage(mCore->GetDevice(), &imageInfo, nullptr, &mImage));
+
+    VkMemoryRequirements req{};
+    vkGetImageMemoryRequirements(mCore->GetDevice(), mImage, &req);
+
+    VmaAllocator allocator = mCore->GetAllocator();
+
+    if (!aliasedHeap) {
+        // First occupant of a block: allocate a fresh heap sized to this
+        // image's real requirements, 64 KB placement aligned so any image can
+        // be bound at offset zero later on. A little headroom (12.5%) is kept
+        // so that later occupants whose real requirements are slightly larger
+        // than this image's (driver padding varies between formats and
+        // usages) still fit into the same heap.
+        VkDeviceSize heapSize =
+            alignUp(req.size + req.size / 8, kPlacementAlignment);
+        VkMemoryRequirements heapReq{
+            .size = heapSize,
+            .alignment = kPlacementAlignment,
+            .memoryTypeBits = req.memoryTypeBits,
+        };
+        // Raw allocations cannot use VMA_MEMORY_USAGE_AUTO (it needs the
+        // resource details known by vmaCreateImage), so spell out the flags
+        // it implies: prefer device-local memory.
+        VmaAllocationCreateInfo heapInfo{
+            .preferredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        };
+
+        VmaAllocation heap{VK_NULL_HANDLE};
+        VkResult allocResult =
+            vmaAllocateMemory(allocator, &heapReq, &heapInfo, &heap, nullptr);
+        VkResult bindResult =
+            allocResult == VK_SUCCESS
+                ? vmaBindImageMemory2(allocator, heap, 0, mImage, nullptr)
+                : allocResult;
+        if (allocResult == VK_SUCCESS && bindResult == VK_SUCCESS) {
+            // Shared ownership: the graph's physical block and every image
+            // bound into the heap hold a handle to it.
+            aliasedHeap = std::shared_ptr<void>(
+                heap, [allocator](void *memory) {
+                    vmaFreeMemory(allocator, (VmaAllocation)memory);
+                });
+            mAliasedHeap = aliasedHeap;
+            return;
+        }
+        if (allocResult != VK_SUCCESS) {
+            LOG_ERROR("Vulkan error: {}", string_VkResult(allocResult));
+        } else if (bindResult != VK_SUCCESS) {
+            LOG_ERROR("Vulkan error: {}", string_VkResult(bindResult));
+            vmaFreeMemory(allocator, heap);
+        }
+    } else {
+        VmaAllocationInfo heapInfo{};
+        vmaGetAllocationInfo(allocator,
+                             static_cast<VmaAllocation>(aliasedHeap.get()),
+                             &heapInfo);
+
+        if (req.size <= heapInfo.size &&
+            (req.memoryTypeBits & (1u << heapInfo.memoryType)) != 0) {
+            VkResult bindResult = vmaBindImageMemory2(
+                allocator, static_cast<VmaAllocation>(aliasedHeap.get()), 0,
+                mImage, nullptr);
+            if (bindResult == VK_SUCCESS) {
+                mAliasedHeap = aliasedHeap;
+                return;
+            }
+            LOG_ERROR("Vulkan error: {}", string_VkResult(bindResult));
+        } else {
+            LOG_WARNING("VkImage: image does not fit aliased heap ({} of {} "
+                        "bytes); falling back to dedicated memory.",
+                        req.size, heapInfo.size);
+        }
+    }
+
+    // Fallback: the image cannot share the requested heap, give it dedicated
+    // memory of its own.
+    vkDestroyImage(mCore->GetDevice(), mImage, nullptr);
+    mImage = VK_NULL_HANDLE;
 
     VmaAllocationCreateInfo allocInfo{
         .usage = VMA_MEMORY_USAGE_AUTO,

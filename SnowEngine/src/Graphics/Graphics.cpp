@@ -253,79 +253,76 @@ void Graphics::RebuildRenderGraph() {
     mRenderGraph.Reset();
 
     struct GPassData {
-        RenderGraph::ResourceID color;
-        RenderGraph::ResourceID normal;
-        RenderGraph::ResourceID motion;
-        RenderGraph::ResourceID depth;
-        RenderGraph::ResourceID metallicRoughnessAo;
-        RenderGraph::ResourceID emissive;
+        ResourceHandle color;
+        ResourceHandle normal;
+        ResourceHandle motion;
+        ResourceHandle depth;
+        ResourceHandle metallicRoughnessAo;
+        ResourceHandle emissive;
         uvec2 extent;
         Asset<Pipeline> pipeline{};
     };
 
     mRenderGraph.AddPass<GPassData>(
-        "G-Pass", RenderGraph::PassType::Graphics,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       GPassData &passData) {
+        "G-Pass", PassType::Graphics,
+        [this, extent](RgBuilder &builder, GPassData &passData) {
             passData.color = builder.CreateTexture(
-                "GPassColor", {.Size = uvec3(extent, 1),
+                "GPassColor", {.Width = extent.x, .Height = extent.y,
                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.normal = builder.CreateTexture(
-                "GPassNormal", {.Size = uvec3(extent, 1),
+                "GPassNormal", {.Width = extent.x, .Height = extent.y,
                                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.motion = builder.CreateTexture(
-                "GPassMotion", {.Size = uvec3(extent, 1),
+                "GPassMotion", {.Width = extent.x, .Height = extent.y,
                                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.depth = builder.CreateTexture(
-                "GPassDepth",
-                {.Size = uvec3(extent, 1), .Format = ImageFormat::D32_SFLOAT});
+                "GPassDepth", {.Width = extent.x, .Height = extent.y,
+                               .Format = ImageFormat::D32_SFLOAT});
             passData.metallicRoughnessAo = builder.CreateTexture(
                 "GPassMetallicRoughnessAo",
-                {.Size = uvec3(extent, 1),
+                {.Width = extent.x, .Height = extent.y,
                  .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.emissive = builder.CreateTexture(
-                "GPassEmissive", {.Size = uvec3(extent, 1),
+                "GPassEmissive", {.Width = extent.x, .Height = extent.y,
                                   .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
             builder.WriteTexture(
-                passData.color, RenderGraph::ResourceUsage::ColorAttachment,
+                passData.color, ResourceUsage::ColorAttachment,
                 {
                     .Load = AttachmentLoadOp::Clear,
                     .Store = AttachmentStoreOp::Store,
                     .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
                 });
             builder.WriteTexture(
-                passData.normal, RenderGraph::ResourceUsage::ColorAttachment,
+                passData.normal, ResourceUsage::ColorAttachment,
                 {
                     .Load = AttachmentLoadOp::Clear,
                     .Store = AttachmentStoreOp::Store,
                     .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
                 });
             builder.WriteTexture(
-                passData.motion, RenderGraph::ResourceUsage::ColorAttachment,
+                passData.motion, ResourceUsage::ColorAttachment,
                 {
                     .Load = AttachmentLoadOp::Clear,
                     .Store = AttachmentStoreOp::Store,
                     .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 0.0f),
                 });
             builder.WriteTexture(
-                passData.depth,
-                RenderGraph::ResourceUsage::DepthStencilAttachment,
+                passData.depth, ResourceUsage::DepthStencilAttachment,
                 {
                     .Load = AttachmentLoadOp::Clear,
                     .Store = AttachmentStoreOp::Store,
                     .Clear = ClearValue(1.0f, 0),
                 });
             builder.WriteTexture(
-                passData.metallicRoughnessAo,
-                RenderGraph::ResourceUsage::ColorAttachment,
+                passData.metallicRoughnessAo, ResourceUsage::ColorAttachment,
                 {
                     .Load = AttachmentLoadOp::Clear,
                     .Store = AttachmentStoreOp::Store,
                     .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f),
                 });
             builder.WriteTexture(
-                passData.emissive, RenderGraph::ResourceUsage::ColorAttachment,
+                passData.emissive, ResourceUsage::ColorAttachment,
                 {
                     .Load = AttachmentLoadOp::Clear,
                     .Store = AttachmentStoreOp::Store,
@@ -371,7 +368,7 @@ void Graphics::RebuildRenderGraph() {
                     "GPassPipeline", std::shared_ptr<Pipeline>(pipeline));
             }
         },
-        [this](GPassData &passData, const RenderGraph::ExecuteContext &ctx,
+        [this](GPassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
             auto scene = Application::Get()->GetActiveScene();
@@ -472,28 +469,26 @@ void Graphics::RebuildRenderGraph() {
                   mGMotionHandle);
 
     struct ShadowPassData {
-        RenderGraph::ResourceID shadowMap;
+        ResourceHandle shadowMap;
     };
 
     mRenderGraph.AddPass<ShadowPassData>(
-        "Shadow Mapping", RenderGraph::PassType::Graphics,
-        [this](RenderGraph::RenderGraphBuilder &builder,
-               ShadowPassData &passData) {
+        "Shadow Mapping", PassType::Graphics,
+        [this](RgBuilder &builder, ShadowPassData &passData) {
             builder.SetAutoRendering(false);
 
             mShadowMapHandle = builder.CreateTexture(
-                "ShadowMap", {.Size = uvec3(mShadowMapping.GetResolution(),
-                                            mShadowMapping.GetResolution(), 1),
+                "ShadowMap", {.Width = mShadowMapping.GetResolution(),
+                              .Height = mShadowMapping.GetResolution(),
                               .Format = ImageFormat::D32_SFLOAT,
                               .ArrayLayers = mShadowMapping.GetCascadeCount()});
 
-            builder.WriteTexture(
-                mShadowMapHandle,
-                RenderGraph::ResourceUsage::DepthStencilAttachment);
+            builder.WriteTexture(mShadowMapHandle,
+                                 ResourceUsage::DepthStencilAttachment);
 
             passData.shadowMap = mShadowMapHandle;
         },
-        [this](ShadowPassData &passData, const RenderGraph::ExecuteContext &ctx,
+        [this](ShadowPassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             if (!mSkyDirectionalLight) {
                 return;
@@ -509,39 +504,31 @@ void Graphics::RebuildRenderGraph() {
         });
 
     struct DeferredLightingPassData {
-        RenderGraph::ResourceID color;
+        ResourceHandle color;
         uvec2 extent;
     };
 
     mRenderGraph.AddPass<DeferredLightingPassData>(
-        "Pbr (Deferred)", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       DeferredLightingPassData &passData) {
+        "Pbr (Deferred)", PassType::Compute,
+        [this, extent](RgBuilder &builder, DeferredLightingPassData &passData) {
             passData.color = builder.CreateTexture(
-                "SceneColor", {.Size = uvec3(extent, 1),
+                "SceneColor", {.Width = extent.x, .Height = extent.y,
                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
-            builder.ReadTexture(mGColorHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGColorHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mGMetallicRoughnessAoHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGEmissiveHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGDepthHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mShadowMapHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.WriteTexture(passData.color,
-                                 RenderGraph::ResourceUsage::ComputeWrite);
+                                ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGEmissiveHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mShadowMapHandle, ResourceUsage::ShaderRead);
+            builder.WriteTexture(passData.color, ResourceUsage::ComputeWrite);
 
             mSceneColorHandle = passData.color;
 
             passData.extent = extent;
         },
-        [this](DeferredLightingPassData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](DeferredLightingPassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -561,21 +548,18 @@ void Graphics::RebuildRenderGraph() {
     struct BloomPassData {};
 
     mRenderGraph.AddPass<BloomPassData>(
-        "Bloom", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       BloomPassData &passData) {
+        "Bloom", PassType::Compute,
+        [this, extent](RgBuilder &builder, BloomPassData &passData) {
             mBloomHandle = builder.CreateTexture(
-                "Bloom", {.Size = uvec3(extent, 1),
+                "Bloom", {.Width = extent.x, .Height = extent.y,
                           .Format = ImageFormat::R16G16B16A16_SFLOAT,
                           .MipLevels = mBloomPass.GetMipLevels(),
                           .SeparateViews = true});
 
-            builder.ReadTexture(mSceneColorHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.WriteTexture(mBloomHandle,
-                                 RenderGraph::ResourceUsage::ComputeWrite);
+            builder.ReadTexture(mSceneColorHandle, ResourceUsage::ShaderRead);
+            builder.WriteTexture(mBloomHandle, ResourceUsage::ComputeWrite);
         },
-        [this](BloomPassData &passData, const RenderGraph::ExecuteContext &ctx,
+        [this](BloomPassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             mBloomPass.Render(cmd);
         });
@@ -585,39 +569,31 @@ void Graphics::RebuildRenderGraph() {
     };
 
     mRenderGraph.AddPass<CompositePassData>(
-        "Composite", RenderGraph::PassType::Compute,
-        [this, extent](RenderGraph::RenderGraphBuilder &builder,
-                       CompositePassData &passData) {
+        "Composite", PassType::Compute,
+        [this, extent](RgBuilder &builder, CompositePassData &passData) {
             mCompositeHandle = builder.CreateTexture(
-                "Composite", {.Size = uvec3(extent, 1),
+                "Composite", {.Width = extent.x, .Height = extent.y,
                               .Format = ImageFormat::R8G8B8A8_UNORM});
 
-            builder.ReadTexture(mSceneColorHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mBloomHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGColorHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGNormalHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGMotionHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+            builder.ReadTexture(mSceneColorHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mBloomHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGColorHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGMotionHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mGI.GetTemporalRadianceHandle(),
-                                RenderGraph::ResourceUsage::ShaderRead);
+                                ResourceUsage::ShaderRead);
             builder.ReadTexture(mGMetallicRoughnessAoHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
-            builder.ReadTexture(mGEmissiveHandle,
-                                RenderGraph::ResourceUsage::ShaderRead);
+                                ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGEmissiveHandle, ResourceUsage::ShaderRead);
 
             builder.WriteTexture(mCompositeHandle,
-                                 RenderGraph::ResourceUsage::ComputeWrite);
+                                 ResourceUsage::ComputeWrite);
 
             builder.SetSideEffect(true);
 
             passData.extent = extent;
         },
-        [this](CompositePassData &passData,
-               const RenderGraph::ExecuteContext &ctx,
+        [this](CompositePassData &passData, const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             mCompositePipeline->Bind(cmd);
 

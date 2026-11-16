@@ -8,7 +8,6 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Texture.h"
-
 namespace SnowEngine::Vulkan {
 class VkCore;
 
@@ -35,6 +34,22 @@ public:
             VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
             u32 arrayLayers, u32 mipLevels, b8 separateViews,
             u32 sampleCount = 1, const std::string &debugName = "");
+    /**
+     * @brief Creates an image that is bound into a shared (aliased) memory
+     * heap, the Vulkan equivalent of a placed resource.
+     *
+     * @param aliasedHeap In/out owner of the heap the image is bound into.
+     * When it holds no allocation, a fresh heap is allocated sized to this
+     * image's real memory requirements and returned through it. When it
+     * already holds a heap, the image is bound into it at offset zero; if the
+     * image does not fit (size or memory type), the image silently falls back
+     * to a dedicated allocation of its own. Ownership of the heap is shared:
+     * it is freed when the last image bound to it is destroyed.
+     */
+    VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
+            VkFormat format, VkImageUsageFlags usage, VkImageLayout layout,
+            u32 arrayLayers, u32 mipLevels, b8 separateViews, u32 sampleCount,
+            const std::string &debugName, std::shared_ptr<void> &aliasedHeap);
     VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
             VkFormat format, VkImageLayout layout, const void *data,
             u32 arrayLayers, u32 mipLevels, b8 separateViews,
@@ -80,6 +95,7 @@ public:
 
 private:
     void AllocateImage(VkImageUsageFlags usage);
+    void AllocateImage(VkImageUsageFlags usage, std::shared_ptr<void> &aliasedHeap);
     void CreateImageView(VkImageUsageFlags usage, b8 separateViews);
 
     std::shared_ptr<VkCore> mCore;
@@ -87,6 +103,10 @@ private:
     ::VkImage mImage;
     VkExtent2D mExtent;
     VkFormat mFormat;
+    // True when this object created the VkImage and must destroy it. Images
+    // wrapping externally created handles (for example swapchain images) are
+    // not destroyed here.
+    b8 mOwnsImage{false};
 
     u32 mMipLevels{1};
     u32 mSampleCount{1};
@@ -99,5 +119,8 @@ private:
     std::vector<VkImageView> mMipImageViews;
 
     VmaAllocation mAllocation{VK_NULL_HANDLE};
+    // Shared ownership of the aliased heap this image is bound into, if any.
+    // Keeps the heap alive until the last image bound to it is destroyed.
+    std::shared_ptr<void> mAliasedHeap;
 };
 } // namespace SnowEngine::Vulkan

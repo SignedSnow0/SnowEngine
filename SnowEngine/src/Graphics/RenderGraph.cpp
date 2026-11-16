@@ -1,32 +1,36 @@
 #include "RenderGraph.h"
 
 #include <algorithm>
+#include <functional>
 #include <queue>
 #include <unordered_map>
+#include <unordered_set>
 
+#include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/Texture.h"
+#include "RHI/VkCore.h"
 
-namespace SnowEngine::RenderGraph {
-std::shared_ptr<Image> ExecuteContext::GetTexture(ResourceID handle) const {
+namespace SnowEngine {
+std::shared_ptr<Image> RgContext::GetTexture(ResourceHandle handle) const {
     return Graph->GetTexture(handle, FrameIndex);
 }
 
 std::shared_ptr<StorageBufferImpl>
-ExecuteContext::GetBuffer(BufferID handle) const {
+RgContext::GetBuffer(BufferHandle handle) const {
     return Graph->GetBuffer(handle, FrameIndex);
 }
 
-RenderTargets ExecuteContext::GetRenderTargets() const {
+RenderTargets RgContext::GetRenderTargets() const {
     RenderTargets targets;
 
-    if (!Graph || Pass == InvalidPass || Pass >= Graph->mPasses.size()) {
+    if (!Graph || !Pass.IsValid() || Pass.mID >= Graph->mPasses.size()) {
         return targets;
     }
 
-    const PassNode &pass = Graph->mPasses[Pass];
+    const RgPass &pass = Graph->mPasses[Pass.mID];
     for (const ResourceAccess &access : pass.TextureAccesses) {
         if (!access.HasAttachment || !IsAttachmentUsage(access.Usage)) {
             continue;
@@ -95,45 +99,156 @@ ImageLayout DefaultLayoutForUsage(ResourceUsage usage) {
     }
 }
 
-ResourceID RenderGraph::ImportTexture(const std::string &name,
-                                      const TextureDesc &desc,
-                                      std::shared_ptr<Image> image) {
+namespace {
+
+// Minimum placement alignment for aliased heaps, matching the alignment real
+// APIs enforce for placed resources (64 KB).
+constexpr u64 kPlacementAlignment = 65536;
+
+u64 AlignUp(u64 value, u64 alignment) {
+    return (value + alignment - 1) & ~(alignment - 1);
+}
+
+u32 BytesPerPixel(ImageFormat format) {
+    switch (format) {
+    case ImageFormat::R8_UNORM:
+    case ImageFormat::R8_UINT:
+        return 1;
+    case ImageFormat::R16_SFLOAT:
+        return 2;
+    case ImageFormat::R16G16B16_SFLOAT:
+        return 6;
+    case ImageFormat::R16G16B16A16_UNORM:
+    case ImageFormat::R16G16B16A16_SFLOAT:
+    case ImageFormat::R16G16B16A16_UINT:
+        return 8;
+    case ImageFormat::R32G32B32_UINT:
+    case ImageFormat::R32G32B32_SINT:
+    case ImageFormat::R32G32B32_SFLOAT:
+        return 12;
+    case ImageFormat::R32G32B32A32_UINT:
+    case ImageFormat::R32G32B32A32_SINT:
+    case ImageFormat::R32G32B32A32_SFLOAT:
+        return 16;
+    case ImageFormat::Undefined:
+        return 0;
+    default:
+        // All remaining formats (RGBA8 family, R32 family, R11G11B10, depth)
+        // pack into multiples of 4 bytes per pixel.
+        return 4;
+    }
+}
+
+} // namespace
+
+ResourceHandle RenderGraph::CreateTexture(const std::string &name,
+                                          const TextureDescription &desc) {
+    return RegisterTexture(name, desc);
+}
+
+ResourceHandle RenderGraph::ImportTexture(const std::string &name,
+                                          const TextureDescription &desc,
+                                          std::shared_ptr<Image> image) {
     return ImportTexture(name, desc,
                          std::vector<std::shared_ptr<Image>>{std::move(image)});
 }
 
-ResourceID
-RenderGraph::ImportTexture(const std::string &name, const TextureDesc &desc,
+ResourceHandle
+RenderGraph::ImportTexture(const std::string &name,
+                           const TextureDescription &desc,
                            std::vector<std::shared_ptr<Image>> images) {
-    ResourceID id = static_cast<ResourceID>(mTextures.size());
+    ResourceHandle handle = RegisterTexture(name, desc);
 
-    mTextures.push_back({id, name, desc, InvalidPass, {}});
-    mImportedTextures[id] = std::move(images);
-    mImportedResources.insert(id);
+    mImportedTextures[handle.mID] = std::move(images);
+    mTextures[handle.mID].IsImported = true;
     mCompiled = false;
 
-    return id;
+    return handle;
 }
 
-BufferID RenderGraph::ImportBuffer(const std::string &name,
-                                   const BufferDesc &desc,
-                                   std::shared_ptr<StorageBufferImpl> buffer) {
+BufferHandle RenderGraph::CreateBuffer(const std::string &name,
+                                       const BufferDescription &desc) {
+    return RegisterBuffer(name, desc);
+}
+
+BufferHandle
+RenderGraph::ImportBuffer(const std::string &name,
+                          const BufferDescription &desc,
+                          std::shared_ptr<StorageBufferImpl> buffer) {
     return ImportBuffer(
         name, desc,
         std::vector<std::shared_ptr<StorageBufferImpl>>{std::move(buffer)});
 }
 
-BufferID RenderGraph::ImportBuffer(
-    const std::string &name, const BufferDesc &desc,
+BufferHandle RenderGraph::ImportBuffer(
+    const std::string &name, const BufferDescription &desc,
     std::vector<std::shared_ptr<StorageBufferImpl>> buffers) {
-    BufferID id = static_cast<BufferID>(mBuffers.size());
+    BufferHandle handle = RegisterBuffer(name, desc);
 
-    mBuffers.push_back({id, name, desc, InvalidPass, {}});
-    mImportedBuffersData[id] = std::move(buffers);
-    mImportedBuffers.insert(id);
+    mImportedBuffersData[handle.mID] = std::move(buffers);
+    mBuffers[handle.mID].IsImported = true;
     mCompiled = false;
 
-    return id;
+    return handle;
+}
+
+void RenderGraph::ReadTexture(PassHandle pass, ResourceHandle resource,
+                              ResourceUsage usage,
+                              const SubresourceRange &range) {
+    if (!ValidateTextureAccess(pass, resource, usage, false)) {
+        return;
+    }
+    RegisterTextureRead(pass, resource);
+    RecordTextureAccess(pass, resource, usage, {}, false, range);
+}
+
+void RenderGraph::WriteTexture(PassHandle pass, ResourceHandle resource,
+                               ResourceUsage usage,
+                               const SubresourceRange &range) {
+    WriteTexture(pass, resource, usage, {}, range);
+}
+
+void RenderGraph::WriteTexture(PassHandle pass, ResourceHandle resource,
+                               ResourceUsage usage,
+                               const AttachmentInfo &attachment,
+                               const SubresourceRange &range) {
+    if (!ValidateTextureAccess(pass, resource, usage, true)) {
+        return;
+    }
+    RegisterTextureWrite(pass, resource);
+    RecordTextureAccess(pass, resource, usage, attachment, true, range);
+}
+
+void RenderGraph::ReadBuffer(PassHandle pass, BufferHandle resource,
+                             ResourceUsage usage) {
+    if (!ValidateBufferAccess(pass, resource, usage, false)) {
+        return;
+    }
+    RegisterBufferRead(pass, resource);
+    RecordBufferAccess(pass, resource, usage);
+}
+
+void RenderGraph::WriteBuffer(PassHandle pass, BufferHandle resource,
+                              ResourceUsage usage) {
+    if (!ValidateBufferAccess(pass, resource, usage, true)) {
+        return;
+    }
+    RegisterBufferWrite(pass, resource);
+    RecordBufferAccess(pass, resource, usage);
+}
+
+void RenderGraph::SetSideEffect(PassHandle pass, b8 sideEffect) {
+    if (!pass.IsValid() || pass.mID >= mPasses.size()) {
+        return;
+    }
+    mPasses[pass.mID].SideEffect = sideEffect;
+}
+
+void RenderGraph::SetAutoRendering(PassHandle pass, b8 autoRendering) {
+    if (!pass.IsValid() || pass.mID >= mPasses.size()) {
+        return;
+    }
+    mPasses[pass.mID].AutoRendering = autoRendering;
 }
 
 b8 RenderGraph::Compile(u32 frameCount) {
@@ -141,98 +256,95 @@ b8 RenderGraph::Compile(u32 frameCount) {
     frameCount = frameCount == 0 ? 1 : frameCount;
 
     if (mValidationErrorCount > 0) {
-        LOG_ERROR("RenderGraph: compilation aborted: {} validation error(s) "
-                  "were reported while building the graph.",
+        LOG_ERROR("Rg: compilation aborted: {} validation error(s) were "
+                  "reported while building the graph.",
                   mValidationErrorCount);
         return false;
     }
 
-    const std::vector<PassID> livePasses = CullDeadPasses();
+    const std::vector<PassHandle> livePasses = CullDeadPasses();
     if (!mPasses.empty() && livePasses.empty()) {
-        LOG_ERROR("RenderGraph: compilation aborted: no pass is anchored to "
-                  "an output. Mark the final pass with SetSideEffect() or "
-                  "write to an imported resource.");
+        LOG_ERROR("Rg: compilation aborted: no pass is anchored to an "
+                  "output. Mark the final pass with SetSideEffect() or write "
+                  "to an imported resource.");
         return false;
     }
 
-    std::vector<PassID> sortedPasses;
+    BuildEdges();
+
+    std::vector<PassHandle> sortedPasses;
     if (!TopologicalSort(livePasses, sortedPasses)) {
-        LOG_ERROR(
-            "RenderGraph: compilation aborted. The graph contains a cycle.");
+        LOG_ERROR("Rg: compilation aborted. The graph contains a cycle.");
         return false;
     }
 
-    mSortedPasses = std::move(sortedPasses);
-    CalculateResourceLifetimes(mSortedPasses);
+    mPlan = {};
+    mPlan.SortedPasses = std::move(sortedPasses);
+    ScanLifetimes(mPlan.SortedPasses);
     AllocateTransientMemory(frameCount);
-    CompileBarriers(mSortedPasses);
+    mPlan.Allocations = mTextureAllocations;
+    mPlan.BufferAllocations = mBufferAllocations;
+    CompileBarriers(mPlan.SortedPasses);
 
     mCompiled = true;
 
     u32 barrierCount = 0;
-    for (const auto &ops : mBarrierOps) {
-        barrierCount += static_cast<u32>(ops.size());
+    u32 aliasingCount = 0;
+    for (const auto &ops : mPlan.Barriers) {
+        for (const Barrier &op : ops) {
+            ++barrierCount;
+            aliasingCount += op.IsAliasing ? 1 : 0;
+        }
     }
 
-    LOG_INFO("RenderGraph: compiled {} of {} passes ({} culled) across {} "
-             "frames with {} barrier(s).",
-             mSortedPasses.size(), mPasses.size(),
-             mPasses.size() - mSortedPasses.size(), frameCount, barrierCount);
+    u64 aliasedBytes = 0;
+    for (const PhysicalBlock &block : mPhysicalBlocks) {
+        if (!block.IsBuffer && !block.Imported) {
+            aliasedBytes += block.SizeBytes;
+        }
+    }
+
+    u32 culledCount =
+        static_cast<u32>(mPasses.size() - mPlan.SortedPasses.size());
+    LOG_INFO("Rg: compiled {} of {} passes ({} culled) across {} frame(s) "
+             "with {} barrier(s) ({} aliasing) in {} image block(s) "
+             "({} MB aliased).",
+             mPlan.SortedPasses.size(), mPasses.size(), culledCount, frameCount,
+             barrierCount, aliasingCount,
+             std::count_if(mPhysicalBlocks.begin(), mPhysicalBlocks.end(),
+                           [](const PhysicalBlock &block) {
+                               return !block.IsBuffer && !block.Imported;
+                           }),
+             aliasedBytes / (1024 * 1024));
 
     return true;
 }
 
 void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
     if (!mCompiled) {
-        LOG_ERROR(
-            "RenderGraph: Execute() called before a successful Compile().");
+        LOG_ERROR("Rg: Execute() called before a successful Compile().");
         return;
     }
 
+    Execute(cmd, mPlan);
+}
+
+void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd,
+                          const CompiledPlan &plan) const {
     u32 frameIndex = cmd->GetCurrentFrameIndex();
-    ExecuteContext ctx{this, frameIndex, InvalidPass};
+    RgContext ctx{this, frameIndex, PassHandle{}};
 
-    std::vector<ImageBarrierInfo> imageBarriers;
-    std::vector<const StorageBufferImpl *> bufferBarriers;
+    for (u32 orderId{0}; orderId < plan.SortedPasses.size(); ++orderId) {
+        PassHandle passHandle = plan.SortedPasses[orderId];
+        const RgPass &pass = mPasses[passHandle.mID];
 
-    for (PassID id : mSortedPasses) {
-        const PassNode &pass = mPasses[id];
-
-        if (id < mBarrierOps.size() && !mBarrierOps[id].empty()) {
-            const std::vector<BarrierOp> &ops = mBarrierOps[id];
-            imageBarriers.clear();
-            bufferBarriers.clear();
-            imageBarriers.reserve(ops.size());
-            bufferBarriers.reserve(ops.size());
-
-            for (const BarrierOp &op : ops) {
-                if (op.Kind == BarrierKind::Buffer) {
-                    auto buffer = GetBuffer(op.Handle, frameIndex);
-                    if (buffer) {
-                        bufferBarriers.push_back(buffer.get());
-                    }
-                    continue;
-                }
-
-                auto image = GetTexture(op.Handle, frameIndex);
-                if (image) {
-                    imageBarriers.push_back({
-                        image.get(),
-                        op.NewLayout,
-                        op.Range.BaseMipLevel,
-                        op.Range.MipLevelCount,
-                        op.Range.BaseArrayLayer,
-                        op.Range.ArrayLayerCount,
-                    });
-                }
-            }
-
-            if (!imageBarriers.empty() || !bufferBarriers.empty()) {
-                cmd->PipelineBarrier(imageBarriers, bufferBarriers);
-            }
+        if (!pass.Alive) {
+            continue;
         }
 
-        ctx.Pass = id;
+        EmitBarriers(cmd, plan.Barriers[orderId], frameIndex);
+
+        ctx.Pass = passHandle;
 
         b8 rendering = false;
         cmd->BeginDebugLabel(pass.Name);
@@ -255,8 +367,8 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
         if (pass.ExecuteCallback) {
             pass.ExecuteCallback(ctx, cmd);
         } else {
-            LOG_WARNING("RenderGraph: pass '{}' has no execute callback and "
-                        "will be skipped.",
+            LOG_WARNING("Rg: pass '{}' has no execute callback and will be "
+                        "skipped.",
                         pass.Name);
         }
 
@@ -267,182 +379,209 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
     }
 }
 
-std::shared_ptr<Image> RenderGraph::GetTexture(ResourceID handle,
+std::shared_ptr<Image> RenderGraph::GetTexture(ResourceHandle handle,
                                                u32 frameIndex) const {
-    if (handle >= mPhysicalTextures.size()) {
+    if (!handle.IsValid() || handle.mID >= mTextureImages.size()) {
         return nullptr;
     }
 
-    const auto &frames = mPhysicalTextures[handle];
+    const std::vector<std::shared_ptr<Image>> &frames =
+        mTextureImages[handle.mID];
     return frameIndex < frames.size() ? frames[frameIndex] : nullptr;
 }
 
 std::shared_ptr<StorageBufferImpl>
-RenderGraph::GetBuffer(BufferID handle, u32 frameIndex) const {
-    if (handle >= mPhysicalBuffers.size()) {
+RenderGraph::GetBuffer(BufferHandle handle, u32 frameIndex) const {
+    if (!handle.IsValid() || handle.mID >= mBufferAllocations.size()) {
         return nullptr;
     }
 
-    const auto &frames = mPhysicalBuffers[handle];
-    return frameIndex < frames.size() ? frames[frameIndex] : nullptr;
+    AllocationHandle allocation = mBufferAllocations[handle.mID];
+    if (!allocation.IsValid() || allocation.mID >= mPhysicalBlocks.size()) {
+        return nullptr;
+    }
+
+    const PhysicalBlock &block = mPhysicalBlocks[allocation.mID];
+    return frameIndex < block.Buffers.size() ? block.Buffers[frameIndex]
+                                             : nullptr;
 }
 
 b8 RenderGraph::IsCompiled() const { return mCompiled; }
 
-void RenderGraph::Reset() {
-    mTextures.clear();
-    mPhysicalTextures.clear();
-    mImportedTextures.clear();
-    mImportedResources.clear();
-    mTextureLifetimes.clear();
+RenderGraph::~RenderGraph() { ReleaseTransientMemory(); }
 
+void RenderGraph::Reset() {
+    ReleaseTransientMemory();
+
+    mTextures.clear();
     mBuffers.clear();
-    mPhysicalBuffers.clear();
+    mImportedTextures.clear();
     mImportedBuffersData.clear();
-    mImportedBuffers.clear();
-    mBufferLifetimes.clear();
 
     mPasses.clear();
-    mSortedPasses.clear();
-    mBarrierOps.clear();
+
+    mTextureLifetimes.clear();
+    mBufferLifetimes.clear();
+
+    mTextureAllocations.clear();
+    mBufferAllocations.clear();
+
+    mPlan = {};
     mValidationErrorCount = 0;
     mCompiled = false;
 }
 
-ResourceID RenderGraph::RegisterTexture(const std::string &name,
-                                        const TextureDesc &desc,
-                                        PassID creatorPass) {
-    ResourceID id = static_cast<ResourceID>(mTextures.size());
-    mTextures.push_back({id, name, desc, InvalidPass, {}});
-    return id;
+ResourceHandle RenderGraph::RegisterTexture(const std::string &name,
+                                            const TextureDescription &desc) {
+    ResourceHandle handle(static_cast<u32>(mTextures.size()));
+
+    ResourceEntry entry;
+    entry.Name = name;
+    entry.Description = desc;
+    entry.Versions.emplace_back();
+    entry.IsImported = false;
+    mTextures.push_back(std::move(entry));
+
+    return handle;
 }
 
-BufferID RenderGraph::RegisterBuffer(const std::string &name,
-                                     const BufferDesc &desc,
-                                     PassID creatorPass) {
-    BufferID id = static_cast<BufferID>(mBuffers.size());
-    mBuffers.push_back({id, name, desc, InvalidPass, {}});
-    return id;
+BufferHandle RenderGraph::RegisterBuffer(const std::string &name,
+                                         const BufferDescription &desc) {
+    BufferHandle handle(static_cast<u32>(mBuffers.size()));
+
+    BufferEntry entry;
+    entry.Name = name;
+    entry.Description = desc;
+    entry.Versions.emplace_back();
+    entry.IsImported = false;
+    mBuffers.push_back(std::move(entry));
+
+    return handle;
 }
 
-void RenderGraph::RecordTextureAccess(PassID pass, ResourceID resource,
+void RenderGraph::RecordTextureAccess(PassHandle pass, ResourceHandle resource,
                                       ResourceUsage usage,
                                       const AttachmentInfo &attachment,
                                       b8 hasAttachment,
                                       const SubresourceRange &range) {
-    mPasses[pass].TextureAccesses.push_back(
+    mPasses[pass.mID].TextureAccesses.push_back(
         {resource, usage, attachment, hasAttachment, range});
 }
 
-void RenderGraph::RecordBufferAccess(PassID pass, BufferID resource,
+void RenderGraph::RecordBufferAccess(PassHandle pass, BufferHandle resource,
                                      ResourceUsage usage) {
-    mPasses[pass].BufferAccesses.push_back({resource, usage});
+    mPasses[pass.mID].BufferAccesses.push_back({resource, usage});
 }
 
-void RenderGraph::RegisterTextureRead(PassID pass, ResourceID resource) {
-    VirtualTexture &texture = mTextures[resource];
-    AddDependencyEdge(texture.LastWriter, pass);
+void RenderGraph::RegisterTextureRead(PassHandle pass,
+                                      ResourceHandle resource) {
+    ResourceEntry &texture = mTextures[resource.mID];
+    AddDependencyEdge(texture.Versions.back().WriterPass, pass);
 
-    if (std::find(texture.Readers.begin(), texture.Readers.end(), pass) ==
-        texture.Readers.end()) {
-        texture.Readers.push_back(pass);
+    if (std::find(texture.Versions.back().ReaderPasses.begin(),
+                  texture.Versions.back().ReaderPasses.end(),
+                  pass) == texture.Versions.back().ReaderPasses.end()) {
+        texture.Versions.back().ReaderPasses.push_back(pass);
     }
 }
 
-void RenderGraph::RegisterTextureWrite(PassID pass, ResourceID resource) {
-    VirtualTexture &texture = mTextures[resource];
+void RenderGraph::RegisterTextureWrite(PassHandle pass,
+                                       ResourceHandle resource) {
+    ResourceEntry &texture = mTextures[resource.mID];
+    ResourceVersion &version = texture.Versions.back();
 
     // Write-after-write: the new version must not overlap the old one.
-    AddDependencyEdge(texture.LastWriter, pass);
+    AddDependencyEdge(version.WriterPass, pass);
 
     // Write-after-read: wait for every pass that consumed the old version.
-    for (PassID reader : texture.Readers) {
+    for (PassHandle reader : version.ReaderPasses) {
         if (reader != pass) {
             AddDependencyEdge(reader, pass);
         }
     }
 
-    texture.Readers.clear();
-    texture.LastWriter = pass;
+    texture.Versions.emplace_back();
+    texture.Versions.back().WriterPass = pass;
 }
 
-void RenderGraph::RegisterBufferRead(PassID pass, BufferID resource) {
-    VirtualBuffer &buffer = mBuffers[resource];
-    AddDependencyEdge(buffer.LastWriter, pass);
+void RenderGraph::RegisterBufferRead(PassHandle pass, BufferHandle resource) {
+    BufferEntry &buffer = mBuffers[resource.mID];
+    AddDependencyEdge(buffer.Versions.back().WriterPass, pass);
 
-    if (std::find(buffer.Readers.begin(), buffer.Readers.end(), pass) ==
-        buffer.Readers.end()) {
-        buffer.Readers.push_back(pass);
+    if (std::find(buffer.Versions.back().ReaderPasses.begin(),
+                  buffer.Versions.back().ReaderPasses.end(),
+                  pass) == buffer.Versions.back().ReaderPasses.end()) {
+        buffer.Versions.back().ReaderPasses.push_back(pass);
     }
 }
 
-void RenderGraph::RegisterBufferWrite(PassID pass, BufferID resource) {
-    VirtualBuffer &buffer = mBuffers[resource];
+void RenderGraph::RegisterBufferWrite(PassHandle pass, BufferHandle resource) {
+    BufferEntry &buffer = mBuffers[resource.mID];
+    ResourceVersion &version = buffer.Versions.back();
 
-    AddDependencyEdge(buffer.LastWriter, pass);
+    AddDependencyEdge(version.WriterPass, pass);
 
-    for (PassID reader : buffer.Readers) {
+    for (PassHandle reader : version.ReaderPasses) {
         if (reader != pass) {
             AddDependencyEdge(reader, pass);
         }
     }
 
-    buffer.Readers.clear();
-    buffer.LastWriter = pass;
+    buffer.Versions.emplace_back();
+    buffer.Versions.back().WriterPass = pass;
 }
 
-void RenderGraph::AddDependencyEdge(PassID producer, PassID consumer) {
-    if (producer == InvalidPass || producer == consumer) {
+void RenderGraph::AddDependencyEdge(PassHandle producer, PassHandle consumer) {
+    if (!producer.IsValid() || producer == consumer) {
         return;
     }
 
-    std::vector<PassID> &consumers = mPasses[producer].Consumers;
-    if (std::find(consumers.begin(), consumers.end(), consumer) !=
-        consumers.end()) {
+    std::vector<PassHandle> &dependencies = mPasses[consumer.mID].Dependencies;
+    if (std::find(dependencies.begin(), dependencies.end(), producer) !=
+        dependencies.end()) {
         return;
     }
 
-    consumers.push_back(consumer);
-    mPasses[consumer].Producers.push_back(producer);
+    dependencies.push_back(producer);
 }
 
-b8 RenderGraph::ValidateTextureAccess(PassID pass, ResourceID handle,
+b8 RenderGraph::ValidateTextureAccess(PassHandle pass, ResourceHandle handle,
                                       ResourceUsage usage, b8 write) {
-    if (handle >= mTextures.size()) {
-        LOG_ERROR("RenderGraph: pass '{}' accesses invalid texture handle {}.",
-                  mPasses[pass].Name, handle);
+    if (!handle.IsValid() || handle.mID >= mTextures.size()) {
+        LOG_ERROR("Rg: pass '{}' accesses invalid texture handle {}.",
+                  mPasses[pass.mID].Name,
+                  handle.IsValid() ? handle.mID : static_cast<u32>(-1));
         ++mValidationErrorCount;
         return false;
     }
     if (usage == ResourceUsage::None) {
-        LOG_ERROR("RenderGraph: pass '{}' accesses texture '{}' with usage "
-                  "None.",
-                  mPasses[pass].Name, mTextures[handle].Name);
+        LOG_ERROR("Rg: pass '{}' accesses texture '{}' with usage None.",
+                  mPasses[pass.mID].Name, mTextures[handle.mID].Name);
         ++mValidationErrorCount;
         return false;
     }
     if (write && !IsWriteUsage(usage)) {
-        LOG_ERROR("RenderGraph: pass '{}' declares a write to texture '{}' "
-                  "with read-only usage {}.",
-                  mPasses[pass].Name, mTextures[handle].Name,
+        LOG_ERROR("Rg: pass '{}' declares a write to texture '{}' with "
+                  "read-only usage {}.",
+                  mPasses[pass.mID].Name, mTextures[handle.mID].Name,
                   static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
     if (!write && IsWriteUsage(usage)) {
-        LOG_ERROR("RenderGraph: pass '{}' declares a read of texture '{}' "
-                  "with write usage {}.",
-                  mPasses[pass].Name, mTextures[handle].Name,
+        LOG_ERROR("Rg: pass '{}' declares a read of texture '{}' with write "
+                  "usage {}.",
+                  mPasses[pass.mID].Name, mTextures[handle.mID].Name,
                   static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
 
-    if (!write && mTextures[handle].LastWriter == InvalidPass &&
-        !mImportedResources.contains(handle)) {
-        LOG_ERROR("RenderGraph: pass '{}' reads texture '{}' before it is "
-                  "ever written.",
-                  mPasses[pass].Name, mTextures[handle].Name);
+    if (!write && !mTextures[handle.mID].Versions.back().HasWriter() &&
+        !mTextures[handle.mID].IsImported) {
+        LOG_ERROR("Rg: pass '{}' reads texture '{}' before it is ever "
+                  "written.",
+                  mPasses[pass.mID].Name, mTextures[handle.mID].Name);
         ++mValidationErrorCount;
         return false;
     }
@@ -450,43 +589,43 @@ b8 RenderGraph::ValidateTextureAccess(PassID pass, ResourceID handle,
     return true;
 }
 
-b8 RenderGraph::ValidateBufferAccess(PassID pass, BufferID handle,
+b8 RenderGraph::ValidateBufferAccess(PassHandle pass, BufferHandle handle,
                                      ResourceUsage usage, b8 write) {
-    if (handle >= mBuffers.size()) {
-        LOG_ERROR("RenderGraph: pass '{}' accesses invalid buffer handle {}.",
-                  mPasses[pass].Name, handle);
+    if (!handle.IsValid() || handle.mID >= mBuffers.size()) {
+        LOG_ERROR("Rg: pass '{}' accesses invalid buffer handle {}.",
+                  mPasses[pass.mID].Name,
+                  handle.IsValid() ? handle.mID : static_cast<u32>(-1));
         ++mValidationErrorCount;
         return false;
     }
     if (usage == ResourceUsage::None) {
-        LOG_ERROR("RenderGraph: pass '{}' accesses buffer '{}' with usage "
-                  "None.",
-                  mPasses[pass].Name, mBuffers[handle].Name);
+        LOG_ERROR("Rg: pass '{}' accesses buffer '{}' with usage None.",
+                  mPasses[pass.mID].Name, mBuffers[handle.mID].Name);
         ++mValidationErrorCount;
         return false;
     }
     if (write && !IsWriteUsage(usage)) {
-        LOG_ERROR("RenderGraph: pass '{}' declares a write to buffer '{}' "
-                  "with read-only usage {}.",
-                  mPasses[pass].Name, mBuffers[handle].Name,
+        LOG_ERROR("Rg: pass '{}' declares a write to buffer '{}' with "
+                  "read-only usage {}.",
+                  mPasses[pass.mID].Name, mBuffers[handle.mID].Name,
                   static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
     if (!write && IsWriteUsage(usage)) {
-        LOG_ERROR("RenderGraph: pass '{}' declares a read of buffer '{}' with "
-                  "write usage {}.",
-                  mPasses[pass].Name, mBuffers[handle].Name,
+        LOG_ERROR("Rg: pass '{}' declares a read of buffer '{}' with write "
+                  "usage {}.",
+                  mPasses[pass.mID].Name, mBuffers[handle.mID].Name,
                   static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
 
-    if (!write && mBuffers[handle].LastWriter == InvalidPass &&
-        !mImportedBuffers.contains(handle)) {
-        LOG_ERROR("RenderGraph: pass '{}' reads buffer '{}' before it is "
-                  "ever written.",
-                  mPasses[pass].Name, mBuffers[handle].Name);
+    if (!write && !mBuffers[handle.mID].Versions.back().HasWriter() &&
+        !mBuffers[handle.mID].IsImported) {
+        LOG_ERROR("Rg: pass '{}' reads buffer '{}' before it is ever "
+                  "written.",
+                  mPasses[pass.mID].Name, mBuffers[handle.mID].Name);
         ++mValidationErrorCount;
         return false;
     }
@@ -494,16 +633,142 @@ b8 RenderGraph::ValidateBufferAccess(PassID pass, BufferID handle,
     return true;
 }
 
-void RenderGraph::CalculateResourceLifetimes(
-    const std::vector<PassID> &passes) {
+std::vector<PassHandle> RenderGraph::CullDeadPasses() {
+    std::vector<b8> keep(mPasses.size(), false);
+    std::vector<PassHandle> stack;
+
+    for (const RgPass &pass : mPasses) {
+        b8 anchored = pass.SideEffect;
+
+        if (!anchored) {
+            for (const ResourceAccess &access : pass.TextureAccesses) {
+                if (mTextures[access.Handle.mID].IsImported &&
+                    IsWriteUsage(access.Usage)) {
+                    anchored = true;
+                    break;
+                }
+            }
+        }
+
+        if (!anchored) {
+            for (const BufferAccess &access : pass.BufferAccesses) {
+                if (mBuffers[access.Handle.mID].IsImported &&
+                    IsWriteUsage(access.Usage)) {
+                    anchored = true;
+                    break;
+                }
+            }
+        }
+
+        if (anchored) {
+            keep[pass.Id.mID] = true;
+            stack.push_back(pass.Id);
+        }
+    }
+
+    while (!stack.empty()) {
+        PassHandle current = stack.back();
+        stack.pop_back();
+
+        for (PassHandle producer : mPasses[current.mID].Dependencies) {
+            if (!keep[producer.mID]) {
+                keep[producer.mID] = true;
+                stack.push_back(producer);
+            }
+        }
+    }
+
+    std::vector<PassHandle> livePasses;
+    for (u32 i = 0; i < static_cast<u32>(mPasses.size()); ++i) {
+        if (keep[i]) {
+            mPasses[i].Alive = true;
+            livePasses.push_back(PassHandle(i));
+        }
+    }
+
+    return livePasses;
+}
+
+b8 RenderGraph::TopologicalSort(const std::vector<PassHandle> &passes,
+                                std::vector<PassHandle> &sorted) const {
+    sorted.clear();
+    sorted.reserve(passes.size());
+
+    if (passes.empty()) {
+        return true;
+    }
+
+    std::vector<b8> live(mPasses.size(), false);
+    for (PassHandle passHandle : passes) {
+        live[passHandle.mID] = true;
+    }
+
+    std::vector<u32> inDegree(mPasses.size(), 0);
+    for (PassHandle passHandle : passes) {
+        for (PassHandle dependent : mPasses[passHandle.mID].Dependents) {
+            if (live[dependent.mID]) {
+                ++inDegree[dependent.mID];
+            }
+        }
+    }
+
+    // Deterministic order: always process the lowest ready pass ID so the
+    // result only depends on the graph declaration, never on hash layout.
+    std::priority_queue<u32, std::vector<u32>, std::greater<u32>> ready;
+    for (PassHandle passHandle : passes) {
+        if (inDegree[passHandle.mID] == 0) {
+            ready.push(passHandle.mID);
+        }
+    }
+
+    while (!ready.empty()) {
+        const u32 current = ready.top();
+        ready.pop();
+        sorted.push_back(PassHandle(current));
+
+        for (PassHandle dependent : mPasses[current].Dependents) {
+            if (!live[dependent.mID]) {
+                continue;
+            }
+            if (--inDegree[dependent.mID] == 0) {
+                ready.push(dependent.mID);
+            }
+        }
+    }
+
+    if (sorted.size() != passes.size()) {
+        LOG_ERROR("Rg: cycle detected, topological sort produced {} of {} live "
+                  "passes.",
+                  sorted.size(), passes.size());
+        sorted.clear();
+        return false;
+    }
+
+    return true;
+}
+
+void RenderGraph::BuildEdges() {
+    for (u32 i{0}; i < mPasses.size(); ++i) {
+        PassHandle pass(i);
+        std::unordered_set<PassHandle> seen;
+        for (PassHandle dependency : mPasses[i].Dependencies) {
+            if (seen.insert(dependency).second) {
+                mPasses[dependency.mID].Dependents.push_back(pass);
+                mPasses[i].InDegree++;
+            }
+        }
+    }
+}
+
+void RenderGraph::ScanLifetimes(const std::vector<PassHandle> &passes) {
     mTextureLifetimes.assign(mTextures.size(), {});
     mBufferLifetimes.assign(mBuffers.size(), {});
 
     for (u32 order = 0; order < static_cast<u32>(passes.size()); ++order) {
-        const PassNode &pass = mPasses[passes[order]];
+        const RgPass &pass = mPasses[passes[order].mID];
 
-        for (const auto &access : pass.TextureAccesses) {
-            ResourceLifetime &life = mTextureLifetimes[access.Handle];
+        for (const ResourceAccess &access : pass.TextureAccesses) {
+            Lifetime &life = mTextureLifetimes[access.Handle.mID];
             if (!life.Live) {
                 life.Live = true;
                 life.FirstUse = order;
@@ -512,8 +777,8 @@ void RenderGraph::CalculateResourceLifetimes(
             life.LastUse = order;
         }
 
-        for (const auto &access : pass.BufferAccesses) {
-            ResourceLifetime &life = mBufferLifetimes[access.Handle];
+        for (const BufferAccess &access : pass.BufferAccesses) {
+            Lifetime &life = mBufferLifetimes[access.Handle.mID];
             if (!life.Live) {
                 life.Live = true;
                 life.FirstUse = order;
@@ -523,62 +788,196 @@ void RenderGraph::CalculateResourceLifetimes(
     }
 }
 
+u64 RenderGraph::AllocSize(const TextureDescription &desc) {
+    u64 width = std::max<u64>(1, desc.Width);
+    u64 height = std::max<u64>(1, desc.Height);
+    u64 layers = std::max<u64>(1, desc.ArrayLayers);
+    u64 samples = std::max<u64>(1, desc.SampleCount);
+
+    u64 texels = width * height * layers * samples;
+    if (desc.MipLevels > 1) {
+        // A full mip chain adds a third of the base level (geometric series
+        // over 2x reductions). Overestimating is safe: it only makes blocks
+        // a little larger than strictly required.
+        texels += texels / 3;
+    }
+
+    return AlignUp(texels * BytesPerPixel(desc.Format), kPlacementAlignment);
+}
+
+void RenderGraph::ReleaseTransientMemory() {
+    // Textures first: images bound into the block heaps must be destroyed
+    // before their heaps are released. Heap memory is owned by shared_ptr,
+    // so a heap is freed exactly when the last image bound to it (from this
+    // graph or from outside, for example a Texture held by a consumer during
+    // a graph rebuild) is destroyed.
+    mTextureImages.clear();
+
+    for (PhysicalBlock &block : mPhysicalBlocks) {
+        block.Heaps.clear();
+        block.Buffers.clear();
+    }
+    mPhysicalBlocks.clear();
+}
+
 void RenderGraph::AllocateTransientMemory(u32 frameCount) {
     frameCount = frameCount == 0 ? 1 : frameCount;
 
-    mPhysicalTextures.assign(mTextures.size(), {});
-    for (ResourceID id = 0; id < static_cast<ResourceID>(mTextures.size());
-         id++) {
-        if (!mTextureLifetimes[id].Live) {
-            continue;
-        }
+    // Each compilation starts a fresh allocation pool so repeated compiles
+    // never reuse blocks from an older plan.
+    ReleaseTransientMemory();
 
-        if (mImportedResources.contains(id)) {
+    mTextureAllocations.assign(mTextures.size(), AllocationHandle{});
+    mBufferAllocations.assign(mBuffers.size(), AllocationHandle{});
+    mTextureImages.assign(mTextures.size(), {});
+
+    // Resources are processed in first-use order so that blocks freed by
+    // earlier resources can be reused by later ones (greedy first-fit over
+    // the free list of physical blocks).
+    std::vector<u32> textureOrder;
+    textureOrder.reserve(mTextures.size());
+    for (u32 id = 0; id < static_cast<u32>(mTextures.size()); ++id) {
+        if (mTextureLifetimes[id].Live) {
+            textureOrder.push_back(id);
+        }
+    }
+    std::stable_sort(textureOrder.begin(), textureOrder.end(),
+                     [&](u32 a, u32 b) {
+                         return mTextureLifetimes[a].FirstUse <
+                                mTextureLifetimes[b].FirstUse;
+                     });
+
+    for (u32 id : textureOrder) {
+        const Lifetime &life = mTextureLifetimes[id];
+        const ResourceEntry &entry = mTextures[id];
+
+        std::vector<std::shared_ptr<Image>> frames;
+        frames.reserve(frameCount);
+
+        if (entry.IsImported) {
             const auto it = mImportedTextures.find(id);
             if (it == mImportedTextures.end() || it->second.empty()) {
-                LOG_ERROR("RenderGraph: imported texture '{}' has no image.",
-                          mTextures[id].Name);
+                LOG_ERROR("Rg: imported texture '{}' has no image.",
+                          entry.Name);
                 continue;
             }
 
-            std::vector<std::shared_ptr<Image>> frames = it->second;
+            frames = it->second;
             if (frames.size() == 1) {
                 frames.resize(frameCount, frames.front());
             } else if (frames.size() != frameCount) {
-                LOG_ERROR("RenderGraph: imported texture '{}' provides {} "
-                          "image(s) for {} frame slot(s).",
-                          mTextures[id].Name, frames.size(), frameCount);
+                LOG_ERROR("Rg: imported texture '{}' provides {} image(s) "
+                          "for {} frame slot(s).",
+                          entry.Name, frames.size(), frameCount);
                 frames.resize(frameCount, frames.front());
             }
-            mPhysicalTextures[id] = std::move(frames);
+
+            // Imported textures are externally owned: they never occupy a
+            // graph-managed block.
+            mTextureImages[id] = std::move(frames);
             continue;
         }
 
-        const TextureDesc &desc = mTextures[id].Desc;
-        std::vector<std::shared_ptr<Image>> frames;
-        std::string debugName = mTextures[id].Name + "_";
-        frames.reserve(frameCount);
-        for (u32 i = 0; i < frameCount; ++i) {
-            frames.push_back(std::shared_ptr<Image>(Image::Create(
-                desc.Size.x, desc.Size.y, desc.Format,
-                mTextureLifetimes[id].FirstLayout, desc.ArrayLayers,
-                desc.MipLevels, desc.SeparateViews, desc.SampleCount,
-                ImageUsage::None, debugName + std::to_string(i))));
+        const u64 needed = AllocSize(entry.Description);
+        if (needed == 0) {
+            LOG_ERROR("Rg: texture '{}' has an invalid description and will "
+                      "not be allocated.",
+                      entry.Name);
+            continue;
         }
-        mPhysicalTextures[id] = std::move(frames);
+
+        const TextureDescription &desc = entry.Description;
+        std::string debugName = entry.Name + "_";
+
+        // Reuse a physical block whose previous occupant is no longer alive
+        // at this resource's first use and which is large enough to hold the
+        // resource.
+        AllocationHandle allocation;
+        for (u32 i = 0; i < static_cast<u32>(mPhysicalBlocks.size()); ++i) {
+            const PhysicalBlock &block = mPhysicalBlocks[i];
+            if (!block.IsBuffer && block.SizeBytes >= needed &&
+                block.AvailableAfter < life.FirstUse) {
+                allocation = AllocationHandle(i);
+                break;
+            }
+        }
+
+        if (allocation.IsValid()) {
+            // Aliased: create this resource's own images and bind them into
+            // the block's per-frame heaps at offset zero.
+            PhysicalBlock &block = mPhysicalBlocks[allocation.mID];
+            for (u32 i = 0; i < frameCount; ++i) {
+                std::shared_ptr<void> heap =
+                    i < block.Heaps.size() ? block.Heaps[i] : nullptr;
+                frames.push_back(std::shared_ptr<Image>(Image::CreateAliased(
+                    desc.Width, desc.Height, desc.Format, life.FirstLayout,
+                    desc.ArrayLayers, desc.MipLevels, desc.SeparateViews,
+                    desc.SampleCount, heap, debugName + std::to_string(i))));
+                if (i < block.Heaps.size()) {
+                    block.Heaps[i] = heap;
+                }
+            }
+        } else {
+            // No fitting free block: allocate a new one. The first image of
+            // every frame slot allocates the frame's heap; all later
+            // occupants of the block are bound into the same heaps.
+            PhysicalBlock block;
+            block.SizeBytes = needed;
+            block.Heaps.resize(frameCount);
+
+            for (u32 i = 0; i < frameCount; ++i) {
+                std::shared_ptr<void> heap;
+                frames.push_back(std::shared_ptr<Image>(Image::CreateAliased(
+                    desc.Width, desc.Height, desc.Format, life.FirstLayout,
+                    desc.ArrayLayers, desc.MipLevels, desc.SeparateViews,
+                    desc.SampleCount, heap, debugName + std::to_string(i))));
+                block.Heaps[i] = heap;
+            }
+
+            // The heap created by the first image is the capacity of this
+            // block; query its real size for later reuse decisions.
+            if (block.Heaps[0]) {
+                VmaAllocationInfo heapInfo{};
+                vmaGetAllocationInfo(
+                    Application::Get()->GetGraphicsCore()->GetAllocator(),
+                    static_cast<VmaAllocation>(block.Heaps[0].get()),
+                    &heapInfo);
+                block.SizeBytes =
+                    std::max<u64>(needed, static_cast<u64>(heapInfo.size));
+            }
+
+            allocation =
+                AllocationHandle(static_cast<u32>(mPhysicalBlocks.size()));
+            mPhysicalBlocks.push_back(std::move(block));
+        }
+
+        mTextureAllocations[id] = allocation;
+        mTextureImages[id] = std::move(frames);
+        mPhysicalBlocks[allocation.mID].AvailableAfter = std::max(
+            mPhysicalBlocks[allocation.mID].AvailableAfter, life.LastUse);
     }
 
-    mPhysicalBuffers.assign(mBuffers.size(), {});
-    for (BufferID id = 0; id < static_cast<BufferID>(mBuffers.size()); ++id) {
-        if (!mBufferLifetimes[id].Live) {
-            continue;
+    std::vector<u32> bufferOrder;
+    bufferOrder.reserve(mBuffers.size());
+    for (u32 id = 0; id < static_cast<u32>(mBuffers.size()); ++id) {
+        if (mBufferLifetimes[id].Live) {
+            bufferOrder.push_back(id);
         }
+    }
+    std::stable_sort(bufferOrder.begin(), bufferOrder.end(), [&](u32 a, u32 b) {
+        return mBufferLifetimes[a].FirstUse < mBufferLifetimes[b].FirstUse;
+    });
 
-        if (mImportedBuffers.contains(id)) {
+    for (u32 id : bufferOrder) {
+        const Lifetime &life = mBufferLifetimes[id];
+        const BufferEntry &entry = mBuffers[id];
+
+        AllocationHandle allocation;
+        if (entry.IsImported) {
             const auto it = mImportedBuffersData.find(id);
             if (it == mImportedBuffersData.end() || it->second.empty()) {
-                LOG_ERROR("RenderGraph: imported buffer '{}' has no buffer.",
-                          mBuffers[id].Name);
+                LOG_ERROR("Rg: imported buffer '{}' has no buffer.",
+                          entry.Name);
                 continue;
             }
 
@@ -586,28 +985,57 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
             if (frames.size() == 1) {
                 frames.resize(frameCount, frames.front());
             } else if (frames.size() != frameCount) {
-                LOG_ERROR("RenderGraph: imported buffer '{}' provides {} "
-                          "buffer(s) for {} frame slot(s).",
-                          mBuffers[id].Name, frames.size(), frameCount);
+                LOG_ERROR("Rg: imported buffer '{}' provides {} buffer(s) "
+                          "for {} frame slot(s).",
+                          entry.Name, frames.size(), frameCount);
                 frames.resize(frameCount, frames.front());
             }
-            mPhysicalBuffers[id] = std::move(frames);
-            continue;
+
+            PhysicalBlock block;
+            block.IsBuffer = true;
+            block.Imported = true;
+            block.Buffers = std::move(frames);
+            block.AvailableAfter = life.LastUse;
+            allocation =
+                AllocationHandle(static_cast<u32>(mPhysicalBlocks.size()));
+            mPhysicalBlocks.push_back(std::move(block));
+        } else {
+            for (u32 i = 0; i < static_cast<u32>(mPhysicalBlocks.size()); ++i) {
+                PhysicalBlock &block = mPhysicalBlocks[i];
+                if (block.IsBuffer && !block.Imported &&
+                    block.SizeBytes == entry.Description.Size &&
+                    block.AvailableAfter < life.FirstUse) {
+                    allocation = AllocationHandle(i);
+                    break;
+                }
+            }
+
+            if (!allocation.IsValid()) {
+                const BufferDescription &desc = entry.Description;
+                PhysicalBlock block;
+                block.IsBuffer = true;
+                block.SizeBytes = desc.Size;
+                block.Buffers.reserve(frameCount);
+                for (u32 i = 0; i < frameCount; ++i) {
+                    block.Buffers.push_back(std::shared_ptr<StorageBufferImpl>(
+                        StorageBufferImpl::Create(
+                            static_cast<u32>(desc.Size))));
+                }
+
+                allocation =
+                    AllocationHandle(static_cast<u32>(mPhysicalBlocks.size()));
+                mPhysicalBlocks.push_back(std::move(block));
+            }
         }
 
-        const BufferDesc &desc = mBuffers[id].Desc;
-        std::vector<std::shared_ptr<StorageBufferImpl>> frames;
-        frames.reserve(frameCount);
-        for (u32 i = 0; i < frameCount; ++i) {
-            frames.push_back(std::shared_ptr<StorageBufferImpl>(
-                StorageBufferImpl::Create(static_cast<u32>(desc.Size))));
-        }
-        mPhysicalBuffers[id] = std::move(frames);
+        mBufferAllocations[id] = allocation;
+        mPhysicalBlocks[allocation.mID].AvailableAfter = std::max(
+            mPhysicalBlocks[allocation.mID].AvailableAfter, life.LastUse);
     }
 }
 
-void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
-    mBarrierOps.assign(mPasses.size(), {});
+void RenderGraph::CompileBarriers(const std::vector<PassHandle> &passes) {
+    mPlan.Barriers.assign(passes.size(), {});
 
     struct SubresourceState {
         ImageLayout Layout{ImageLayout::Undefined};
@@ -627,12 +1055,11 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
     };
 
     std::vector<TextureSchedule> textureSchedules(mTextures.size());
-    for (ResourceID id = 0; id < static_cast<ResourceID>(mTextures.size());
-         ++id) {
+    for (u32 id = 0; id < static_cast<u32>(mTextures.size()); ++id) {
         if (!mTextureLifetimes[id].Live) {
             continue;
         }
-        const auto &desc = mTextures[id].Desc;
+        const TextureDescription &desc = mTextures[id].Description;
         const u32 mips = std::max(1u, desc.MipLevels);
         const u32 layers = std::max(1u, desc.ArrayLayers);
         textureSchedules[id] = {
@@ -644,6 +1071,13 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
 
     std::vector<BufferScheduleState> bufferStates(mBuffers.size());
 
+    // Aliasing (Phase 1): track which resource currently occupies each
+    // physical block while walking the sorted passes. Whenever a block
+    // changes occupant, an aliasing barrier is recorded so all accesses of
+    // the previous occupant complete and become visible before the new
+    // occupant starts using the same memory.
+    std::vector<u32> blockOwner(mPhysicalBlocks.size(), static_cast<u32>(-1));
+
     struct SliceAccess {
         ImageLayout Layout{ImageLayout::Undefined};
         b8 Write{false};
@@ -651,21 +1085,55 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
     };
 
     struct PassTextureAccess {
-        ResourceID Handle;
+        ResourceHandle Handle;
         std::vector<SliceAccess> Slices;
     };
 
     struct MergedBufferAccess {
-        BufferID Handle;
+        BufferHandle Handle;
         b8 Write{false};
     };
 
-    for (PassID passId : passes) {
-        const PassNode &pass = mPasses[passId];
-        std::vector<BarrierOp> &ops = mBarrierOps[passId];
+    for (u32 order = 0; order < static_cast<u32>(passes.size()); ++order) {
+        const RgPass &pass = mPasses[passes[order].mID];
+        std::vector<Barrier> &ops = mPlan.Barriers[order];
 
+        // ── Phase 1: aliasing barriers ──────────────────────────────────
+        {
+            std::unordered_set<u32> seen;
+            for (const ResourceAccess &access : pass.TextureAccesses) {
+                if (!seen.insert(access.Handle.mID).second) {
+                    continue;
+                }
+                if (access.Handle.mID >= mTextureAllocations.size()) {
+                    continue;
+                }
+                const AllocationHandle allocation =
+                    mTextureAllocations[access.Handle.mID];
+                if (!allocation.IsValid() ||
+                    allocation.mID >= mPhysicalBlocks.size()) {
+                    continue; // imported or not allocated, no aliasing
+                }
+
+                if (blockOwner[allocation.mID] != static_cast<u32>(-1) &&
+                    blockOwner[allocation.mID] != access.Handle.mID) {
+                    ops.push_back(Barrier{
+                        .IsBuffer = false,
+                        .Texture = access.Handle,
+                        .Buffer = {},
+                        .NewLayout = ImageLayout::Undefined,
+                        .Range = {0, 0, 0, 0},
+                        .IsAliasing = true,
+                        .AliasBefore = blockOwner[allocation.mID],
+                    });
+                }
+                blockOwner[allocation.mID] = access.Handle.mID;
+            }
+        }
+
+        // ── Phase 2: state-transition barriers ──────────────────────────
         std::vector<PassTextureAccess> textures;
-        std::unordered_map<ResourceID, size_t> textureLookup;
+        std::unordered_map<u32, size_t> textureLookup;
         textures.reserve(pass.TextureAccesses.size());
         textureLookup.reserve(pass.TextureAccesses.size());
 
@@ -675,9 +1143,9 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
                 continue;
             }
 
-            const TextureSchedule &sched = textureSchedules[access.Handle];
+            const TextureSchedule &sched = textureSchedules[access.Handle.mID];
             auto [it, inserted] =
-                textureLookup.try_emplace(access.Handle, textures.size());
+                textureLookup.try_emplace(access.Handle.mID, textures.size());
             if (inserted) {
                 textures.push_back({access.Handle, std::vector<SliceAccess>(
                                                        sched.Slices.size())});
@@ -723,7 +1191,7 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
         }
 
         for (const PassTextureAccess &passTex : textures) {
-            TextureSchedule &sched = textureSchedules[passTex.Handle];
+            TextureSchedule &sched = textureSchedules[passTex.Handle.mID];
             const size_t opStartIdx = ops.size();
 
             for (u32 mip = 0; mip < sched.MipCount; ++mip) {
@@ -732,14 +1200,12 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
 
                 auto flushRun = [&](u32 runEnd) {
                     if (runStart < runEnd) {
-                        ops.push_back({
-                            BarrierKind::Image,
-                            passTex.Handle,
-                            runLayout,
-                            mip,
-                            1,
-                            runStart,
-                            runEnd - runStart,
+                        ops.push_back(Barrier{
+                            .IsBuffer = false,
+                            .Texture = passTex.Handle,
+                            .Buffer = {},
+                            .NewLayout = runLayout,
+                            .Range = {mip, 1, runStart, runEnd - runStart},
                         });
                     }
                 };
@@ -783,12 +1249,13 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
                 flushRun(sched.LayerCount);
             }
 
+            // Collapse a full set of identical per-mip barriers into one.
             const size_t emitted = ops.size() - opStartIdx;
             if (sched.MipCount > 1 && emitted == sched.MipCount) {
                 const ImageLayout firstLayout = ops[opStartIdx].NewLayout;
                 b8 canCollapse = true;
                 for (u32 m = 0; m < sched.MipCount; ++m) {
-                    const BarrierOp &op = ops[opStartIdx + m];
+                    const Barrier &op = ops[opStartIdx + m];
                     if (op.NewLayout != firstLayout ||
                         op.Range.BaseMipLevel != m ||
                         op.Range.MipLevelCount != 1 ||
@@ -800,14 +1267,12 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
                 }
                 if (canCollapse) {
                     ops.resize(opStartIdx);
-                    ops.push_back({
-                        BarrierKind::Image,
-                        passTex.Handle,
-                        firstLayout,
-                        0,
-                        sched.MipCount,
-                        0,
-                        sched.LayerCount,
+                    ops.push_back(Barrier{
+                        .IsBuffer = false,
+                        .Texture = passTex.Handle,
+                        .Buffer = {},
+                        .NewLayout = firstLayout,
+                        .Range = {0, sched.MipCount, 0, sched.LayerCount},
                     });
                 }
             }
@@ -815,14 +1280,14 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
 
         // --- Buffers ---
         std::vector<MergedBufferAccess> buffers;
-        std::unordered_map<BufferID, size_t> bufferLookup;
+        std::unordered_map<u32, size_t> bufferLookup;
         buffers.reserve(pass.BufferAccesses.size());
         bufferLookup.reserve(pass.BufferAccesses.size());
 
-        for (const ResourceAccess &access : pass.BufferAccesses) {
+        for (const BufferAccess &access : pass.BufferAccesses) {
             const b8 write = IsWriteUsage(access.Usage);
             auto [it, inserted] =
-                bufferLookup.try_emplace(access.Handle, buffers.size());
+                bufferLookup.try_emplace(access.Handle.mID, buffers.size());
             if (inserted) {
                 buffers.push_back({access.Handle, write});
             } else {
@@ -831,18 +1296,16 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
         }
 
         for (const MergedBufferAccess &access : buffers) {
-            BufferScheduleState &state = bufferStates[access.Handle];
+            BufferScheduleState &state = bufferStates[access.Handle.mID];
 
             const b8 readAfterRead = state.LastAccessRead && !access.Write;
             if (!state.HasAccess || !readAfterRead) {
-                ops.push_back({
-                    BarrierKind::Buffer,
-                    access.Handle,
-                    ImageLayout::Undefined,
-                    0,
-                    1,
-                    0,
-                    1,
+                ops.push_back(Barrier{
+                    .IsBuffer = true,
+                    .Texture = {},
+                    .Buffer = access.Handle,
+                    .NewLayout = ImageLayout::Undefined,
+                    .Range = {0, 1, 0, 1},
                 });
             }
 
@@ -852,179 +1315,93 @@ void RenderGraph::CompileBarriers(const std::vector<PassID> &passes) {
     }
 }
 
-std::vector<PassID> RenderGraph::CullDeadPasses() const {
-    std::vector<b8> keep(mPasses.size(), false);
-    std::vector<PassID> stack;
+void RenderGraph::EmitBarriers(const std::shared_ptr<CommandBuffer> &cmd,
+                               const std::vector<Barrier> &barriers,
+                               u32 frameIndex) const {
+    std::vector<ImageBarrierInfo> imageBarriers;
+    std::vector<const StorageBufferImpl *> bufferBarriers;
+    imageBarriers.reserve(barriers.size());
+    bufferBarriers.reserve(barriers.size());
 
-    for (const auto &pass : mPasses) {
-        b8 anchored = pass.SideEffect;
-
-        if (!anchored) {
-            for (const auto &access : pass.TextureAccesses) {
-                if (mImportedResources.contains(access.Handle) &&
-                    IsWriteUsage(access.Usage)) {
-                    anchored = true;
-                    break;
-                }
-            }
+    for (const Barrier &barrier : barriers) {
+        if (barrier.IsAliasing) {
+            // Aliasing barrier between the previous occupant of a physical
+            // block and its new occupant: recorded as a full-pipeline memory
+            // dependency (the Vulkan form of a D3D12 aliasing barrier, since
+            // the tutorial's Undefined-to-Undefined transition is not a legal
+            // layout transition in Vulkan).
+            imageBarriers.push_back(ImageBarrierInfo{.Aliasing = true});
+            continue;
         }
 
-        if (!anchored) {
-            for (const auto &access : pass.BufferAccesses) {
-                if (mImportedBuffers.contains(access.Handle) &&
-                    IsWriteUsage(access.Usage)) {
-                    anchored = true;
-                    break;
-                }
+        if (barrier.IsBuffer) {
+            auto buffer = GetBuffer(barrier.Buffer, frameIndex);
+            if (buffer) {
+                bufferBarriers.push_back(buffer.get());
             }
+            continue;
         }
 
-        if (anchored) {
-            keep[pass.Id] = true;
-            stack.push_back(pass.Id);
+        auto image = GetTexture(barrier.Texture, frameIndex);
+        if (image) {
+            imageBarriers.push_back(ImageBarrierInfo{
+                .Image = image.get(),
+                .NewLayout = barrier.NewLayout,
+                .BaseMipLevel = barrier.Range.BaseMipLevel,
+                .MipLevelCount = barrier.Range.MipLevelCount,
+                .BaseArrayLayer = barrier.Range.BaseArrayLayer,
+                .LayerCount = barrier.Range.ArrayLayerCount,
+            });
         }
     }
 
-    while (!stack.empty()) {
-        PassID current = stack.back();
-        stack.pop_back();
-
-        for (PassID producer : mPasses[current].Producers) {
-            if (!keep[producer]) {
-                keep[producer] = true;
-                stack.push_back(producer);
-            }
-        }
+    if (!imageBarriers.empty() || !bufferBarriers.empty()) {
+        cmd->PipelineBarrier(imageBarriers, bufferBarriers);
     }
-
-    std::vector<PassID> livePasses;
-    for (PassID i = 0; i < static_cast<PassID>(mPasses.size()); ++i) {
-        if (keep[i]) {
-            livePasses.push_back(i);
-        }
-    }
-
-    return livePasses;
 }
 
-b8 RenderGraph::TopologicalSort(const std::vector<PassID> &passes,
-                                std::vector<PassID> &sorted) const {
-    sorted.clear();
-    sorted.reserve(passes.size());
-
-    if (passes.empty()) {
-        return true;
-    }
-
-    std::vector<b8> live(mPasses.size(), false);
-    for (PassID passId : passes) {
-        live[passId] = true;
-    }
-
-    std::vector<u32> inDegree(mPasses.size(), 0);
-    for (PassID passId : passes) {
-        for (PassID consumer : mPasses[passId].Consumers) {
-            if (live[consumer]) {
-                ++inDegree[consumer];
-            }
-        }
-    }
-
-    // Deterministic order: always process the lowest ready pass ID so the
-    // result only depends on the graph declaration, never on hash layout.
-    std::priority_queue<PassID, std::vector<PassID>, std::greater<PassID>>
-        ready;
-    for (PassID passId : passes) {
-        if (inDegree[passId] == 0) {
-            ready.push(passId);
-        }
-    }
-
-    while (!ready.empty()) {
-        const PassID current = ready.top();
-        ready.pop();
-        sorted.push_back(current);
-
-        for (PassID consumer : mPasses[current].Consumers) {
-            if (!live[consumer]) {
-                continue;
-            }
-            if (--inDegree[consumer] == 0) {
-                ready.push(consumer);
-            }
-        }
-    }
-
-    if (sorted.size() != passes.size()) {
-        LOG_ERROR(
-            "RenderGraph: cycle detected, topological sort produced {} of "
-            "{} live passes.",
-            sorted.size(), passes.size());
-        sorted.clear();
-        return false;
-    }
-
-    return true;
-}
-
-RenderGraphBuilder::RenderGraphBuilder(RenderGraph &graph, PassID pass)
+RgBuilder::RgBuilder(RenderGraph &graph, PassHandle pass)
     : mGraph(graph), mPass(pass) {}
 
-ResourceID RenderGraphBuilder::CreateTexture(const std::string &name,
-                                             const TextureDesc &desc) {
-    return mGraph.RegisterTexture(name, desc, mPass);
+ResourceHandle RgBuilder::CreateTexture(const std::string &name,
+                                        const TextureDescription &desc) {
+    return mGraph.RegisterTexture(name, desc);
 }
 
-BufferID RenderGraphBuilder::CreateBuffer(const std::string &name,
-                                          const BufferDesc &desc) {
-    return mGraph.RegisterBuffer(name, desc, mPass);
+BufferHandle RgBuilder::CreateBuffer(const std::string &name,
+                                     const BufferDescription &desc) {
+    return mGraph.RegisterBuffer(name, desc);
 }
 
-void RenderGraphBuilder::ReadTexture(ResourceID handle, ResourceUsage usage,
-                                     const SubresourceRange &range) {
-    if (!mGraph.ValidateTextureAccess(mPass, handle, usage, false)) {
-        return;
-    }
-    mGraph.RegisterTextureRead(mPass, handle);
-    mGraph.RecordTextureAccess(mPass, handle, usage, {}, false, range);
+void RgBuilder::ReadTexture(ResourceHandle handle, ResourceUsage usage,
+                            const SubresourceRange &range) {
+    mGraph.ReadTexture(mPass, handle, usage, range);
 }
 
-void RenderGraphBuilder::WriteTexture(ResourceID handle, ResourceUsage usage,
-                                      const SubresourceRange &range) {
-    WriteTexture(handle, usage, {}, range);
+void RgBuilder::WriteTexture(ResourceHandle handle, ResourceUsage usage,
+                             const SubresourceRange &range) {
+    mGraph.WriteTexture(mPass, handle, usage, range);
 }
 
-void RenderGraphBuilder::WriteTexture(ResourceID handle, ResourceUsage usage,
-                                      const AttachmentInfo &attachment,
-                                      const SubresourceRange &range) {
-    if (!mGraph.ValidateTextureAccess(mPass, handle, usage, true)) {
-        return;
-    }
-    mGraph.RegisterTextureWrite(mPass, handle);
-    mGraph.RecordTextureAccess(mPass, handle, usage, attachment, true, range);
+void RgBuilder::WriteTexture(ResourceHandle handle, ResourceUsage usage,
+                             const AttachmentInfo &attachment,
+                             const SubresourceRange &range) {
+    mGraph.WriteTexture(mPass, handle, usage, attachment, range);
 }
 
-void RenderGraphBuilder::ReadBuffer(BufferID handle, ResourceUsage usage) {
-    if (!mGraph.ValidateBufferAccess(mPass, handle, usage, false)) {
-        return;
-    }
-    mGraph.RegisterBufferRead(mPass, handle);
-    mGraph.RecordBufferAccess(mPass, handle, usage);
+void RgBuilder::ReadBuffer(BufferHandle handle, ResourceUsage usage) {
+    mGraph.ReadBuffer(mPass, handle, usage);
 }
 
-void RenderGraphBuilder::WriteBuffer(BufferID handle, ResourceUsage usage) {
-    if (!mGraph.ValidateBufferAccess(mPass, handle, usage, true)) {
-        return;
-    }
-    mGraph.RegisterBufferWrite(mPass, handle);
-    mGraph.RecordBufferAccess(mPass, handle, usage);
+void RgBuilder::WriteBuffer(BufferHandle handle, ResourceUsage usage) {
+    mGraph.WriteBuffer(mPass, handle, usage);
 }
 
-void RenderGraphBuilder::SetSideEffect(b8 sideEffect) {
-    mGraph.mPasses[mPass].SideEffect = sideEffect;
+void RgBuilder::SetSideEffect(b8 sideEffect) {
+    mGraph.SetSideEffect(mPass, sideEffect);
 }
 
-void RenderGraphBuilder::SetAutoRendering(b8 autoRendering) {
-    mGraph.mPasses[mPass].AutoRendering = autoRendering;
+void RgBuilder::SetAutoRendering(b8 autoRendering) {
+    mGraph.SetAutoRendering(mPass, autoRendering);
 }
-} // namespace SnowEngine::RenderGraph
+} // namespace SnowEngine

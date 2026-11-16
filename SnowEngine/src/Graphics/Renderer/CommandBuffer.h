@@ -29,6 +29,12 @@ struct ImageBarrierInfo {
     u32 BaseArrayLayer{0};
     // 0 means "all array layers from BaseArrayLayer to the end of the image".
     u32 LayerCount{0};
+    // When true the barrier is not an image transition but a memory aliasing
+    // dependency: a full-pipeline memory barrier that makes every prior access
+    // to the memory the image is aliased with visible before any subsequent
+    // access (used by the render graph when a physical block changes its
+    // occupying resource). Image is ignored in that case.
+    b8 Aliasing{false};
 };
 
 class CommandBuffer {
