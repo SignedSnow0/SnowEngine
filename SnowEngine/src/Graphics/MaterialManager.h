@@ -18,7 +18,14 @@ class Texture;
 
 class MaterialManager {
 public:
-    static constexpr u32 MaxMaterials = 256;
+    /**
+     * @brief Initial size of the material settings buffer and of the
+     * per-material texture slots in each descriptor set.
+     *
+     * Not a hard limit: both grow by reallocation when materials are
+     * registered beyond the current capacity (GrowMaterials).
+     */
+    static constexpr u32 InitialMaterialCapacity = 256;
 
     /** Host-visible pool the material settings buffer is carved out of. */
     static constexpr u64 MaterialPoolBlockSize = 1024ull * 1024;
@@ -34,6 +41,7 @@ public:
                     const std::string &binding, Asset<Texture> texture);
 
     u32 GetMaterialCount() const { return mMaterialCount; }
+    u32 GetMaterialCapacity() const { return mMaterialCapacity; }
     StorageBuffer<MaterialSettings> *GetMaterialsBuffer();
     const std::shared_ptr<DescriptorSet> &
     GetDescriptorSet(const Asset<Pipeline> &spipeline) const;
@@ -43,6 +51,10 @@ public:
 
 private:
     MaterialManager() = default;
+
+    std::shared_ptr<DescriptorSet>
+    CreateDescriptorSetFor(const Asset<Pipeline> &pipeline);
+    void GrowMaterials();
 
     std::shared_ptr<MemoryPool> mMaterialPool;
 
@@ -54,6 +66,7 @@ private:
 
     std::shared_ptr<StorageBuffer<MaterialSettings>> mMaterialsBuffer;
     u32 mMaterialCount{0};
+    u32 mMaterialCapacity{InitialMaterialCapacity};
 
     static MaterialManager *sInstance;
 };

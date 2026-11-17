@@ -1,6 +1,7 @@
 #include "Editor.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 
 #include <EntryPoint.h>
@@ -57,6 +58,15 @@ void Editor::OnInit() {
     graphicsLayer->SetCamera(guiLayer->GetEditorCamera());
 
     mEditorCamera = guiLayer->GetEditorCamera();
+
+    // A project path passed on the command line is opened at startup,
+    // e.g. SnowEditor.exe C:\Projects\MyProject.
+    if (__argc > 1) {
+        std::filesystem::path projectPath(__argv[1]);
+        if (std::filesystem::exists(projectPath / ".snow" / "project.yaml")) {
+            guiLayer->LoadProjectFrom(projectPath);
+        }
+    }
 }
 
 void Editor::OnShutdown() {}
@@ -110,6 +120,19 @@ void GuiLayer::OnDetach() {
     for (ImTextureID textureId : mSceneTextureIds) {
         mGui->DeregisterSceneImage(textureId);
     }
+}
+
+void GuiLayer::LoadProjectFrom(const std::filesystem::path &path) {
+    mProject = std::make_unique<Project>(Project::Load(path));
+
+    std::string projectName = path.filename().string();
+
+    std::string title =
+        SnowEngine::Application::Get()->GetWindow()->GetTitle();
+    title += " | " + projectName;
+    SnowEngine::Application::Get()->GetWindow()->SetTitle(title);
+
+    mAssetsPanel.SetRootDirectory(mProject->Path() / "Assets");
 }
 
 void GuiLayer::OnUpdate(f32 dt) {}
@@ -304,23 +327,7 @@ void GuiLayer::DrawTitleBar() {
                 if (ImGui::Selectable("Load Project")) {
                     std::string projectPath;
                     if (SnowEngine::OpenFolderDialog(projectPath)) {
-                        mProject = std::make_unique<Project>(
-                            Project::Load(projectPath));
-
-                        std::string projectName =
-                            std::filesystem::path(projectPath)
-                                .filename()
-                                .string();
-
-                        std::string title = SnowEngine::Application::Get()
-                                                ->GetWindow()
-                                                ->GetTitle();
-                        title += " | " + projectName;
-                        SnowEngine::Application::Get()->GetWindow()->SetTitle(
-                            title);
-
-                        mAssetsPanel.SetRootDirectory(mProject->Path() /
-                                                      "Assets");
+                        LoadProjectFrom(projectPath);
                     }
                 }
 

@@ -47,8 +47,7 @@ public:
 
     // Creates an independent copy of a material with its own GPU slot, so
     // editing it does not affect other meshes using the source material.
-    // Returns an invalid asset if the source is invalid or the material
-    // budget (MaterialManager::MaxMaterials) is exhausted.
+    // Returns an invalid asset if the source is invalid.
     static Asset<Material> DuplicateMaterial(const Asset<Material> &source);
 
     // Creates a recursive shallow copy of a model: meshes/materials are

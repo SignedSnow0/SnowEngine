@@ -154,7 +154,9 @@ public:
             StorageBufferImpl::Create(capacity * sizeof(T), mPool, ""));
         auto newCount = mCount < capacity ? mCount : capacity;
 
-        mImpl->CopyTo(newImpl.get(), 0, 0, newCount * sizeof(T));
+        if (newCount > 0) {
+            mImpl->CopyTo(newImpl.get(), 0, 0, newCount * sizeof(T));
+        }
 
         mImpl = std::move(newImpl);
         mCount = newCount;

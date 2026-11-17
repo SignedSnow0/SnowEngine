@@ -61,6 +61,9 @@ public:
         return mEditorCamera;
     }
 
+    /** Loads the project at @param path and makes it the active scene. */
+    void LoadProjectFrom(const std::filesystem::path &path);
+
 private:
     void DrawBorder(ImGuiViewport *viewport);
 

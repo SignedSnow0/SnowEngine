@@ -358,6 +358,12 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                 mBoundTlas[frameIndex] = tlas;
             }
 
+            // Rebound every frame so that a MaterialManager growth (settings
+            // buffer resize) is picked up without recreating this set.
+            mRayTraceDescriptorSet->BindStorageBuffer(
+                "Materials", MaterialManager::Get().GetMaterialsBuffer(),
+                frameIndex);
+
             struct RayTracePushConstants {
                 uvec2 screenSize;
                 u32 atlasTilesX;

@@ -282,12 +282,8 @@ Asset<Material> AssetLoader::DuplicateMaterial(const Asset<Material> &source) {
         return Asset<Material>();
     }
 
-    MaterialManager &manager = MaterialManager::Get();
-    if (manager.GetMaterialCount() >= MaterialManager::MaxMaterials) {
-        LOG_WARNING("Cannot duplicate material: material budget exhausted.");
-        return Asset<Material>();
-    }
-
+    // The Material constructor registers the clone with MaterialManager,
+    // which grows the settings buffer and texture slots when needed.
     auto clone = std::make_shared<Material>(source->GetPipeline(), 0);
     clone->SetUnique(true);
     clone->SetMaterialSettings(source->GetMaterialSettings());
