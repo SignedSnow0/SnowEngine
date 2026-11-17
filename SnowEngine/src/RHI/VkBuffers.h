@@ -7,17 +7,18 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/MemoryPool.h"
 
 namespace SnowEngine::Vulkan {
 class VkCore;
+class VkMemoryPool;
 
 class VkBuffer {
 public:
     VkBuffer(std::shared_ptr<VkCore> core, VkDeviceSize size,
-             VkBufferUsageFlags usage,
-             VmaAllocationCreateFlags allocationFlags = 0,
-             VkMemoryPropertyFlags requiredFlags = 0,
-             VkDeviceSize alignment = 0, const std::string &debugName = "");
+             VkBufferUsageFlags usage, VmaAllocationCreateFlags allocationFlags,
+             VkMemoryPropertyFlags requiredFlags, VkDeviceSize alignment,
+             VkMemoryPool *pool, const std::string &debugName);
     ~VkBuffer();
 
     inline ::VkBuffer GetBuffer() const { return mBuffer; }
@@ -38,7 +39,7 @@ private:
     void CreateBuffer(VkBufferUsageFlags usage,
                       VmaAllocationCreateFlags allocationFlags,
                       VkMemoryPropertyFlags requiredFlags,
-                      VkDeviceSize alignment);
+                      VkDeviceSize alignment, VmaPool pool);
 
     b8 mDeviceAddress{false};
 };
@@ -80,20 +81,27 @@ private:
 
 class VkUniformBuffer : public VkBuffer, public UniformBufferImpl {
 public:
-    VkUniformBuffer(std::shared_ptr<VkCore> core, u32 size,
+    VkUniformBuffer(std::shared_ptr<VkCore> core, u32 size, MemoryPool *pool,
                     const std::string &debugName);
     VkUniformBuffer(std::shared_ptr<VkCore> core, const void *data, u32 size,
-                    const std::string &debugName);
+                    MemoryPool *pool, const std::string &debugName);
 
     void Update(const void *data, u32 size) override;
 };
 
 class VkStorageBuffer : public VkBuffer, public StorageBufferImpl {
 public:
-    VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size,
+    /**
+     * @brief Creates a storage buffer, optionally carved out of a memory pool.
+     *
+     * Buffers from a dynamic pool are host-visible and persistently mapped;
+     * buffers from a static pool live in device-local memory and are uploaded
+     * through staging transfers instead.
+     */
+    VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size, MemoryPool *pool,
                     const std::string &debugName);
     VkStorageBuffer(std::shared_ptr<VkCore> core, const void *data, u32 size,
-                    const std::string &debugName);
+                    MemoryPool *pool, const std::string &debugName);
 
     void Update(const void *data, u32 offset, u32 size) override;
     void Invalidate() const override;
@@ -107,10 +115,10 @@ public:
 
 class VkIndirectBuffer : public VkBuffer, public IndirectBufferImpl {
 public:
-    VkIndirectBuffer(std::shared_ptr<VkCore> core, u32 size,
+    VkIndirectBuffer(std::shared_ptr<VkCore> core, u32 size, MemoryPool *pool,
                      const std::string &debugName);
     VkIndirectBuffer(std::shared_ptr<VkCore> core, const void *data, u32 size,
-                     const std::string &debugName);
+                     MemoryPool *pool, const std::string &debugName);
 
     void Update(const void *data, u32 offset, u32 size) override;
     u32 GetSize() const override { return static_cast<u32>(mSize); }

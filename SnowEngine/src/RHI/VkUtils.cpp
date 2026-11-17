@@ -223,13 +223,22 @@ void CopyBuffer(std::shared_ptr<VkCore> core, ::VkBuffer srcBuffer,
                 ::VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset,
                 VkDeviceSize dstOffset) {
     core->SubmitInstantCommand([=](VkCommandBuffer commandBuffer) {
-        VkBufferCopy copyRegion{
+        VkBufferCopy2 copyRegion{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_COPY_2,
             .srcOffset = srcOffset,
             .dstOffset = dstOffset,
             .size = size,
         };
 
-        vkCmdCopyBuffer(commandBuffer, srcBuffer, dstBuffer, 1, &copyRegion);
+        VkCopyBufferInfo2 copyInfo{
+            .sType = VK_STRUCTURE_TYPE_COPY_BUFFER_INFO_2,
+            .srcBuffer = srcBuffer,
+            .dstBuffer = dstBuffer,
+            .regionCount = 1,
+            .pRegions = &copyRegion,
+        };
+
+        vkCmdCopyBuffer2(commandBuffer, &copyInfo);
     });
 }
 
@@ -595,5 +604,70 @@ void SetDebugName(std::shared_ptr<VkCore> core, VkObjectType objectType,
     };
 
     vkSetDebugUtilsObjectNameEXT(core->GetDevice(), &nameInfo);
+}
+
+VkDeviceSize GetImageSize(u32 width, u32 height, u32 arrayLayers,
+                          VkFormat format) {
+    switch (format) {
+    case VK_FORMAT_BC1_RGB_UNORM_BLOCK:
+    case VK_FORMAT_BC1_RGB_SRGB_BLOCK:
+    case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
+    case VK_FORMAT_BC1_RGBA_SRGB_BLOCK:
+    case VK_FORMAT_BC4_UNORM_BLOCK:
+    case VK_FORMAT_BC4_SNORM_BLOCK: {
+        const VkDeviceSize blocksX = std::max<u32>(1, (width + 3) / 4);
+        const VkDeviceSize blocksY = std::max<u32>(1, (height + 3) / 4);
+        return blocksX * blocksY * 8 * arrayLayers;
+    }
+
+    case VK_FORMAT_BC2_UNORM_BLOCK:
+    case VK_FORMAT_BC2_SRGB_BLOCK:
+    case VK_FORMAT_BC3_UNORM_BLOCK:
+    case VK_FORMAT_BC3_SRGB_BLOCK:
+    case VK_FORMAT_BC5_UNORM_BLOCK:
+    case VK_FORMAT_BC5_SNORM_BLOCK:
+    case VK_FORMAT_BC6H_UFLOAT_BLOCK:
+    case VK_FORMAT_BC6H_SFLOAT_BLOCK:
+    case VK_FORMAT_BC7_UNORM_BLOCK:
+    case VK_FORMAT_BC7_SRGB_BLOCK: {
+        const VkDeviceSize blocksX = std::max<u32>(1, (width + 3) / 4);
+        const VkDeviceSize blocksY = std::max<u32>(1, (height + 3) / 4);
+        return blocksX * blocksY * 16 * arrayLayers;
+    }
+
+    case VK_FORMAT_R8_UNORM:
+    case VK_FORMAT_R8_SNORM:
+    case VK_FORMAT_R8_UINT:
+    case VK_FORMAT_R8_SINT:
+        return static_cast<VkDeviceSize>(width) * height * 1 * arrayLayers;
+
+    case VK_FORMAT_R8G8_UNORM:
+    case VK_FORMAT_R8G8_SNORM:
+    case VK_FORMAT_R16_SFLOAT:
+    case VK_FORMAT_R16_UNORM:
+        return static_cast<VkDeviceSize>(width) * height * 2 * arrayLayers;
+
+    case VK_FORMAT_R8G8B8A8_UNORM:
+    case VK_FORMAT_R8G8B8A8_SRGB:
+    case VK_FORMAT_B8G8R8A8_UNORM:
+    case VK_FORMAT_B8G8R8A8_SRGB:
+    case VK_FORMAT_R16G16_SFLOAT:
+    case VK_FORMAT_R32_SFLOAT:
+        return static_cast<VkDeviceSize>(width) * height * 4 * arrayLayers;
+
+    case VK_FORMAT_R16G16B16A16_SFLOAT:
+    case VK_FORMAT_R16G16B16A16_UNORM:
+    case VK_FORMAT_R32G32_SFLOAT:
+        return static_cast<VkDeviceSize>(width) * height * 8 * arrayLayers;
+
+    case VK_FORMAT_R32G32B32A32_SFLOAT:
+        return static_cast<VkDeviceSize>(width) * height * 16 * arrayLayers;
+
+    default:
+        LOG_WARNING("Unknown VkFormat ({}) in GetImageSize, "
+                    "defaulting to 4 bytes/pixel.",
+                    static_cast<int>(format));
+        return static_cast<VkDeviceSize>(width) * height * 4 * arrayLayers;
+    }
 }
 } // namespace SnowEngine::Vulkan

@@ -10,6 +10,7 @@
 #include "Graphics/Material.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/DescriptorSet.h"
+#include "Graphics/Renderer/MemoryPool.h"
 
 namespace SnowEngine {
 class Pipeline;
@@ -19,7 +20,13 @@ class MaterialManager {
 public:
     static constexpr u32 MaxMaterials = 256;
 
+    /** Host-visible pool the material settings buffer is carved out of. */
+    static constexpr u64 MaterialPoolBlockSize = 1024ull * 1024;
+
     static MaterialManager &Get();
+
+    /** Pool material data (uniforms/settings) is allocated from. */
+    MemoryPool *GetMaterialPool();
 
     u32 RegisterMaterial(const Asset<Pipeline> &pipeline);
     void SetMaterialSettings(u32 index, const MaterialSettings &settings);
@@ -36,6 +43,8 @@ public:
 
 private:
     MaterialManager() = default;
+
+    std::shared_ptr<MemoryPool> mMaterialPool;
 
     std::unordered_map<Asset<Pipeline>, std::shared_ptr<DescriptorSet>>
         mDescriptorSets;

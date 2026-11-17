@@ -51,4 +51,6 @@ void GenerateMipmaps(std::shared_ptr<VkCore> core, ::VkImage image,
 
 void SetDebugName(std::shared_ptr<VkCore> core, VkObjectType objectType,
                   u64 objectHandle, const std::string &name);
+VkDeviceSize GetImageSize(u32 width, u32 height, u32 arrayLayers,
+                          VkFormat format);
 } // namespace SnowEngine::Vulkan

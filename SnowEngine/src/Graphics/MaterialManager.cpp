@@ -19,6 +19,14 @@ MaterialManager &MaterialManager::Get() {
     return *sInstance;
 }
 
+MemoryPool *MaterialManager::GetMaterialPool() {
+    if (!mMaterialPool) {
+        mMaterialPool = MemoryPool::CreateDynamic(MaterialPoolBlockSize);
+    }
+
+    return mMaterialPool.get();
+}
+
 std::shared_ptr<DescriptorSet>
 MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline) {
     auto it = mDescriptorSets.find(pipeline);
@@ -33,7 +41,8 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline) {
 
     if (!mMaterialsBuffer) {
         mMaterialsBuffer = std::shared_ptr<StorageBuffer<MaterialSettings>>(
-            StorageBuffer<MaterialSettings>::Create(MaxMaterials));
+            StorageBuffer<MaterialSettings>::Create(
+                MaxMaterials, GetMaterialPool(), "MaterialsBuffer"));
     }
 
     for (u32 i = 0; i < imageCount; i++) {
@@ -59,7 +68,8 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline) {
 StorageBuffer<MaterialSettings> *MaterialManager::GetMaterialsBuffer() {
     if (!mMaterialsBuffer) {
         mMaterialsBuffer = std::shared_ptr<StorageBuffer<MaterialSettings>>(
-            StorageBuffer<MaterialSettings>::Create(MaxMaterials));
+            StorageBuffer<MaterialSettings>::Create(
+                MaxMaterials, GetMaterialPool(), "MaterialsBuffer"));
     }
     return mMaterialsBuffer.get();
 }

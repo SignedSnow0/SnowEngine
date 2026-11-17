@@ -83,31 +83,39 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
         OptimizeMesh(const_cast<Vertex *>(vertices), vertexCount,
                      const_cast<u32 *>(indices), indexCount);
 
-    auto vertexBuffer = std::shared_ptr<StorageBuffer<Vertex>>(
-        StorageBuffer<Vertex>::Create(vertices, vertexCount));
+    auto geometryPool = MeshManager::Get().GetGeometryPool();
 
-    auto indexBuffer = std::shared_ptr<StorageBuffer<u32>>(
-        StorageBuffer<u32>::Create(indices, indexCount));
+    auto vertexBuffer =
+        std::shared_ptr<StorageBuffer<Vertex>>(StorageBuffer<Vertex>::Create(
+            vertices, vertexCount, geometryPool, "VertexBuffer"));
+
+    auto indexBuffer =
+        std::shared_ptr<StorageBuffer<u32>>(StorageBuffer<u32>::Create(
+            indices, indexCount, geometryPool, "IndexBuffer"));
 
     auto meshletBuffer =
         std::shared_ptr<StorageBuffer<Meshlet>>(StorageBuffer<Meshlet>::Create(
             meshletData.meshlets.data(),
-            static_cast<u32>(meshletData.meshlets.size())));
+            static_cast<u32>(meshletData.meshlets.size()), geometryPool,
+            "MeshletBuffer"));
 
     auto meshletVertexBuffer =
         std::shared_ptr<StorageBuffer<u32>>(StorageBuffer<u32>::Create(
             meshletData.vertices.data(),
-            static_cast<u32>(meshletData.vertices.size())));
+            static_cast<u32>(meshletData.vertices.size()), geometryPool,
+            "MeshletVertexBuffer"));
 
     auto meshletTriangleBuffer =
         std::shared_ptr<StorageBuffer<u8>>(StorageBuffer<u8>::Create(
             meshletData.triangles.data(),
-            static_cast<u32>(meshletData.triangles.size())));
+            static_cast<u32>(meshletData.triangles.size()), geometryPool,
+            "MeshletTriangleBuffer"));
 
     auto meshletBoundsBuffer = std::shared_ptr<StorageBuffer<MeshletBound>>(
         StorageBuffer<MeshletBound>::Create(
             meshletData.bounds.data(),
-            static_cast<u32>(meshletData.bounds.size())));
+            static_cast<u32>(meshletData.bounds.size()), geometryPool,
+            "MeshletBoundsBuffer"));
 
     mMeshIndex = MeshManager::Get().RegisterMesh(
         vertexBuffer, indexBuffer, meshletBuffer, meshletVertexBuffer,

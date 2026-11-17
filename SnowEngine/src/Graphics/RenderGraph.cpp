@@ -6,12 +6,11 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "Core/Application.h"
 #include "Core/Logger.h"
 #include "Graphics/Renderer/Buffers.hpp"
 #include "Graphics/Renderer/CommandBuffer.h"
+#include "Graphics/Renderer/MemoryPool.h"
 #include "Graphics/Renderer/Texture.h"
-#include "RHI/VkCore.h"
 
 namespace SnowEngine {
 std::shared_ptr<Image> RgContext::GetTexture(ResourceHandle handle) const {
@@ -98,48 +97,6 @@ ImageLayout DefaultLayoutForUsage(ResourceUsage usage) {
         return ImageLayout::Undefined;
     }
 }
-
-namespace {
-
-// Minimum placement alignment for aliased heaps, matching the alignment real
-// APIs enforce for placed resources (64 KB).
-constexpr u64 kPlacementAlignment = 65536;
-
-u64 AlignUp(u64 value, u64 alignment) {
-    return (value + alignment - 1) & ~(alignment - 1);
-}
-
-u32 BytesPerPixel(ImageFormat format) {
-    switch (format) {
-    case ImageFormat::R8_UNORM:
-    case ImageFormat::R8_UINT:
-        return 1;
-    case ImageFormat::R16_SFLOAT:
-        return 2;
-    case ImageFormat::R16G16B16_SFLOAT:
-        return 6;
-    case ImageFormat::R16G16B16A16_UNORM:
-    case ImageFormat::R16G16B16A16_SFLOAT:
-    case ImageFormat::R16G16B16A16_UINT:
-        return 8;
-    case ImageFormat::R32G32B32_UINT:
-    case ImageFormat::R32G32B32_SINT:
-    case ImageFormat::R32G32B32_SFLOAT:
-        return 12;
-    case ImageFormat::R32G32B32A32_UINT:
-    case ImageFormat::R32G32B32A32_SINT:
-    case ImageFormat::R32G32B32A32_SFLOAT:
-        return 16;
-    case ImageFormat::Undefined:
-        return 0;
-    default:
-        // All remaining formats (RGBA8 family, R32 family, R11G11B10, depth)
-        // pack into multiples of 4 bytes per pixel.
-        return 4;
-    }
-}
-
-} // namespace
 
 ResourceHandle RenderGraph::CreateTexture(const std::string &name,
                                           const TextureDescription &desc) {
@@ -256,15 +213,16 @@ b8 RenderGraph::Compile(u32 frameCount) {
     frameCount = frameCount == 0 ? 1 : frameCount;
 
     if (mValidationErrorCount > 0) {
-        LOG_ERROR("Rg: compilation aborted: {} validation error(s) were "
-                  "reported while building the graph.",
-                  mValidationErrorCount);
+        LOG_ERROR(
+            "Rendergraph: compilation aborted: {} validation error(s) were "
+            "reported while building the graph.",
+            mValidationErrorCount);
         return false;
     }
 
     const std::vector<PassHandle> livePasses = CullDeadPasses();
     if (!mPasses.empty() && livePasses.empty()) {
-        LOG_ERROR("Rg: compilation aborted: no pass is anchored to an "
+        LOG_ERROR("Rendergraph: compilation aborted: no pass is anchored to an "
                   "output. Mark the final pass with SetSideEffect() or write "
                   "to an imported resource.");
         return false;
@@ -274,7 +232,8 @@ b8 RenderGraph::Compile(u32 frameCount) {
 
     std::vector<PassHandle> sortedPasses;
     if (!TopologicalSort(livePasses, sortedPasses)) {
-        LOG_ERROR("Rg: compilation aborted. The graph contains a cycle.");
+        LOG_ERROR(
+            "Rendergraph: compilation aborted. The graph contains a cycle.");
         return false;
     }
 
@@ -306,23 +265,25 @@ b8 RenderGraph::Compile(u32 frameCount) {
 
     u32 culledCount =
         static_cast<u32>(mPasses.size() - mPlan.SortedPasses.size());
-    LOG_INFO("Rg: compiled {} of {} passes ({} culled) across {} frame(s) "
-             "with {} barrier(s) ({} aliasing) in {} image block(s) "
-             "({} MB aliased).",
-             mPlan.SortedPasses.size(), mPasses.size(), culledCount, frameCount,
-             barrierCount, aliasingCount,
-             std::count_if(mPhysicalBlocks.begin(), mPhysicalBlocks.end(),
-                           [](const PhysicalBlock &block) {
-                               return !block.IsBuffer && !block.Imported;
-                           }),
-             aliasedBytes / (1024 * 1024));
+    LOG_INFO(
+        "Rendergraph: compiled {} of {} passes ({} culled) across {} frame(s) "
+        "with {} barrier(s) ({} aliasing) in {} image block(s) "
+        "({} MB aliased).",
+        mPlan.SortedPasses.size(), mPasses.size(), culledCount, frameCount,
+        barrierCount, aliasingCount,
+        std::count_if(mPhysicalBlocks.begin(), mPhysicalBlocks.end(),
+                      [](const PhysicalBlock &block) {
+                          return !block.IsBuffer && !block.Imported;
+                      }),
+        aliasedBytes / (1024 * 1024));
 
     return true;
 }
 
 void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd) const {
     if (!mCompiled) {
-        LOG_ERROR("Rg: Execute() called before a successful Compile().");
+        LOG_ERROR(
+            "Rendergraph: Execute() called before a successful Compile().");
         return;
     }
 
@@ -367,9 +328,10 @@ void RenderGraph::Execute(const std::shared_ptr<CommandBuffer> &cmd,
         if (pass.ExecuteCallback) {
             pass.ExecuteCallback(ctx, cmd);
         } else {
-            LOG_WARNING("Rg: pass '{}' has no execute callback and will be "
-                        "skipped.",
-                        pass.Name);
+            LOG_WARNING(
+                "Rendergraph: pass '{}' has no execute callback and will be "
+                "skipped.",
+                pass.Name);
         }
 
         if (rendering) {
@@ -548,38 +510,41 @@ void RenderGraph::AddDependencyEdge(PassHandle producer, PassHandle consumer) {
 b8 RenderGraph::ValidateTextureAccess(PassHandle pass, ResourceHandle handle,
                                       ResourceUsage usage, b8 write) {
     if (!handle.IsValid() || handle.mID >= mTextures.size()) {
-        LOG_ERROR("Rg: pass '{}' accesses invalid texture handle {}.",
+        LOG_ERROR("Rendergraph: pass '{}' accesses invalid texture handle {}.",
                   mPasses[pass.mID].Name,
                   handle.IsValid() ? handle.mID : static_cast<u32>(-1));
         ++mValidationErrorCount;
         return false;
     }
     if (usage == ResourceUsage::None) {
-        LOG_ERROR("Rg: pass '{}' accesses texture '{}' with usage None.",
-                  mPasses[pass.mID].Name, mTextures[handle.mID].Name);
+        LOG_ERROR(
+            "Rendergraph: pass '{}' accesses texture '{}' with usage None.",
+            mPasses[pass.mID].Name, mTextures[handle.mID].Name);
         ++mValidationErrorCount;
         return false;
     }
     if (write && !IsWriteUsage(usage)) {
-        LOG_ERROR("Rg: pass '{}' declares a write to texture '{}' with "
-                  "read-only usage {}.",
-                  mPasses[pass.mID].Name, mTextures[handle.mID].Name,
-                  static_cast<int>(usage));
+        LOG_ERROR(
+            "Rendergraph: pass '{}' declares a write to texture '{}' with "
+            "read-only usage {}.",
+            mPasses[pass.mID].Name, mTextures[handle.mID].Name,
+            static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
     if (!write && IsWriteUsage(usage)) {
-        LOG_ERROR("Rg: pass '{}' declares a read of texture '{}' with write "
-                  "usage {}.",
-                  mPasses[pass.mID].Name, mTextures[handle.mID].Name,
-                  static_cast<int>(usage));
+        LOG_ERROR(
+            "Rendergraph: pass '{}' declares a read of texture '{}' with write "
+            "usage {}.",
+            mPasses[pass.mID].Name, mTextures[handle.mID].Name,
+            static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
 
     if (!write && !mTextures[handle.mID].Versions.back().HasWriter() &&
         !mTextures[handle.mID].IsImported) {
-        LOG_ERROR("Rg: pass '{}' reads texture '{}' before it is ever "
+        LOG_ERROR("Rendergraph: pass '{}' reads texture '{}' before it is ever "
                   "written.",
                   mPasses[pass.mID].Name, mTextures[handle.mID].Name);
         ++mValidationErrorCount;
@@ -592,20 +557,21 @@ b8 RenderGraph::ValidateTextureAccess(PassHandle pass, ResourceHandle handle,
 b8 RenderGraph::ValidateBufferAccess(PassHandle pass, BufferHandle handle,
                                      ResourceUsage usage, b8 write) {
     if (!handle.IsValid() || handle.mID >= mBuffers.size()) {
-        LOG_ERROR("Rg: pass '{}' accesses invalid buffer handle {}.",
+        LOG_ERROR("Rendergraph: pass '{}' accesses invalid buffer handle {}.",
                   mPasses[pass.mID].Name,
                   handle.IsValid() ? handle.mID : static_cast<u32>(-1));
         ++mValidationErrorCount;
         return false;
     }
     if (usage == ResourceUsage::None) {
-        LOG_ERROR("Rg: pass '{}' accesses buffer '{}' with usage None.",
-                  mPasses[pass.mID].Name, mBuffers[handle.mID].Name);
+        LOG_ERROR(
+            "Rendergraph: pass '{}' accesses buffer '{}' with usage None.",
+            mPasses[pass.mID].Name, mBuffers[handle.mID].Name);
         ++mValidationErrorCount;
         return false;
     }
     if (write && !IsWriteUsage(usage)) {
-        LOG_ERROR("Rg: pass '{}' declares a write to buffer '{}' with "
+        LOG_ERROR("Rendergraph: pass '{}' declares a write to buffer '{}' with "
                   "read-only usage {}.",
                   mPasses[pass.mID].Name, mBuffers[handle.mID].Name,
                   static_cast<int>(usage));
@@ -613,17 +579,18 @@ b8 RenderGraph::ValidateBufferAccess(PassHandle pass, BufferHandle handle,
         return false;
     }
     if (!write && IsWriteUsage(usage)) {
-        LOG_ERROR("Rg: pass '{}' declares a read of buffer '{}' with write "
-                  "usage {}.",
-                  mPasses[pass.mID].Name, mBuffers[handle.mID].Name,
-                  static_cast<int>(usage));
+        LOG_ERROR(
+            "Rendergraph: pass '{}' declares a read of buffer '{}' with write "
+            "usage {}.",
+            mPasses[pass.mID].Name, mBuffers[handle.mID].Name,
+            static_cast<int>(usage));
         ++mValidationErrorCount;
         return false;
     }
 
     if (!write && !mBuffers[handle.mID].Versions.back().HasWriter() &&
         !mBuffers[handle.mID].IsImported) {
-        LOG_ERROR("Rg: pass '{}' reads buffer '{}' before it is ever "
+        LOG_ERROR("Rendergraph: pass '{}' reads buffer '{}' before it is ever "
                   "written.",
                   mPasses[pass.mID].Name, mBuffers[handle.mID].Name);
         ++mValidationErrorCount;
@@ -737,7 +704,8 @@ b8 RenderGraph::TopologicalSort(const std::vector<PassHandle> &passes,
     }
 
     if (sorted.size() != passes.size()) {
-        LOG_ERROR("Rg: cycle detected, topological sort produced {} of {} live "
+        LOG_ERROR("Rendergraph: cycle detected, topological sort produced {} "
+                  "of {} live "
                   "passes.",
                   sorted.size(), passes.size());
         sorted.clear();
@@ -788,29 +756,14 @@ void RenderGraph::ScanLifetimes(const std::vector<PassHandle> &passes) {
     }
 }
 
-u64 RenderGraph::AllocSize(const TextureDescription &desc) {
-    u64 width = std::max<u64>(1, desc.Width);
-    u64 height = std::max<u64>(1, desc.Height);
-    u64 layers = std::max<u64>(1, desc.ArrayLayers);
-    u64 samples = std::max<u64>(1, desc.SampleCount);
-
-    u64 texels = width * height * layers * samples;
-    if (desc.MipLevels > 1) {
-        // A full mip chain adds a third of the base level (geometric series
-        // over 2x reductions). Overestimating is safe: it only makes blocks
-        // a little larger than strictly required.
-        texels += texels / 3;
-    }
-
-    return AlignUp(texels * BytesPerPixel(desc.Format), kPlacementAlignment);
-}
-
 void RenderGraph::ReleaseTransientMemory() {
     // Textures first: images bound into the block heaps must be destroyed
     // before their heaps are released. Heap memory is owned by shared_ptr,
     // so a heap is freed exactly when the last image bound to it (from this
     // graph or from outside, for example a Texture held by a consumer during
-    // a graph rebuild) is destroyed.
+    // a graph rebuild) is destroyed. Heaps carved out of the retained pools
+    // return their memory to the pool instead of releasing it, so the next
+    // compile reuses the same VRAM.
     mTextureImages.clear();
 
     for (PhysicalBlock &block : mPhysicalBlocks) {
@@ -826,6 +779,17 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
     // Each compilation starts a fresh allocation pool so repeated compiles
     // never reuse blocks from an older plan.
     ReleaseTransientMemory();
+
+    // Create the retained pools once; they survive rebuilds so that heaps
+    // and buffers released by an old plan are reused by the new one instead
+    // of churning dedicated allocations (e.g. every window resize).
+    if (!mTransientImagePool) {
+        mTransientImagePool =
+            MemoryPool::CreateStaticImage(256ull * 1024 * 1024);
+    }
+    if (!mTransientBufferPool) {
+        mTransientBufferPool = MemoryPool::CreateStatic(256ull * 1024 * 1024);
+    }
 
     mTextureAllocations.assign(mTextures.size(), AllocationHandle{});
     mBufferAllocations.assign(mBuffers.size(), AllocationHandle{});
@@ -857,7 +821,7 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
         if (entry.IsImported) {
             const auto it = mImportedTextures.find(id);
             if (it == mImportedTextures.end() || it->second.empty()) {
-                LOG_ERROR("Rg: imported texture '{}' has no image.",
+                LOG_ERROR("Rendergraph: imported texture '{}' has no image.",
                           entry.Name);
                 continue;
             }
@@ -866,9 +830,10 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
             if (frames.size() == 1) {
                 frames.resize(frameCount, frames.front());
             } else if (frames.size() != frameCount) {
-                LOG_ERROR("Rg: imported texture '{}' provides {} image(s) "
-                          "for {} frame slot(s).",
-                          entry.Name, frames.size(), frameCount);
+                LOG_ERROR(
+                    "Rendergraph: imported texture '{}' provides {} image(s) "
+                    "for {} frame slot(s).",
+                    entry.Name, frames.size(), frameCount);
                 frames.resize(frameCount, frames.front());
             }
 
@@ -878,24 +843,43 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
             continue;
         }
 
-        const u64 needed = AllocSize(entry.Description);
-        if (needed == 0) {
-            LOG_ERROR("Rg: texture '{}' has an invalid description and will "
-                      "not be allocated.",
-                      entry.Name);
-            continue;
-        }
-
         const TextureDescription &desc = entry.Description;
         std::string debugName = entry.Name + "_";
 
+        // Create the images before choosing a block: the driver's real
+        // memory requirements are only known once an image exists, and they
+        // decide both how large a heap must be and which memory types can
+        // serve it. Sizing heaps from these requirements (instead of a byte
+        // estimate) is what guarantees every occupant fits its heap.
+        u64 requiredSize = 0;
+        u32 requiredTypeBits = 0;
+        for (u32 i = 0; i < frameCount; ++i) {
+            frames.push_back(std::shared_ptr<Image>(Image::CreateUnbound(
+                desc.Width, desc.Height, desc.Format, life.FirstLayout,
+                desc.ArrayLayers, desc.MipLevels, desc.SeparateViews,
+                desc.SampleCount, debugName + std::to_string(i))));
+            requiredSize =
+                std::max(requiredSize, frames.back()->GetRequiredMemorySize());
+            requiredTypeBits |= frames.back()->GetRequiredMemoryTypeBits();
+        }
+
+        if (requiredSize == 0) {
+            LOG_ERROR(
+                "Rendergraph: texture '{}' has an invalid description and will "
+                "not be allocated.",
+                entry.Name);
+            continue;
+        }
+
         // Reuse a physical block whose previous occupant is no longer alive
-        // at this resource's first use and which is large enough to hold the
-        // resource.
+        // at this resource's first use and whose heaps can hold the image
+        // (both capacity and memory type).
         AllocationHandle allocation;
         for (u32 i = 0; i < static_cast<u32>(mPhysicalBlocks.size()); ++i) {
             const PhysicalBlock &block = mPhysicalBlocks[i];
-            if (!block.IsBuffer && block.SizeBytes >= needed &&
+            if (!block.IsBuffer && block.SizeBytes >= requiredSize &&
+                block.MemoryType != static_cast<u32>(-1) &&
+                (requiredTypeBits & (1u << block.MemoryType)) != 0 &&
                 block.AvailableAfter < life.FirstUse) {
                 allocation = AllocationHandle(i);
                 break;
@@ -903,47 +887,53 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
         }
 
         if (allocation.IsValid()) {
-            // Aliased: create this resource's own images and bind them into
-            // the block's per-frame heaps at offset zero.
+            // Aliased: bind this resource's own images into the block's
+            // per-frame heaps at offset zero.
             PhysicalBlock &block = mPhysicalBlocks[allocation.mID];
             for (u32 i = 0; i < frameCount; ++i) {
-                std::shared_ptr<void> heap =
-                    i < block.Heaps.size() ? block.Heaps[i] : nullptr;
-                frames.push_back(std::shared_ptr<Image>(Image::CreateAliased(
-                    desc.Width, desc.Height, desc.Format, life.FirstLayout,
-                    desc.ArrayLayers, desc.MipLevels, desc.SeparateViews,
-                    desc.SampleCount, heap, debugName + std::to_string(i))));
-                if (i < block.Heaps.size()) {
-                    block.Heaps[i] = heap;
+                if (i < block.Heaps.size() &&
+                    frames[i]->BindToHeap(block.Heaps[i])) {
+                    continue;
                 }
+                LOG_ERROR("Rendergraph: texture '{}' frame {} does not fit "
+                          "its aliased heap.",
+                          entry.Name, i);
             }
         } else {
-            // No fitting free block: allocate a new one. The first image of
-            // every frame slot allocates the frame's heap; all later
-            // occupants of the block are bound into the same heaps.
-            PhysicalBlock block;
-            block.SizeBytes = needed;
-            block.Heaps.resize(frameCount);
+            // No fitting free block: allocate a new one. Every frame slot
+            // gets its own heap sized to the image's real requirement, so
+            // all occupants of the block fit by construction. Heaps come
+            // from the retained transient image pool when its memory type
+            // supports the image, otherwise from dedicated memory honoring
+            // the image's requirements.
+            b8 usePool = (requiredTypeBits &
+                          (1u << mTransientImagePool->GetMemoryType())) != 0;
 
+            PhysicalBlock block;
+            block.Heaps.reserve(frameCount);
             for (u32 i = 0; i < frameCount; ++i) {
-                std::shared_ptr<void> heap;
-                frames.push_back(std::shared_ptr<Image>(Image::CreateAliased(
-                    desc.Width, desc.Height, desc.Format, life.FirstLayout,
-                    desc.ArrayLayers, desc.MipLevels, desc.SeparateViews,
-                    desc.SampleCount, heap, debugName + std::to_string(i))));
-                block.Heaps[i] = heap;
+                std::shared_ptr<ImageHeap> heap;
+                if (usePool) {
+                    heap = ImageHeap::Create(requiredSize, mTransientImagePool);
+                }
+                if (!heap) {
+                    heap = ImageHeap::Create(requiredSize, nullptr,
+                                             requiredTypeBits);
+                }
+                if (!heap || !frames[i]->BindToHeap(heap)) {
+                    LOG_ERROR("Rendergraph: failed to bind texture '{}' "
+                              "frame {} into a new heap.",
+                              entry.Name, i);
+                }
+                block.Heaps.push_back(std::move(heap));
             }
 
-            // The heap created by the first image is the capacity of this
-            // block; query its real size for later reuse decisions.
+            // The heap is larger than requested (headroom for later
+            // occupants); record its real capacity and memory type for
+            // reuse decisions.
             if (block.Heaps[0]) {
-                VmaAllocationInfo heapInfo{};
-                vmaGetAllocationInfo(
-                    Application::Get()->GetGraphicsCore()->GetAllocator(),
-                    static_cast<VmaAllocation>(block.Heaps[0].get()),
-                    &heapInfo);
-                block.SizeBytes =
-                    std::max<u64>(needed, static_cast<u64>(heapInfo.size));
+                block.SizeBytes = block.Heaps[0]->GetSize();
+                block.MemoryType = block.Heaps[0]->GetMemoryType();
             }
 
             allocation =
@@ -976,7 +966,7 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
         if (entry.IsImported) {
             const auto it = mImportedBuffersData.find(id);
             if (it == mImportedBuffersData.end() || it->second.empty()) {
-                LOG_ERROR("Rg: imported buffer '{}' has no buffer.",
+                LOG_ERROR("Rendergraph: imported buffer '{}' has no buffer.",
                           entry.Name);
                 continue;
             }
@@ -985,9 +975,10 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
             if (frames.size() == 1) {
                 frames.resize(frameCount, frames.front());
             } else if (frames.size() != frameCount) {
-                LOG_ERROR("Rg: imported buffer '{}' provides {} buffer(s) "
-                          "for {} frame slot(s).",
-                          entry.Name, frames.size(), frameCount);
+                LOG_ERROR(
+                    "Rendergraph: imported buffer '{}' provides {} buffer(s) "
+                    "for {} frame slot(s).",
+                    entry.Name, frames.size(), frameCount);
                 frames.resize(frameCount, frames.front());
             }
 
@@ -1018,8 +1009,10 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
                 block.Buffers.reserve(frameCount);
                 for (u32 i = 0; i < frameCount; ++i) {
                     block.Buffers.push_back(std::shared_ptr<StorageBufferImpl>(
-                        StorageBufferImpl::Create(
-                            static_cast<u32>(desc.Size))));
+                        StorageBufferImpl::Create(static_cast<u32>(desc.Size),
+                                                  mTransientBufferPool.get(),
+                                                  "TransientBuffer_" +
+                                                      std::to_string(i))));
                 }
 
                 allocation =

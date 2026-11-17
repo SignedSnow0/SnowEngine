@@ -9,6 +9,9 @@
 typedef u64 ImTextureID;
 
 namespace SnowEngine {
+class ImageHeap;
+class MemoryPool;
+
 class ImageSampler {
 public:
     static ImageSampler *
@@ -37,23 +40,50 @@ public:
                          const std::string &debugName = "");
 
     /**
-     * @brief Creates an image that shares its memory with other images of a
-     * render graph physical block (VRAM aliasing, similar to a placed
-     * resource).
+     * @brief Creates an image whose memory is carved out of a memory pool.
      *
-     * @param aliasedHeap In/out opaque handle of the backend memory heap the
-     * image is bound into. Pass an empty shared_ptr to let the backend
-     * allocate a fresh heap sized to this image's real memory requirements
-     * (it is returned through this parameter); pass an existing heap to bind
-     * the image into it. If the image does not fit the heap, it falls back to
-     * a dedicated allocation of its own. The heap is freed when the last
-     * image bound to it is destroyed.
+     * The pool must be a static image pool (MemoryPool::CreateStaticImage) so
+     * that all pooled textures share a few large device-local blocks.
      */
-    static Image *CreateAliased(u32 width, u32 height, ImageFormat format,
-                                ImageLayout layout, u32 layerCount,
-                                u32 mipLevels, bool separateViews,
-                                u32 sampleCount, std::shared_ptr<void> &aliasedHeap,
+    static Image *Create(u32 width, u32 height, ImageFormat format,
+                         ImageLayout layout, u32 layerCount, u32 mipLevels,
+                         bool separateViews, u32 sampleCount, ImageUsage usage,
+                         const std::shared_ptr<MemoryPool> &memoryPool,
+                         const std::string &debugName = "");
+    static Image *Create(u32 width, u32 height, ImageFormat format,
+                         const void *data, ImageLayout layout, u32 mipLevels,
+                         bool separateViews,
+                         const std::shared_ptr<MemoryPool> &memoryPool,
+                         const std::string &debugName = "");
+
+    /**
+     * @brief Creates an image without any memory bound to it yet.
+     *
+     * Used for render graph aliasing: create the image first, size a heap
+     * from its real memory requirements (GetRequiredMemorySize), then bind
+     * it into an ImageHeap with BindToHeap(). The image is not usable until
+     * it is bound.
+     */
+    static Image *CreateUnbound(u32 width, u32 height, ImageFormat format,
+                                ImageLayout layout, u32 layerCount = 1,
+                                u32 mipLevels = 1, bool separateViews = false,
+                                u32 sampleCount = 1,
                                 const std::string &debugName = "");
+
+    /** Real memory requirement in bytes, as reported by the driver. */
+    virtual u64 GetRequiredMemorySize() const = 0;
+    /** Bitmask of the memory types the image can be bound into. */
+    virtual u32 GetRequiredMemoryTypeBits() const = 0;
+
+    /**
+     * @brief Binds the image into a heap at offset zero (placed resource).
+     *
+     * Also runs the initial layout transition (and mip generation) deferred
+     * from creation. Returns false when the image is already bound, the heap
+     * is null, too small for the image, or of an unsupported memory type;
+     * the image then stays unbound.
+     */
+    virtual b8 BindToHeap(const std::shared_ptr<ImageHeap> &heap) = 0;
 
     virtual ~Image() = default;
 

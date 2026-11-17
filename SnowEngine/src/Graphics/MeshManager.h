@@ -7,6 +7,7 @@
 #include "Graphics/DrawBufferSet.hpp"
 #include "Graphics/Mesh.h"
 #include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/MemoryPool.h"
 #include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
@@ -45,7 +46,19 @@ class MeshManager {
 public:
     static constexpr u32 InitialMeshCapacity = 256;
 
+    /** Device-local pool mesh geometry (vertices, indices, meshlets) is carved
+     * out of, keeping per-mesh allocations out of the general allocator. */
+    static constexpr u64 GeometryPoolBlockSize = 256ull * 1024 * 1024;
+    /** Host-visible pool for per-frame data: the address buffer, draw
+     * instances and indirect commands. */
+    static constexpr u64 FramePoolBlockSize = 64ull * 1024 * 1024;
+
     static MeshManager &Get();
+
+    /** Pool mesh geometry buffers should be allocated from. */
+    MemoryPool *GetGeometryPool();
+    /** Pool per-frame mesh draw data is allocated from. */
+    MemoryPool *GetFramePool();
 
     u32 RegisterMesh(MeshBuffers buffers);
     u32 RegisterMesh(
@@ -71,6 +84,9 @@ public:
 
 private:
     MeshManager() = default;
+
+    std::shared_ptr<MemoryPool> mGeometryPool;
+    std::shared_ptr<MemoryPool> mFramePool;
 
     std::unique_ptr<StorageBuffer<MeshBufferAddresses>> mAddressBuffer;
     std::vector<MeshBuffers> mMeshes;

@@ -129,31 +129,31 @@ void Graphics::OnAttach() {
         mCameraUniformBuffers.push_back(
             std::unique_ptr<UniformBuffer<VertexCameraData>>(
                 UniformBuffer<VertexCameraData>::Create(
-                    nullptr, "CameraUBO_" + std::to_string(i))));
+                    nullptr, nullptr, "CameraUBO_" + std::to_string(i))));
 
         mCameraFragUniformBuffers.push_back(
             std::unique_ptr<UniformBuffer<FragmentCameraData>>(
                 UniformBuffer<FragmentCameraData>::Create(
-                    nullptr, "CameraFragUBO_" + std::to_string(i))));
+                    nullptr, nullptr, "CameraFragUBO_" + std::to_string(i))));
 
         mTaskCameraBuffers.push_back(
             std::unique_ptr<UniformBuffer<TaskCameraData>>(
                 UniformBuffer<TaskCameraData>::Create(
-                    nullptr, "TaskCameraUBO_" + std::to_string(i))));
+                    nullptr, nullptr, "TaskCameraUBO_" + std::to_string(i))));
 
         mLightCountsBuffers.push_back(
             std::unique_ptr<UniformBuffer<LightCounts>>(
                 UniformBuffer<LightCounts>::Create(
-                    nullptr, "LightCountsUBO_" + std::to_string(i))));
+                    nullptr, nullptr, "LightCountsUBO_" + std::to_string(i))));
 
         mCascadeDataUniformBuffers.push_back(
             std::unique_ptr<UniformBuffer<CascadeData>>(
                 UniformBuffer<CascadeData>::Create(
-                    nullptr, "CascadeDataUBO_" + std::to_string(i))));
+                    nullptr, nullptr, "CascadeDataUBO_" + std::to_string(i))));
     }
 
     mSkyUniformBuffer = std::unique_ptr<UniformBuffer<SkySettings>>(
-        UniformBuffer<SkySettings>::Create(nullptr, "SkyUBO"));
+        UniformBuffer<SkySettings>::Create(nullptr, nullptr, "SkyUBO"));
 
     OnResize(framebufferSize);
 }
@@ -267,23 +267,29 @@ void Graphics::RebuildRenderGraph() {
         "G-Pass", PassType::Graphics,
         [this, extent](RgBuilder &builder, GPassData &passData) {
             passData.color = builder.CreateTexture(
-                "GPassColor", {.Width = extent.x, .Height = extent.y,
+                "GPassColor", {.Width = extent.x,
+                               .Height = extent.y,
                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.normal = builder.CreateTexture(
-                "GPassNormal", {.Width = extent.x, .Height = extent.y,
+                "GPassNormal", {.Width = extent.x,
+                                .Height = extent.y,
                                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.motion = builder.CreateTexture(
-                "GPassMotion", {.Width = extent.x, .Height = extent.y,
+                "GPassMotion", {.Width = extent.x,
+                                .Height = extent.y,
                                 .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.depth = builder.CreateTexture(
-                "GPassDepth", {.Width = extent.x, .Height = extent.y,
+                "GPassDepth", {.Width = extent.x,
+                               .Height = extent.y,
                                .Format = ImageFormat::D32_SFLOAT});
             passData.metallicRoughnessAo = builder.CreateTexture(
                 "GPassMetallicRoughnessAo",
-                {.Width = extent.x, .Height = extent.y,
+                {.Width = extent.x,
+                 .Height = extent.y,
                  .Format = ImageFormat::R16G16B16A16_SFLOAT});
             passData.emissive = builder.CreateTexture(
-                "GPassEmissive", {.Width = extent.x, .Height = extent.y,
+                "GPassEmissive", {.Width = extent.x,
+                                  .Height = extent.y,
                                   .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
             builder.WriteTexture(
@@ -307,13 +313,13 @@ void Graphics::RebuildRenderGraph() {
                     .Store = AttachmentStoreOp::Store,
                     .Clear = ClearColorValue(0.0f, 0.0f, 0.0f, 0.0f),
                 });
-            builder.WriteTexture(
-                passData.depth, ResourceUsage::DepthStencilAttachment,
-                {
-                    .Load = AttachmentLoadOp::Clear,
-                    .Store = AttachmentStoreOp::Store,
-                    .Clear = ClearValue(1.0f, 0),
-                });
+            builder.WriteTexture(passData.depth,
+                                 ResourceUsage::DepthStencilAttachment,
+                                 {
+                                     .Load = AttachmentLoadOp::Clear,
+                                     .Store = AttachmentStoreOp::Store,
+                                     .Clear = ClearValue(1.0f, 0),
+                                 });
             builder.WriteTexture(
                 passData.metallicRoughnessAo, ResourceUsage::ColorAttachment,
                 {
@@ -512,7 +518,8 @@ void Graphics::RebuildRenderGraph() {
         "Pbr (Deferred)", PassType::Compute,
         [this, extent](RgBuilder &builder, DeferredLightingPassData &passData) {
             passData.color = builder.CreateTexture(
-                "SceneColor", {.Width = extent.x, .Height = extent.y,
+                "SceneColor", {.Width = extent.x,
+                               .Height = extent.y,
                                .Format = ImageFormat::R16G16B16A16_SFLOAT});
 
             builder.ReadTexture(mGColorHandle, ResourceUsage::ShaderRead);
@@ -551,7 +558,8 @@ void Graphics::RebuildRenderGraph() {
         "Bloom", PassType::Compute,
         [this, extent](RgBuilder &builder, BloomPassData &passData) {
             mBloomHandle = builder.CreateTexture(
-                "Bloom", {.Width = extent.x, .Height = extent.y,
+                "Bloom", {.Width = extent.x,
+                          .Height = extent.y,
                           .Format = ImageFormat::R16G16B16A16_SFLOAT,
                           .MipLevels = mBloomPass.GetMipLevels(),
                           .SeparateViews = true});
@@ -572,7 +580,8 @@ void Graphics::RebuildRenderGraph() {
         "Composite", PassType::Compute,
         [this, extent](RgBuilder &builder, CompositePassData &passData) {
             mCompositeHandle = builder.CreateTexture(
-                "Composite", {.Width = extent.x, .Height = extent.y,
+                "Composite", {.Width = extent.x,
+                              .Height = extent.y,
                               .Format = ImageFormat::R8G8B8A8_UNORM});
 
             builder.ReadTexture(mSceneColorHandle, ResourceUsage::ShaderRead);
@@ -586,8 +595,7 @@ void Graphics::RebuildRenderGraph() {
                                 ResourceUsage::ShaderRead);
             builder.ReadTexture(mGEmissiveHandle, ResourceUsage::ShaderRead);
 
-            builder.WriteTexture(mCompositeHandle,
-                                 ResourceUsage::ComputeWrite);
+            builder.WriteTexture(mCompositeHandle, ResourceUsage::ComputeWrite);
 
             builder.SetSideEffect(true);
 

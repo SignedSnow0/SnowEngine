@@ -6,6 +6,7 @@
 
 #include "Core/Types.h"
 #include "Graphics/Renderer/Buffers.hpp"
+#include "Graphics/Renderer/MemoryPool.h"
 
 namespace SnowEngine {
 /**
@@ -14,10 +15,14 @@ namespace SnowEngine {
  * These buffers are host-visible and filled from the CPU while passes are
  * recorded, so every pass that writes them needs its own set. Sharing one
  * set means the last pass recorded overwrites the data every pass will use.
+ *
+ * When a dynamic @param pool is passed, the buffers are carved out of it
+ * instead of getting dedicated allocations.
  */
 template <typename TInstance, typename TIndirectCommand> class DrawBufferSet {
 public:
-    void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 drawCount) {
+    void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 drawCount,
+                        MemoryPool *pool = nullptr) {
         if (mInstances.size() < imageCount) {
             mInstances.resize(imageCount);
             mIndirect.resize(imageCount);
@@ -30,10 +35,12 @@ public:
             static constexpr u32 kInitialCapacity = 256;
             u32 capacity = std::max(drawCount, kInitialCapacity);
             mInstances[frameIndex] = std::shared_ptr<StorageBuffer<TInstance>>(
-                StorageBuffer<TInstance>::Create(capacity));
+                StorageBuffer<TInstance>::Create(capacity, pool,
+                                                 "InstancesBuffer"));
             mIndirect[frameIndex] =
                 std::unique_ptr<IndirectBuffer<TIndirectCommand>>(
-                    IndirectBuffer<TIndirectCommand>::Create(capacity));
+                    IndirectBuffer<TIndirectCommand>::Create(capacity, pool,
+                                                             "IndirectBuffer"));
             return;
         }
 

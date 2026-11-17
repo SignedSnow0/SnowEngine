@@ -8,6 +8,7 @@
 #include "RHI/VkDescriptorSet.h"
 #include "RHI/VkGui.h"
 #include "RHI/VkImage.h"
+#include "RHI/VkMemoryPool.h"
 #include "RHI/VkUtils.h"
 
 namespace SnowEngine {
@@ -84,7 +85,7 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
     return new Vulkan::VkImage(vkCore, width, height,
                                Vulkan::ConvertImageFormat(format),
                                Vulkan::ConvertImageLayout(layout), data, 1,
-                               mipLevels, separateViews, debugName);
+                               mipLevels, separateViews, nullptr, debugName);
 }
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
@@ -97,13 +98,12 @@ Image *Image::Create(u32 width, u32 height, ImageFormat format,
         vkCore, width, height, Vulkan::ConvertImageFormat(format),
         DeriveImageUsageFlags(layout, usage),
         Vulkan::ConvertImageLayout(layout), layerCount, mipLevels,
-        separateViews, sampleCount, debugName);
+        separateViews, sampleCount, nullptr, debugName);
 }
 
-Image *Image::CreateAliased(u32 width, u32 height, ImageFormat format,
+Image *Image::CreateUnbound(u32 width, u32 height, ImageFormat format,
                             ImageLayout layout, u32 layerCount, u32 mipLevels,
                             bool separateViews, u32 sampleCount,
-                            std::shared_ptr<void> &aliasedHeap,
                             const std::string &debugName) {
     auto vkCore = Application::Get()->GetGraphicsCore();
 
@@ -111,7 +111,37 @@ Image *Image::CreateAliased(u32 width, u32 height, ImageFormat format,
         vkCore, width, height, Vulkan::ConvertImageFormat(format),
         DeriveImageUsageFlags(layout, ImageUsage::None),
         Vulkan::ConvertImageLayout(layout), layerCount, mipLevels,
-        separateViews, sampleCount, debugName, aliasedHeap);
+        separateViews, sampleCount, debugName);
+}
+
+Image *Image::Create(u32 width, u32 height, ImageFormat format,
+                     ImageLayout layout, u32 layerCount, u32 mipLevels,
+                     bool separateViews, u32 sampleCount, ImageUsage usage,
+                     const std::shared_ptr<MemoryPool> &memoryPool,
+                     const std::string &debugName) {
+    auto vkCore = Application::Get()->GetGraphicsCore();
+
+    return new Vulkan::VkImage(
+        vkCore, width, height, Vulkan::ConvertImageFormat(format),
+        DeriveImageUsageFlags(layout, usage),
+        Vulkan::ConvertImageLayout(layout), layerCount, mipLevels,
+        separateViews, sampleCount,
+        std::dynamic_pointer_cast<Vulkan::VkMemoryPool>(memoryPool),
+        debugName);
+}
+
+Image *Image::Create(u32 width, u32 height, ImageFormat format,
+                     const void *data, ImageLayout layout, u32 mipLevels,
+                     bool separateViews,
+                     const std::shared_ptr<MemoryPool> &memoryPool,
+                     const std::string &debugName) {
+    auto vkCore = Application::Get()->GetGraphicsCore();
+
+    return new Vulkan::VkImage(
+        vkCore, width, height, Vulkan::ConvertImageFormat(format),
+        Vulkan::ConvertImageLayout(layout), data, 1, mipLevels, separateViews,
+        std::dynamic_pointer_cast<Vulkan::VkMemoryPool>(memoryPool),
+        debugName);
 }
 
 Texture::Texture(const std::string &filePath, const std::string &debugName) {

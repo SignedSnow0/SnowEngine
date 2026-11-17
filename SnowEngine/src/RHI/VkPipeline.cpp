@@ -869,7 +869,7 @@ void VkRayTracingPipeline::CreateShaderBindingTable(
             VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR,
         VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
             VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        0, baseAlignment);
+        0, baseAlignment, nullptr, "ShaderBindingTableBuffer");
 
     std::vector<u8> shaderGroupHandles(groups.size() * handleSize);
     VK_CHECK(vkGetRayTracingShaderGroupHandlesKHR(

@@ -14,6 +14,8 @@ class RenderGraph;
 struct RgContext;
 class CommandBuffer;
 class Image;
+class ImageHeap;
+class MemoryPool;
 class StorageBufferImpl;
 
 /**
@@ -474,21 +476,18 @@ private:
      * Image blocks own one memory heap per frame slot; every transient
      * texture assigned to the block is created as its own image bound into
      * those heaps (placed resources), so consecutive occupants share the
-     * same VRAM. Buffer blocks alias by sharing the buffer object itself.
+     * same VRAM. Heaps are carved out of the graph's retained transient
+     * image pool, so heaps freed on a rebuild return their memory to the
+     * pool instead of churning dedicated allocations. Buffer blocks alias by
+     * sharing the buffer object itself.
      */
     struct PhysicalBlock {
         b8 IsBuffer{false};
         b8 Imported{false};
-        // Capacity in bytes of each per-frame heap. Image blocks only.
         u64 SizeBytes{0};
+        u32 MemoryType{static_cast<u32>(-1)};
         u32 AvailableAfter{0};
-        // Shared ownership of the per-frame heaps (one per frame slot).
-        // Image blocks only; heaps are freed when the last image bound to
-        // them is destroyed.
-        std::vector<std::shared_ptr<void>> Heaps;
-        // Buffers stored in this block (created or imported). Images are not
-        // stored here; they live per resource in the graph so that every
-        // occupant of a block has its own image objects and views.
+        std::vector<std::shared_ptr<ImageHeap>> Heaps;
         std::vector<std::shared_ptr<StorageBufferImpl>> Buffers;
     };
 
@@ -521,7 +520,6 @@ private:
                        std::vector<PassHandle> &sorted) const;
     void BuildEdges();
     void ScanLifetimes(const std::vector<PassHandle> &passes);
-    static u64 AllocSize(const TextureDescription &desc);
     void AllocateTransientMemory(u32 frameCount);
     void ReleaseTransientMemory();
     void CompileBarriers(const std::vector<PassHandle> &passes);
@@ -530,6 +528,9 @@ private:
                       const std::vector<Barrier> &barriers,
                       u32 frameIndex) const;
 
+    std::shared_ptr<MemoryPool> mTransientImagePool;
+    std::shared_ptr<MemoryPool> mTransientBufferPool;
+
     std::vector<ResourceEntry> mTextures;
     std::vector<BufferEntry> mBuffers;
     std::unordered_map<u32, std::vector<std::shared_ptr<Image>>>
@@ -537,9 +538,6 @@ private:
     std::unordered_map<u32, std::vector<std::shared_ptr<StorageBufferImpl>>>
         mImportedBuffersData;
 
-    // Physical image of every texture for every frame slot, transient or
-    // imported. Textures assigned to the same physical block are distinct
-    // images bound into the same memory.
     std::vector<std::vector<std::shared_ptr<Image>>> mTextureImages;
 
     std::vector<RgPass> mPasses;

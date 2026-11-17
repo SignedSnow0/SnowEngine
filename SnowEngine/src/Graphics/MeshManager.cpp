@@ -6,9 +6,28 @@ MeshManager *MeshManager::sInstance{nullptr};
 MeshManager &MeshManager::Get() {
     if (!sInstance) {
         sInstance = new MeshManager();
+        sInstance->mGeometryPool =
+            MemoryPool::CreateStatic(GeometryPoolBlockSize);
+        sInstance->mFramePool = MemoryPool::CreateDynamic(FramePoolBlockSize);
     }
 
     return *sInstance;
+}
+
+MemoryPool *MeshManager::GetGeometryPool() {
+    if (!mGeometryPool) {
+        mGeometryPool = MemoryPool::CreateStatic(GeometryPoolBlockSize);
+    }
+
+    return mGeometryPool.get();
+}
+
+MemoryPool *MeshManager::GetFramePool() {
+    if (!mFramePool) {
+        mFramePool = MemoryPool::CreateDynamic(FramePoolBlockSize);
+    }
+
+    return mFramePool.get();
 }
 
 u32 MeshManager::RegisterMesh(MeshBuffers buffers) {
@@ -27,7 +46,8 @@ u32 MeshManager::RegisterMesh(
     std::shared_ptr<StorageBuffer<MeshletBound>> meshletBoundsBuffer) {
     if (!mAddressBuffer) {
         mAddressBuffer = std::unique_ptr<StorageBuffer<MeshBufferAddresses>>(
-            StorageBuffer<MeshBufferAddresses>::Create(InitialMeshCapacity));
+            StorageBuffer<MeshBufferAddresses>::Create(
+                InitialMeshCapacity, GetFramePool(), "MeshAddressBuffer"));
     }
 
     MeshBufferAddresses addresses{
@@ -88,7 +108,8 @@ u32 MeshManager::GetIndexCount(u32 meshIndex) const {
 
 void MeshManager::EnsureIndirectCapacity(u32 frameIndex, u32 imageCount,
                                          u32 drawCount) {
-    mDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount);
+    mDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount,
+                                GetFramePool());
 }
 
 StorageBuffer<MeshDrawInstance> *

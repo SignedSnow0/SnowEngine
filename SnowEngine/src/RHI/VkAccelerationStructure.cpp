@@ -174,7 +174,8 @@ VkBottomLevelAccelerationStructure::CreateAccelerationStructure(
     mBlasBuffer = std::make_unique<VkBuffer>(
         mCore, sizeInfo.accelerationStructureSize,
         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR |
-            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+        0, 0, 0, nullptr, "VkBottomLevelAccelerationStructure_blas");
 
     VkAccelerationStructureCreateInfoKHR createInfo{
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR,
@@ -204,7 +205,8 @@ void VkBottomLevelAccelerationStructure::BuildAccelerationStructure(
     VkBuffer scratchBuffer(mCore, sizeInfo.buildScratchSize,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-                           0, 0, GetMinScratchOffsetAlignment(mCore));
+                           0, 0, GetMinScratchOffsetAlignment(mCore), nullptr,
+                           "VkBottomLevelAccelerationStructure_scratch");
 
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
     buildInfo.scratchData.deviceAddress = scratchBuffer.GetDeviceAddress();
@@ -255,7 +257,7 @@ VkTopLevelAccelerationStructure::VkTopLevelAccelerationStructure(
             VMA_ALLOCATION_CREATE_MAPPED_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        16);
+        16, nullptr, "VkTopLevelAccelerationStructure_instanceBuffer");
 
     VkAccelerationStructureGeometryInstancesDataKHR instancesData{
         .sType =
@@ -357,7 +359,8 @@ VkTopLevelAccelerationStructure::CreateAccelerationStructure(
     mTlasBuffer = std::make_unique<VkBuffer>(
         mCore, sizeInfo.accelerationStructureSize,
         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR |
-            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+        0, 0, 0, nullptr, "VkTopLevelAccelerationStructure_tlas");
 
     VkAccelerationStructureCreateInfoKHR createInfo{
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR,
@@ -378,7 +381,8 @@ void VkTopLevelAccelerationStructure::BuildAccelerationStructure(
     VkBuffer scratchBuffer(mCore, sizeInfo.buildScratchSize,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-                           0, 0, GetMinScratchOffsetAlignment(mCore));
+                           0, 0, GetMinScratchOffsetAlignment(mCore), nullptr,
+                           "VkTopLevelAccelerationStructure_scratch");
 
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
     buildInfo.scratchData.deviceAddress = scratchBuffer.GetDeviceAddress();
