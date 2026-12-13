@@ -76,6 +76,14 @@ StorageBuffer<MeshBufferAddresses> *MeshManager::GetAddressBuffer() {
     return mAddressBuffer.get();
 }
 
+void MeshManager::EnsureAddressBuffer() {
+    if (!mAddressBuffer) {
+        mAddressBuffer = std::unique_ptr<StorageBuffer<MeshBufferAddresses>>(
+            StorageBuffer<MeshBufferAddresses>::Create(
+                InitialMeshCapacity, GetFramePool(), "MeshAddressBuffer"));
+    }
+}
+
 u32 MeshManager::GetRegisteredMeshCount() const {
     return static_cast<u32>(mMeshes.size());
 }
@@ -91,6 +99,13 @@ u32 MeshManager::GetMeshletCount(u32 meshIndex) const {
     const MeshBuffers *buffers = GetMeshBuffers(meshIndex);
     return buffers && buffers->MeshletBuffer
                ? buffers->MeshletBuffer->GetCount()
+               : 0;
+}
+
+u32 MeshManager::GetMeshletVertexCount(u32 meshIndex) const {
+    const MeshBuffers *buffers = GetMeshBuffers(meshIndex);
+    return buffers && buffers->MeshletVertexBuffer
+               ? buffers->MeshletVertexBuffer->GetCount()
                : 0;
 }
 

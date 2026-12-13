@@ -54,6 +54,16 @@ public:
 
     inline VkFormat GetColorFormat() const { return mColorFormat; }
 
+    /**
+     * @brief Waits for a specific frame's fence to be signaled.
+     *
+     * Use this to ensure GPU work for a given frame has completed before
+     * reading back GPU-generated data.
+     */
+    void WaitForFrame(u32 frameIndex);
+
+    u32 GetCurrentFrameIndex() const override { return mCurrentFrame; }
+
 private:
     void CreateSurface();
     void CreateSwapchain(VkFormat preferredFormat);

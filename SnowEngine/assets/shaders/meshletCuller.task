@@ -12,6 +12,13 @@ struct MeshletBounds {
     float radius;
 };
 
+struct Meshlet {
+    uint vertexOffset;
+    uint triangleOffset;
+    uint vertexCount;
+    uint triangleCount;
+};
+
 struct DrawInstance {
     mat4 Model;
     mat4 TransposeInverseModel;
@@ -39,6 +46,10 @@ layout(buffer_reference, std430) readonly buffer BoundsBuffer {
     MeshletBounds bounds[];
 };
 
+layout(buffer_reference, std430) readonly buffer MeshletBuffer {
+    Meshlet meshlets[];
+};
+
 layout(std430, set = 0, binding = 14) readonly buffer DrawInstances {
     DrawInstance Instances[];
 };
@@ -50,6 +61,16 @@ layout(std430, set = 0, binding = 15) readonly buffer MeshAddresses {
 layout(set = 0, binding = 16) uniform TaskCamera {
     TaskCameraData uTaskCamera;
 };
+
+// Exact render statistics for this view. Element 0 (instances) is written by
+// gpuCull.comp through the indirect draw-count binding; this shader adds the
+// meshlets that survive its frustum test and their true vertex counts.
+layout(std430, set = 0, binding = 17) buffer RenderStats {
+    uint DrawnInstances;
+    uint DrawnMeshlets;
+    uint DrawnVertices;
+    uint _padding;
+} uStats;
 
 struct TaskPayload {
     uint meshletIndices[32];
@@ -76,6 +97,7 @@ void main() {
     DrawInstance inst = Instances[gl_DrawID];
     MeshAddrs addrs = Meshes[inst.MeshIndex];
     BoundsBuffer boundsBuf = BoundsBuffer(addrs.bounds);
+    MeshletBuffer meshletBuf = MeshletBuffer(addrs.meshlets);
 
     uint totalMeshlets = inst.MeshletCount;
     mat4 model = inst.Model;
@@ -87,7 +109,11 @@ void main() {
 
         vec3 worldCenter = vec3(model * vec4(b.center, 1.0));
 
-        float scale = length(vec3(model[0].xyz));
+        // Longest model column: a conservative radius for non-uniform scales
+        // (column 0 alone would under-scale the sphere for entities like
+        // walls with scale (0.1, 4, 4)).
+        float scale = max(max(length(model[0].xyz), length(model[1].xyz)),
+                          length(model[2].xyz));
         float worldRadius = b.radius * scale;
 
         visible = IsSphereInFrustum(worldCenter, worldRadius);
@@ -99,6 +125,9 @@ void main() {
 
     if (visible) {
         payload.meshletIndices[indexInPayload] = gID;
+        Meshlet meshlet = meshletBuf.meshlets[gID];
+        atomicAdd(uStats.DrawnMeshlets, 1u);
+        atomicAdd(uStats.DrawnVertices, meshlet.vertexCount);
     }
 
     if (laneID == 0) {

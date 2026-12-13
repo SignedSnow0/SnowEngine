@@ -249,14 +249,21 @@ void VkCommandBuffer::DrawMeshTasksIndirectCount(
 }
 
 void VkCommandBuffer::MemoryBarrierIndirect() const {
+    // Covers GPU-generated draw data: compute/transfer writes become visible
+    // to the indirect command fetch and to the task/mesh shaders that read
+    // compacted instance buffers through descriptors.
     VkMemoryBarrier2 barrier{
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
                         VK_PIPELINE_STAGE_2_TRANSFER_BIT,
         .srcAccessMask =
             VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
-        .dstAccessMask = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT |
+                        VK_PIPELINE_STAGE_2_TASK_SHADER_BIT_EXT |
+                        VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT,
+        .dstAccessMask = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT |
+                         VK_ACCESS_2_SHADER_READ_BIT |
+                         VK_ACCESS_2_SHADER_WRITE_BIT,
     };
 
     VkDependencyInfo dependencyInfo{

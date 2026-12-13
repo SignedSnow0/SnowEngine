@@ -46,6 +46,7 @@ void ScenePanel::Render() {
                                         filePath.c_str());
                                 entity.AddComponent<SnowEngine::ModelComponent>(
                                     model, filePath);
+                                mSelectedEntity.emplace(entity);
                             }
                         }
                         if (!entity.HasComponent<

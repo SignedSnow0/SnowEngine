@@ -97,6 +97,22 @@ void SettingsPanel::Render() {
                              1.0f);
             shadowMapping->SetSplitLambda(splitLambda);
         }
+
+        if (ImGui::CollapsingHeader("Rendering")) {
+            SnowEngine::Graphics *graphics =
+                SnowEngine::Application::Get()->GetGraphicsLayer();
+
+            bool gpuCulling = graphics->IsGpuCullingEnabled();
+            if (ImGui::Checkbox("GPU Culling", &gpuCulling)) {
+                graphics->SetGpuCullingEnabled(gpuCulling);
+            }
+            bool occlusionCulling = graphics->IsOcclusionCullingEnabled();
+            if (ImGui::Checkbox("HZB Occlusion Culling", &occlusionCulling)) {
+                graphics->SetOcclusionCullingEnabled(occlusionCulling);
+            }
+            ImGui::TextDisabled(
+                "Unchecked GPU Culling uses the CPU draw-list path.");
+        }
     }
     ImGui::End();
 }

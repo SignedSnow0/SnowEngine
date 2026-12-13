@@ -70,10 +70,15 @@ public:
         std::shared_ptr<StorageBuffer<MeshletBound>> meshletBoundsBuffer);
 
     StorageBuffer<MeshBufferAddresses> *GetAddressBuffer();
+    /** Creates a minimal address buffer if none exists. Call this during
+     *  initialization to ensure the buffer is ready for early frames. */
+    void EnsureAddressBuffer();
     u32 GetRegisteredMeshCount() const;
 
     const MeshBuffers *GetMeshBuffers(u32 meshIndex) const;
     u32 GetMeshletCount(u32 meshIndex) const;
+    /** Sum of vertexCount over every meshlet of the mesh. */
+    u32 GetMeshletVertexCount(u32 meshIndex) const;
     u32 GetVertexCount(u32 meshIndex) const;
     u32 GetIndexCount(u32 meshIndex) const;
 

@@ -1,0 +1,184 @@
+#version 460
+
+// GPU draw-list generation: one invocation per scene entity frustum- and,
+// when enabled, HZB-occlusion-culls it against the pass camera and, if visible,
+// compacts it into the indirect draw buffers. The owning pass then draws
+// everything with a single DrawMeshTasksIndirectCount whose draw count comes
+// from the atomic counter.
+
+layout(local_size_x = 64) in;
+
+struct GpuEntity {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    mat4 PrevModel;
+    // xyz = bounding sphere center in object space, w = radius.
+    vec4 Bounds;
+    uint MeshletCount;
+    uint MaterialIndex;
+    uint MeshIndex;
+    uint Flags;
+};
+
+struct MeshDrawInstance {
+    mat4 Model;
+    mat4 TransposeInverseModel;
+    mat4 PrevModel;
+    uint MeshletCount;
+    uint MaterialIndex;
+    uint MeshIndex;
+    uint _padding;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer GpuEntities {
+    GpuEntity Entities[];
+};
+
+layout(std430, set = 0, binding = 1) writeonly buffer CulledInstances {
+    MeshDrawInstance Instances[];
+};
+
+// VkDrawMeshTasksIndirectCommandEXT is three consecutive uints (12 bytes).
+// An array of uvec3 would be laid out with a 16-byte stride, desyncing the
+// 12-byte stride the indirect draw fetches with, so index the flat uint
+// array explicitly instead.
+layout(std430, set = 0, binding = 2) writeonly buffer DrawCommands {
+    uint Commands[];
+};
+
+layout(std430, set = 0, binding = 3) buffer DrawCount {
+    uint Count;
+};
+
+layout(set = 0, binding = 4) uniform GpuCullCamera {
+    mat4 ViewProj;
+    mat4 View;
+    mat4 Proj;
+    vec4 FrustumPlanes[6];
+    // x,y = HZB mip 0 extent; z,w = reciprocal extent.
+    vec4 HzbSize;
+    uint EntityCount;
+    uint HzbMipCount;
+    uint EnableOcclusion;
+    uint _padding;
+} uCamera;
+
+layout(set = 0, binding = 5) uniform sampler2D uHzb;
+
+bool IsSphereInFrustum(vec3 center, float radius) {
+    for (int i = 0; i < 6; ++i) {
+        float distance =
+            dot(uCamera.FrustumPlanes[i].xyz, center) +
+            uCamera.FrustumPlanes[i].w;
+        if (distance < -radius) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Conservative HZB occlusion test for a world-space bounding sphere.
+//
+// Projects the view-space AABB that bounds the sphere, derives its screen-space
+// AABB, picks a mip level of roughly the same size and compares the nearest
+// depth of the box with the farthest occluder depth under that screen region.
+// Every approximation errs toward "visible", so this can only produce
+// false-visible results, never pop an object that is on screen.
+bool IsSphereOccluded(vec3 center, float radius) {
+    if (uCamera.EnableOcclusion == 0u || uCamera.HzbMipCount == 0u) {
+        return false;
+    }
+
+    vec4 viewCenter = uCamera.View * vec4(center, 1.0);
+
+    vec3 r = vec3(radius);
+    float minDepth = 1.0;
+    vec2 minUv = vec2(1.0);
+    vec2 maxUv = vec2(0.0);
+
+    for (int i = 0; i < 8; ++i) {
+        vec3 offset = vec3(((i & 1) != 0) ? r.x : -r.x,
+                           ((i & 2) != 0) ? r.y : -r.y,
+                           ((i & 4) != 0) ? r.z : -r.z);
+        vec4 clip = uCamera.Proj * vec4(viewCenter.xyz + offset, 1.0);
+        if (clip.w <= 1e-6) {
+            // The bounds cross the camera plane; the projection is undefined
+            // and the object may be beside the viewer. Keep it.
+            return false;
+        }
+
+        vec3 ndc = clip.xyz / clip.w;
+        minDepth = min(minDepth, ndc.z);
+
+        // The G-pass uses a negative-height viewport, so framebuffer v grows
+        // downward while ndc.y grows upward.
+        vec2 uv = ndc.xy * vec2(0.5, -0.5) + 0.5;
+        minUv = min(minUv, uv);
+        maxUv = max(maxUv, uv);
+    }
+
+    // Entirely off-screen: nothing in the HZB can occlude it, and the frustum
+    // test should have removed it already.
+    if (maxUv.x < 0.0 || maxUv.y < 0.0 || minUv.x > 1.0 || minUv.y > 1.0) {
+        return false;
+    }
+    minUv = clamp(minUv, vec2(0.0), vec2(1.0));
+    maxUv = clamp(maxUv, vec2(0.0), vec2(1.0));
+
+    vec2 extentPx = max((maxUv - minUv) * uCamera.HzbSize.xy, vec2(1.0));
+    float maxExtent = max(extentPx.x, extentPx.y);
+    float maxLevel = float(uCamera.HzbMipCount - 1u);
+    float level = clamp(floor(log2(maxExtent)) - 1.0, 0.0, maxLevel);
+
+    // Max of a few samples across the region: bilinear fetches from the
+    // max-hierarchy stay conservative.
+    float hzbMax = textureLod(uHzb, minUv, level).r;
+    hzbMax = max(hzbMax, textureLod(uHzb, vec2(maxUv.x, minUv.y), level).r);
+    hzbMax = max(hzbMax, textureLod(uHzb, vec2(minUv.x, maxUv.y), level).r);
+    hzbMax = max(hzbMax, textureLod(uHzb, maxUv, level).r);
+    hzbMax = max(hzbMax, textureLod(uHzb, (minUv + maxUv) * 0.5, level).r);
+
+    const float kBias = 1e-4;
+    return minDepth > hzbMax + kBias;
+}
+
+void main() {
+    uint entityIndex = gl_GlobalInvocationID.x;
+    if (entityIndex >= uCamera.EntityCount) {
+        return;
+    }
+
+    GpuEntity entity = Entities[entityIndex];
+
+    // Conservative world-space bounding sphere: scale by the longest model
+    // column so non-uniform transforms never under-cull.
+    float scale = max(max(length(entity.Model[0].xyz),
+                          length(entity.Model[1].xyz)),
+                      length(entity.Model[2].xyz));
+    vec3 worldCenter = vec3(entity.Model * vec4(entity.Bounds.xyz, 1.0));
+    float worldRadius = entity.Bounds.w * scale;
+
+    if (entity.MeshletCount == 0 ||
+        !IsSphereInFrustum(worldCenter, worldRadius) ||
+        IsSphereOccluded(worldCenter, worldRadius)) {
+        return;
+    }
+
+    uint slot = atomicAdd(Count, 1);
+
+    MeshDrawInstance instance;
+    instance.Model = entity.Model;
+    instance.TransposeInverseModel = entity.TransposeInverseModel;
+    instance.PrevModel = entity.PrevModel;
+    instance.MeshletCount = entity.MeshletCount;
+    instance.MaterialIndex = entity.MaterialIndex;
+    instance.MeshIndex = entity.MeshIndex;
+    instance._padding = 0;
+
+    Instances[slot] = instance;
+    // The task shader's local_size_x is 32, so the task workgroup count is
+    // ceil(meshletCount / 32), not the meshlet count itself.
+    Commands[slot * 3 + 0] = (entity.MeshletCount + 31u) / 32u;
+    Commands[slot * 3 + 1] = 1u;
+    Commands[slot * 3 + 2] = 1u;
+}

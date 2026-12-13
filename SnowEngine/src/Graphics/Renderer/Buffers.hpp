@@ -113,6 +113,8 @@ public:
 
     virtual void Update(const void *data, u32 offset, u32 size) = 0;
     virtual u32 GetSize() const = 0;
+    /** Raw pointer to the persistently mapped buffer memory. */
+    virtual const void *GetDataPointer() const = 0;
 
 protected:
     IndirectBufferImpl() = default;
@@ -239,6 +241,9 @@ public:
 
     u64 GetDeviceAddress() const { return mImpl->GetDeviceAddress(); }
 
+    /** Raw pointer to the persistently mapped buffer memory. */
+    const void *GetDataPointer() const { return mImpl->GetDataPointer(); }
+
     /**
      *@brief Returns the number of elements in the storage buffer.
      */
@@ -311,6 +316,9 @@ public:
     }
 
     void Update(const T *data, u32 index) { Update(data, index, 1); }
+
+    /** Raw pointer to the persistently mapped buffer memory. */
+    const void *GetDataPointer() const { return mImpl->GetDataPointer(); }
 
     u32 GetCount() const { return mCount; }
     u32 GetCapacity() const { return mCapacity; }

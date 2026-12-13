@@ -37,6 +37,17 @@ public:
     virtual const std::vector<std::shared_ptr<Image>> &
     GetDepthImages() const = 0;
 
+    /**
+     * @brief Waits for a specific frame's fence to be signaled.
+     *
+     * This is useful for reading back GPU-generated data before proceeding.
+     * Default implementation does nothing (for platforms without fence support).
+     */
+    virtual void WaitForFrame(u32 frameIndex) {}
+
+    /** @brief Returns the current frame-in-flight index (0 to maxFramesInFlight-1). */
+    virtual u32 GetCurrentFrameIndex() const = 0;
+
 protected:
     Surface() = default;
 };

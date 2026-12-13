@@ -170,57 +170,90 @@ b8 DrawMaterial(SnowEngine::Asset<SnowEngine::Material> &material) {
     return modified;
 }
 
+b8 DrawMaterialList(
+    std::vector<SnowEngine::Asset<SnowEngine::Material>> &materials) {
+    b8 modified = false;
+
+    for (u32 i = 0; i < materials.size(); ++i) {
+        auto &material = materials[i];
+        if (!material.IsValid()) {
+            continue;
+        }
+
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Text("Material %u (slot %u)", i, material->GetMaterialIndex());
+        if (ImGui::Button("Make Unique")) {
+            SnowEngine::Asset<SnowEngine::Material> clone =
+                SnowEngine::AssetLoader::DuplicateMaterial(material);
+            if (clone.IsValid()) {
+                material = clone;
+                modified = true;
+            }
+        }
+        DrawMaterial(material);
+        ImGui::PopID();
+    }
+
+    return modified;
+}
+
+u32 CountMaterialsInHierarchy(
+    const SnowEngine::Asset<SnowEngine::Model> &model) {
+    if (!model.IsValid()) {
+        return 0;
+    }
+
+    u32 count = static_cast<u32>(model->Materials().size());
+    for (const auto &child : model->Children()) {
+        count += CountMaterialsInHierarchy(child);
+    }
+    return count;
+}
+
+// glTF/GLB files are usually deeply nested (scene root, Blender root,
+// armature and mesh nodes), so materials can live several children down.
+// Walk the whole hierarchy instead of only the first level.
+b8 DrawModelMaterials(SnowEngine::Asset<SnowEngine::Model> &model) {
+    b8 modified = DrawMaterialList(model->Materials());
+
+    auto &children = model->Children();
+    for (u32 i = 0; i < children.size(); ++i) {
+        auto &child = children[i];
+        if (!child.IsValid() || CountMaterialsInHierarchy(child) == 0) {
+            continue;
+        }
+
+        ImGui::PushID(static_cast<int>(i));
+        std::string label = "Child Model " + std::to_string(i + 1);
+        label += " (" + std::to_string(CountMaterialsInHierarchy(child)) +
+                 " materials)";
+        // Every header drawn here leads to at least one material, so open
+        // them by default to make nested glTF materials visible right away.
+        if (ImGui::CollapsingHeader(label.c_str(),
+                                    ImGuiTreeNodeFlags_DefaultOpen)) {
+            modified |= DrawModelMaterials(child);
+        }
+        ImGui::PopID();
+    }
+
+    return modified;
+}
+
 template <>
 b8 DrawComponent(SnowEngine::Entity entity,
                  SnowEngine::ModelComponent &component) {
     b8 modified = false;
 
     if (ImGui::CollapsingHeader("Model")) {
-        if (ImGui::CollapsingHeader("Materials")) {
-            auto &materials = component.Model->Materials();
-            for (u32 i = 0; i < materials.size(); ++i) {
-                ImGui::PushID(static_cast<int>(i));
-                ImGui::Text("Material %u (slot %u)", i,
-                            materials[i]->GetMaterialIndex());
-                if (ImGui::Button("Make Unique")) {
-                    SnowEngine::Asset<SnowEngine::Material> clone =
-                        SnowEngine::AssetLoader::DuplicateMaterial(
-                            materials[i]);
-                    if (clone.IsValid()) {
-                        materials[i] = clone;
-                        modified = true;
-                    }
-                }
-                DrawMaterial(materials[i]);
-                ImGui::PopID();
+        if (!component.Model.IsValid()) {
+            ImGui::TextDisabled("Model could not be loaded: %s",
+                                component.Path.c_str());
+        } else if (ImGui::CollapsingHeader("Materials")) {
+            if (CountMaterialsInHierarchy(component.Model) == 0) {
+                ImGui::TextDisabled("No materials found in this model.");
+            } else {
+                modified |= DrawModelMaterials(component.Model);
             }
-        }
-
-        u32 childIndex = 0;
-        for (auto &child : component.Model->Children()) {
-            ImGui::PushID(childIndex++);
-            if (ImGui::CollapsingHeader(
-                    ("Child Model " + std::to_string(childIndex)).c_str())) {
-
-                auto &childMaterials = child->Materials();
-                for (u32 i = 0; i < childMaterials.size(); ++i) {
-                    ImGui::PushID(static_cast<int>(i));
-                    ImGui::Text("Material %u (slot %u)", i,
-                                childMaterials[i]->GetMaterialIndex());
-                    if (ImGui::Button("Make Unique")) {
-                        SnowEngine::Asset<SnowEngine::Material> clone =
-                            SnowEngine::AssetLoader::DuplicateMaterial(
-                                childMaterials[i]);
-                        if (clone.IsValid()) {
-                            childMaterials[i] = clone;
-                            modified = true;
-                        }
-                    }
-                    DrawMaterial(childMaterials[i]);
-                    ImGui::PopID();
-                }
-            }
-            ImGui::PopID();
         }
     }
 

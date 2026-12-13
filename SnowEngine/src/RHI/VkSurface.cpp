@@ -83,6 +83,15 @@ u32 VkSurface::AcquireNextImage() {
     return imageIndex;
 }
 
+void VkSurface::WaitForFrame(u32 frameIndex) {
+    if (frameIndex >= mInFlightFences.size()) {
+        return;
+    }
+    vkWaitForFences(mCore->GetDevice(), 1, &mInFlightFences[frameIndex],
+                    VK_TRUE, UINT64_MAX);
+    vkResetFences(mCore->GetDevice(), 1, &mInFlightFences[frameIndex]);
+}
+
 void VkSurface::SubmitCommandBuffer(
     const std::shared_ptr<CommandBuffer> &commandBuffer) {
     ::VkCommandBuffer commandBuffers[] = {

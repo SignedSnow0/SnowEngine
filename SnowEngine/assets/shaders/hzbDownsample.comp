@@ -1,0 +1,33 @@
+#version 460
+
+// Builds one HZB mip level: every destination texel stores the maximum depth
+// of the 2x2 source texels under it. Mip 0 reads the full-resolution depth
+// prepass; later mips read the previous HZB level. Storing the farthest depth
+// keeps the hierarchy conservative for occlusion tests: an object is culled
+// only when its nearest depth is behind every occluder in the covered region.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D uSource;
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D uDest;
+
+void main() {
+    ivec2 dstSize = imageSize(uDest);
+    ivec2 dst = ivec2(gl_GlobalInvocationID.xy);
+    if (dst.x >= dstSize.x || dst.y >= dstSize.y) {
+        return;
+    }
+
+    ivec2 srcSize = textureSize(uSource, 0);
+    ivec2 base = dst * 2;
+
+    float maxDepth = 0.0;
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            ivec2 src = min(base + ivec2(x, y), srcSize - 1);
+            maxDepth = max(maxDepth, texelFetch(uSource, src, 0).r);
+        }
+    }
+
+    imageStore(uDest, dst, vec4(maxDepth));
+}

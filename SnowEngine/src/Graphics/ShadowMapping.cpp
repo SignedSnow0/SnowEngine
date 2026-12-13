@@ -10,6 +10,8 @@
 #include "Core/Components.h"
 #include "Core/ICamera.h"
 #include "Core/Scene.h"
+#include "Graphics/GpuCulling.h"
+#include "Graphics/GpuScene.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/MeshManager.h"
 #include "Graphics/Model.h"
@@ -29,6 +31,10 @@ struct ShadowMeshPush {
 void ShadowMapping::EnsureCapacity(u32 frameIndex, u32 imageCount,
                                    u32 drawCount) {
     mShadowDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount);
+    EnsureResources(frameIndex, imageCount);
+}
+
+void ShadowMapping::EnsureResources(u32 frameIndex, u32 imageCount) {
     if (mTaskCameraBuffers.size() < imageCount) {
         mTaskCameraBuffers.resize(imageCount);
     }
@@ -86,60 +92,74 @@ ImageSampler *ShadowMapping::GetShadowSampler() const {
 void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const std::shared_ptr<Scene> &scene,
                            const std::shared_ptr<ICamera> &camera,
-                           const DirectionalLight &light, Image *shadowMap) {
+                           const DirectionalLight &light, Image *shadowMap,
+                           GpuScene *gpuScene, GpuCulling *gpuCulling) {
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
-    struct ShadowDrawItem {
-        Asset<Mesh> mesh;
-        mat4 model;
-        mat4 transposeInverse;
-    };
-    std::vector<ShadowDrawItem> draws;
-    scene->ForEach<TransformComponent, ModelComponent>(
-        [&](Entity entity, const TransformComponent &transform,
-            const ModelComponent &model) {
-            const mat4 currentModel = transform.Model();
-            const mat4 transposeInverse =
-                glm::transpose(glm::inverse(currentModel));
-            auto meshes = ModelVisitor::TraverseModel<Asset<Mesh>>(
-                model.Model,
-                [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
-                    return m->Meshes();
-                });
-            for (const auto &mesh : meshes) {
-                draws.push_back({mesh, currentModel, transposeInverse});
-            }
-        });
+    mCascadeData = GetCascadeData(camera, light);
 
-    if (draws.empty()) {
-        mCascadeData = GetCascadeData(camera, light);
+    if (!scene) {
         return;
     }
 
-    u32 drawCount = static_cast<u32>(draws.size());
-    EnsureCapacity(frameIndex, imageCount, drawCount);
+    const b8 useGpuCulling = gpuCulling != nullptr && gpuScene != nullptr;
+    u32 cpuDrawCount = 0;
 
-    std::vector<MeshDrawInstance> instances(drawCount);
-    std::vector<MeshTasksIndirectCommand> commands(drawCount);
-    for (u32 i = 0; i < drawCount; i++) {
-        instances[i].Model = draws[i].model;
-        instances[i].TransposeInverseModel = draws[i].transposeInverse;
-        instances[i].PrevModel = draws[i].model;
-        instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
-        instances[i].MaterialIndex = 0;
-        instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
-        instances[i]._padding = 0;
-        commands[i].GroupCountX = draws[i].mesh->GetMeshletCount();
-        commands[i].GroupCountY = 1;
-        commands[i].GroupCountZ = 1;
+    if (!useGpuCulling) {
+        // CPU fallback: flatten the scene and build one full draw list shared
+        // by every cascade.
+        struct ShadowDrawItem {
+            Asset<Mesh> mesh;
+            mat4 model;
+            mat4 transposeInverse;
+        };
+        std::vector<ShadowDrawItem> draws;
+        scene->ForEach<TransformComponent, ModelComponent>(
+            [&](Entity entity, const TransformComponent &transform,
+                const ModelComponent &model) {
+                const mat4 currentModel = transform.Model();
+                const mat4 transposeInverse =
+                    glm::transpose(glm::inverse(currentModel));
+                auto meshes = ModelVisitor::TraverseModel<Asset<Mesh>>(
+                    model.Model,
+                    [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
+                        return m->Meshes();
+                    });
+                for (const auto &mesh : meshes) {
+                    draws.push_back({mesh, currentModel, transposeInverse});
+                }
+            });
+
+        cpuDrawCount = static_cast<u32>(draws.size());
+        EnsureCapacity(frameIndex, imageCount, cpuDrawCount);
+
+        if (cpuDrawCount > 0) {
+            std::vector<MeshDrawInstance> instances(cpuDrawCount);
+            std::vector<MeshTasksIndirectCommand> commands(cpuDrawCount);
+            for (u32 i = 0; i < cpuDrawCount; i++) {
+                instances[i].Model = draws[i].model;
+                instances[i].TransposeInverseModel = draws[i].transposeInverse;
+                instances[i].PrevModel = draws[i].model;
+                instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
+                instances[i].MaterialIndex = 0;
+                instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
+                instances[i]._padding = 0;
+                commands[i].GroupCountX =
+                    (draws[i].mesh->GetMeshletCount() + 31) / 32;
+                commands[i].GroupCountY = 1;
+                commands[i].GroupCountZ = 1;
+            }
+            mShadowDrawBuffers.GetInstance(frameIndex)
+                ->Update(instances.data(), 0, cpuDrawCount);
+            mShadowDrawBuffers.GetIndirect(frameIndex)
+                ->Update(commands.data(), 0, cpuDrawCount);
+        }
+    } else {
+        // The GPU scene was uploaded once for the frame; only per-cascade
+        // resources (UBOs, descriptor sets) are needed here.
+        EnsureResources(frameIndex, imageCount);
     }
-    mShadowDrawBuffers.GetInstance(frameIndex)
-        ->Update(instances.data(), 0, drawCount);
-    mShadowDrawBuffers.GetIndirect(frameIndex)
-        ->Update(commands.data(), 0, drawCount);
-
-    mCascadeData = GetCascadeData(camera, light);
 
     StorageBuffer<MeshBufferAddresses> *meshAddresses =
         MeshManager::Get().GetAddressBuffer();
@@ -155,11 +175,35 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         };
         mTaskCameraBuffers[frameIndex][cascadeIndex]->Update(&taskCamera);
 
+        StorageBuffer<MeshDrawInstance> *instances = nullptr;
+        IndirectBuffer<MeshTasksIndirectCommand> *indirect = nullptr;
+        IndirectBuffer<u32> *drawCount = nullptr;
+
+        if (useGpuCulling) {
+            u32 viewIndex = GpuCulling::kFirstCascadeView + cascadeIndex;
+            gpuCulling->Record(commandBuffer, viewIndex, frameIndex,
+                               lightSpaceMatrix, mat4(1.0f), mat4(1.0f),
+                               taskCamera.FrustumPlanes, *gpuScene,
+                               gpuScene->GetEntityCount(), nullptr, {0, 0},
+                               0, false);
+            instances = gpuCulling->GetDrawInstances(viewIndex, frameIndex);
+            indirect = gpuCulling->GetIndirect(viewIndex, frameIndex);
+            drawCount = gpuCulling->GetDrawCount(viewIndex, frameIndex);
+            if (!instances || !indirect || !drawCount) {
+                continue;
+            }
+        } else {
+            instances = mShadowDrawBuffers.GetInstance(frameIndex);
+            indirect = mShadowDrawBuffers.GetIndirect(frameIndex);
+            if (cpuDrawCount == 0) {
+                continue;
+            }
+        }
+
         const std::shared_ptr<DescriptorSet> &descriptorSet =
             mDescriptorSets[cascadeIndex];
-        descriptorSet->BindStorageBuffer(
-            "DrawInstances", mShadowDrawBuffers.GetInstance(frameIndex),
-            frameIndex);
+        descriptorSet->BindStorageBuffer("DrawInstances", instances,
+                                         frameIndex);
         if (meshAddresses) {
             descriptorSet->BindStorageBuffer("MeshAddresses", meshAddresses,
                                              frameIndex);
@@ -167,6 +211,18 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         descriptorSet->BindUniformBuffer(
             "TaskCamera", mTaskCameraBuffers[frameIndex][cascadeIndex].get(),
             frameIndex);
+
+        // The task shader always records exact meshlet/vertex counters into
+        // binding 17, so it must point at this cascade's count buffer under
+        // GPU culling or at a throwaway buffer on the CPU path.
+        if (useGpuCulling) {
+            descriptorSet->BindIndirectBuffer(17, drawCount, frameIndex);
+        } else if (gpuCulling) {
+            if (auto *fallbackStats = gpuCulling->GetFallbackStats(frameIndex)) {
+                descriptorSet->BindIndirectBuffer(17, fallbackStats,
+                                                  frameIndex);
+            }
+        }
 
         mShadowPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
                                            frameIndex);
@@ -187,8 +243,12 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
             },
             {mResolution, mResolution}, {0, 0});
 
-        commandBuffer->DrawMeshTasksIndirect(
-            *mShadowDrawBuffers.GetIndirect(frameIndex), drawCount, 0);
+        if (useGpuCulling) {
+            commandBuffer->DrawMeshTasksIndirectCount(
+                *indirect, indirect->GetCapacity(), *drawCount);
+        } else {
+            commandBuffer->DrawMeshTasksIndirect(*indirect, cpuDrawCount, 0);
+        }
 
         commandBuffer->EndRendering();
         commandBuffer->EndDebugLabel();

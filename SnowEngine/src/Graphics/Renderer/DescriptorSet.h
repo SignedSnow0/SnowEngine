@@ -80,6 +80,27 @@ public:
                           countElements * sizeof(T));
     }
 
+    /**
+     * @brief Binds an indirect buffer as a writable/readable storage buffer.
+     *
+     * Indirect buffers carry the storage usage flag, so GPU code can write
+     * them (for example GPU-generated draw commands and draw counts).
+     */
+    template <typename T>
+    void BindIndirectBuffer(u32 binding, const IndirectBuffer<T> *buffer,
+                            u32 frameIndex) const {
+        BindIndirectBuffer(binding, buffer->mImpl.get(), frameIndex, 0,
+                           buffer->GetCapacity() * sizeof(T));
+    }
+
+    template <typename T>
+    void BindIndirectBuffer(const std::string &binding,
+                            const IndirectBuffer<T> *buffer,
+                            u32 frameIndex) const {
+        BindIndirectBuffer(binding, buffer->mImpl.get(), frameIndex, 0,
+                           buffer->GetCapacity() * sizeof(T));
+    }
+
     virtual void
     BindTexture(u32 binding, Texture *texture, u32 frameIndex,
                 ImageLayout layout = ImageLayout::Undefined,

@@ -19,6 +19,8 @@ class Pipeline;
 class DescriptorSet;
 class Image;
 class ImageSampler;
+class GpuScene;
+class GpuCulling;
 struct Camera;
 
 struct CascadeData {
@@ -31,10 +33,20 @@ class ShadowMapping {
 public:
     ShadowMapping(u32 resolution, u32 cascadeCount);
 
+    /**
+     * @brief Renders every shadow cascade.
+     *
+     * When @p gpuCulling and @p gpuScene are non-null, each cascade records
+     * its own frustum cull against the shared GPU scene and draws the
+     * compacted indirect command list. Otherwise the CPU builds a full
+     * per-cascade draw list (debug fallback).
+     */
     void Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 const std::shared_ptr<Scene> &scene,
                 const std::shared_ptr<ICamera> &camera,
-                const DirectionalLight &light, Image *shadowMap);
+                const DirectionalLight &light, Image *shadowMap,
+                GpuScene *gpuScene = nullptr,
+                GpuCulling *gpuCulling = nullptr);
 
     ImageSampler *GetShadowSampler() const;
     u32 GetResolution() const { return mResolution; }
@@ -52,6 +64,7 @@ private:
     CascadeData GetCascadeData(const std::shared_ptr<ICamera> &camera,
                                const DirectionalLight &light);
     void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 drawCount);
+    void EnsureResources(u32 frameIndex, u32 imageCount);
 
     std::unique_ptr<Pipeline> mShadowPipeline;
 

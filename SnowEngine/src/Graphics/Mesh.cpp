@@ -1,5 +1,6 @@
 #include "Mesh.h"
 
+#include <limits>
 #include <meshoptimizer.h>
 
 #include "Graphics/MeshManager.h"
@@ -83,6 +84,18 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
         OptimizeMesh(const_cast<Vertex *>(vertices), vertexCount,
                      const_cast<u32 *>(indices), indexCount);
 
+    // Union of the meshlet bounding spheres: the enclosing sphere of their
+    // axis-aligned extent, used for entity-level frustum culling.
+    if (!meshletData.bounds.empty()) {
+        vec3 bMin(std::numeric_limits<f32>::max());
+        vec3 bMax(std::numeric_limits<f32>::lowest());
+        for (const MeshletBound &bound : meshletData.bounds) {
+            bMin = glm::min(bMin, bound.center - bound.radius);
+            bMax = glm::max(bMax, bound.center + bound.radius);
+        }
+        mBounds = vec4((bMin + bMax) * 0.5f, glm::length(bMax - bMin) * 0.5f);
+    }
+
     auto geometryPool = MeshManager::Get().GetGeometryPool();
 
     auto vertexBuffer =
@@ -124,6 +137,10 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
 
 u32 Mesh::GetMeshletCount() const {
     return MeshManager::Get().GetMeshletCount(mMeshIndex);
+}
+
+u32 Mesh::GetMeshletVertexCount() const {
+    return MeshManager::Get().GetMeshletVertexCount(mMeshIndex);
 }
 
 u32 Mesh::GetVertexCount() const {

@@ -122,5 +122,6 @@ public:
 
     void Update(const void *data, u32 offset, u32 size) override;
     u32 GetSize() const override { return static_cast<u32>(mSize); }
+    const void *GetDataPointer() const override { return GetMappedData(); }
 };
 } // namespace SnowEngine::Vulkan

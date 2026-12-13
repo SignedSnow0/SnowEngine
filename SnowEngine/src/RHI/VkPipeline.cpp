@@ -368,10 +368,8 @@ void VkPipeline::CreateGraphicsPipeline(
                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
 
-    u32 blendAttachmentCount = 1;
-    if (!renderPass && !formats.ColorFormats.empty()) {
-        blendAttachmentCount = static_cast<u32>(formats.ColorFormats.size());
-    }
+    u32 blendAttachmentCount =
+        renderPass ? 1u : static_cast<u32>(formats.ColorFormats.size());
     std::vector<VkPipelineColorBlendAttachmentState> colorBlendAttachments(
         blendAttachmentCount, colorBlendAttachment);
 

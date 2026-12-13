@@ -4,10 +4,13 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Core/AssetPool.hpp"
 #include "Core/IEvent.hpp"
 #include "Core/ILayer.h"
 #include "Core/Types.h"
 #include "Graphics/GlobalIllumination.h"
+#include "Graphics/GpuCulling.h"
+#include "Graphics/GpuScene.h"
 #include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Mesh.h"
@@ -57,6 +60,41 @@ struct CompositeSettings {
     ivec3 ShowAOMetalnessRoughness{1, 1, 1};
 };
 
+/**
+ * @brief Statistics for GPU-driven rendering.
+ *
+ * Tracks total vs actually drawn vertices, instances, and meshlets
+ * across different render passes (main view, prepass, shadow cascades).
+ */
+struct RenderStats {
+    struct PassStats {
+        u32 TotalVertices{0};
+        u32 DrawnVertices{0};
+        u32 TotalInstances{0};
+        u32 DrawnInstances{0};
+        u32 TotalMeshlets{0};
+        u32 DrawnMeshlets{0};
+        u32 DrawCalls{0};
+        f32 CullingTimeMs{0.0f};
+        /** False until a completed GPU submission provided counters for this
+         *  pass, or when the pass is currently disabled. */
+        bool Valid{false};
+        bool IsValid() const { return Valid; }
+    };
+
+    PassStats MainView;
+    PassStats Prepass;
+    PassStats Shadows;
+
+    /** Total across all passes for the frame. */
+    u32 TotalVerticesDrawn{0};
+    u32 TotalInstancesDrawn{0};
+    u32 TotalMeshletsDrawn{0};
+
+    /** Cumulative time spent culling across all view slots. */
+    f32 TotalCullingTimeMs{0.0f};
+};
+
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 
 class Graphics : public ILayer {
@@ -93,6 +131,34 @@ public:
 
     ShadowMapping *GetShadowMapping() { return &mShadowMapping; }
     LightManager &GetLightManager() { return mLightManager; }
+
+    /** Get rendering statistics (vertices/instances vs drawn counts). */
+    const RenderStats &GetRenderStats() const { return mRenderStats; }
+    void ResetRenderStats();
+
+    /**
+     * @brief Collects the exact counters of the last completed submission that
+     *        used @p frameIndex.
+     *
+     * Must be called at the start of a frame, after the swapchain image slot
+     * has been re-acquired (which guarantees the previous submission using it
+     * has completed) and before this frame's cull dispatches zero the
+     * counters. Statistics are therefore one use of the slot old, which is
+     * invisible at normal frame rates.
+     */
+    void CollectRenderStats(u32 frameIndex);
+
+    /** Toggles GPU draw-list generation; false falls back to the CPU
+     *  draw-list path (useful for debugging culling results). */
+    b8 IsGpuCullingEnabled() const { return mUseGpuCulling; }
+    void SetGpuCullingEnabled(b8 enabled) { mUseGpuCulling = enabled; }
+
+    /** Toggles HZB occlusion culling for the main view (requires GPU
+     *  culling). Shadow cascades stay frustum-culled. */
+    b8 IsOcclusionCullingEnabled() const { return mUseOcclusionCulling; }
+    void SetOcclusionCullingEnabled(b8 enabled) {
+        mUseOcclusionCulling = enabled;
+    }
 
     virtual void OnAttach() override;
     virtual void OnDetach() override;
@@ -134,6 +200,18 @@ private:
     ResourceHandle mGMetallicRoughnessAoHandle;
     ResourceHandle mGEmissiveHandle;
 
+    // Depth prepass + HZB occlusion resources.
+    ResourceHandle mPrepassDepthHandle;
+    ResourceHandle mHzbHandle;
+    uvec2 mHzbExtent{0, 0};
+    u32 mHzbMipCount{1};
+    Asset<Pipeline> mPrepassPipeline;
+    std::shared_ptr<ComputePipeline> mHzbPipeline;
+    std::shared_ptr<DescriptorSet> mPrepassDescriptorSet;
+    std::vector<std::shared_ptr<DescriptorSet>> mHzbDescriptorSets;
+    std::vector<std::shared_ptr<Texture>> mPrepassDepthTextures;
+    std::vector<std::shared_ptr<Texture>> mHzbTextures;
+
     mat4 mPrevViewProj{1.0f};
     mat4 mCurrentViewProj{1.0f};
     b8 mHasPrevFrame{false};
@@ -155,6 +233,24 @@ private:
     std::vector<std::shared_ptr<Texture>> mShadowMapTextures;
     std::vector<std::unique_ptr<UniformBuffer<CascadeData>>>
         mCascadeDataUniformBuffers;
+
+    GpuScene mGpuScene;
+    GpuCulling mGpuCulling;
+    b8 mUseGpuCulling{true};
+    b8 mUseOcclusionCulling{true};
+
+    // Cached total counts computed from GPU scene before render
+    u32 mTotalVertexCount{0};
+    u32 mTotalInstanceCount{0};
+    u32 mTotalMeshletCount{0};
+
+    // Scene totals paired with the image slot whose counters describe them.
+    std::vector<u32> mSlotTotalVertices;
+    std::vector<u32> mSlotTotalInstances;
+    std::vector<u32> mSlotTotalMeshlets;
+    std::vector<b8> mSlotHasStats;
+
+    RenderStats mRenderStats;
 
     LightManager mLightManager;
     std::shared_ptr<ICamera> mCamera{nullptr};
