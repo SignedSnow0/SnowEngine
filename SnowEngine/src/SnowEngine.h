@@ -1,8 +1,14 @@
 #pragma once
 
+#include "Assets/AssetImporter.h"
+#include "Assets/AssetManifest.h"
+#include "Assets/MaterialManifest.h"
+#include "Assets/ModelManifest.h"
+
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
+#include "Core/FileUtils.h"
 #include "Core/ICamera.h"
 #include "Core/ILayer.h"
 #include "Core/Logger.h"

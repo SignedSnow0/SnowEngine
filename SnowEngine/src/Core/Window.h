@@ -1,6 +1,8 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
+#include <vector>
 
 #include "Core/Types.h"
 
@@ -24,6 +26,10 @@ public:
     vec2 GetMouseScroll();
     GLFWwindow *NativeWindow() const { return mWindow; }
 
+    /** Paths dropped from the OS since the last call. The window clears the
+     *  list before returning it. */
+    std::vector<std::filesystem::path> TakeDroppedFiles();
+
     void SetMaximized(b8 maximized);
     void SetShouldClose(b8 shouldClose);
     void SetPos(i32 x, i32 y);
@@ -40,8 +46,11 @@ private:
     static void OnMouseButton(GLFWwindow *window, i32 button, i32 action,
                               i32 mods);
     static void OnMouseScroll(GLFWwindow *window, f64 xoffset, f64 yoffset);
+    static void OnFileDrop(GLFWwindow *window, i32 count, const char **paths);
 
     GLFWwindow *mWindow{nullptr};
+
+    std::vector<std::filesystem::path> mDroppedFiles;
 
     vec2 mLastMousePos{0.0f, 0.0f};
     vec2 mMouseDelta{0.0f, 0.0f};

@@ -18,6 +18,7 @@ Window::Window(const std::string &title, u32 width, u32 height, b8 resizable,
     glfwSetCursorPosCallback(mWindow, OnMouseMove);
     glfwSetMouseButtonCallback(mWindow, OnMouseButton);
     glfwSetScrollCallback(mWindow, OnMouseScroll);
+    glfwSetDropCallback(mWindow, OnFileDrop);
 
     if (fullscreen) {
         glfwMaximizeWindow(mWindow);
@@ -70,6 +71,12 @@ b8 Window::IsMouseButtonPressed(i32 button) const {
 vec2 Window::GetMouseDelta() { return mMouseDelta; }
 
 vec2 Window::GetMouseScroll() { return mMouseScroll; }
+
+std::vector<std::filesystem::path> Window::TakeDroppedFiles() {
+    std::vector<std::filesystem::path> files = std::move(mDroppedFiles);
+    mDroppedFiles.clear();
+    return files;
+}
 
 void Window::SetMaximized(b8 maximized) {
     if (maximized) {
@@ -132,5 +139,19 @@ void Window::OnMouseScroll(GLFWwindow *window, f64 xoffset, f64 yoffset) {
 
     win->mMouseScroll.x = static_cast<f32>(xoffset);
     win->mMouseScroll.y = static_cast<f32>(yoffset);
+}
+
+void Window::OnFileDrop(GLFWwindow *window, i32 count, const char **paths) {
+    Window *win =
+        static_cast<SnowEngine::Window *>(glfwGetWindowUserPointer(window));
+    if (!win) {
+        return;
+    }
+
+    for (i32 i = 0; i < count; ++i) {
+        if (paths[i]) {
+            win->mDroppedFiles.emplace_back(paths[i]);
+        }
+    }
 }
 } // namespace SnowEngine

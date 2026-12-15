@@ -25,9 +25,22 @@ struct Camera;
 
 struct CascadeData {
     mat4 lightSpaceMatrices[4];
-    vec4 splitDepths[4];
-    float cascadeWorldSize[4];
+    /**
+     * Per-cascade parameters. All four floats describe one cascade, which
+     * keeps the struct std140-compatible (a float[4] would have a 16-byte
+     * stride in the shader and no longer match sizeof(CascadeData)).
+     *
+     * x = far split depth in view space (negative, metres)
+     * y = orthographic width covered by the cascade (2 * radius, metres)
+     * z = light-space depth range (zFar - zNear, metres)
+     * w = shadow map resolution (texels per axis)
+     */
+    vec4 cascadeParams[4];
 };
+static_assert(sizeof(mat4) == 64 && sizeof(vec4) == 16,
+              "GLM types must stay tightly packed for std140 layouts");
+static_assert(sizeof(CascadeData) == 320,
+              "CascadeData must match the std140 layout in pbrDeferred.comp");
 
 class ShadowMapping {
 public:
@@ -62,7 +75,10 @@ private:
     GetFrustumCornersWorldSpace(const std::shared_ptr<ICamera> &camera,
                                 f32 nearPlane, f32 farPlane);
     CascadeData GetCascadeData(const std::shared_ptr<ICamera> &camera,
-                               const DirectionalLight &light);
+                               const DirectionalLight &light,
+                               const vec3 &sceneCenter, f32 sceneRadius);
+    b8 ComputeSceneBounds(const std::shared_ptr<Scene> &scene,
+                          vec3 &sceneCenter, f32 &sceneRadius) const;
     void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 drawCount);
     void EnsureResources(u32 frameIndex, u32 imageCount);
 

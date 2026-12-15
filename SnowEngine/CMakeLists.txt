@@ -1,3 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+
 project(SnowEngine)
 
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
@@ -6,7 +8,6 @@ set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(external/assimp)
-add_subdirectory(external/glfw)
 add_subdirectory(external/meshoptimizer)
 add_subdirectory(external/yaml-cpp)
 
@@ -18,18 +19,6 @@ add_library(${PROJECT_NAME} STATIC
     ${SRC_FILES}
 
     "$ENV{VULKAN_SDK}/Include/Volk/volk.c"
-
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui_demo.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui_draw.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui_tables.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/imgui_widgets.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_vulkan.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui/backends/imgui_impl_glfw.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imguizmo/src/ImGuizmo.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/nfd_common.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/nfd_win.cpp"
 )
 
 set(VULKAN_LIBRARIES "$ENV{VULKAN_SDK}/Lib/vulkan-1.lib"
@@ -45,7 +34,6 @@ set(VULKAN_LIBRARIES "$ENV{VULKAN_SDK}/Lib/vulkan-1.lib"
 
 target_link_libraries(${PROJECT_NAME}
     PUBLIC
-    glfw
     meshoptimizer
     assimp::assimp
     yaml-cpp::yaml-cpp
@@ -58,19 +46,14 @@ target_compile_definitions(${PROJECT_NAME}
     PUBLIC
     GLM_FORCE_DEPTH_ZERO_TO_ONE
     VK_NO_PROTOTYPES
-    IMGUI_IMPL_VULKAN_USE_VOLK
 )
 
 target_include_directories(${PROJECT_NAME}
     PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/glfw/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imgui"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/glm"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/stb"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/entt/single_include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/imguizmo/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/external/nativefiledialog/src/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/meshoptimizer/src"
     "$ENV{VULKAN_SDK}/Include"
     "$ENV{VULKAN_SDK}/Include/Volk"

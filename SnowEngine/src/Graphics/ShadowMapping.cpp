@@ -1,7 +1,9 @@
 #include "ShadowMapping.h"
 
+#include <cmath>
 #include <cstddef>
 #include <functional>
+#include <limits>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -97,7 +99,12 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
     u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
 
-    mCascadeData = GetCascadeData(camera, light);
+    vec3 sceneCenter(0.0f);
+    f32 sceneRadius = 0.0f;
+    if (scene) {
+        ComputeSceneBounds(scene, sceneCenter, sceneRadius);
+    }
+    mCascadeData = GetCascadeData(camera, light, sceneCenter, sceneRadius);
 
     if (!scene) {
         return;
@@ -308,29 +315,25 @@ std::vector<vec3> ShadowMapping::GetFrustumCornersWorldSpace(
 
 CascadeData
 ShadowMapping::GetCascadeData(const std::shared_ptr<ICamera> &camera,
-                              const DirectionalLight &light) {
+                              const DirectionalLight &light,
+                              const vec3 &sceneCenter, f32 sceneRadius) {
     CascadeData cascades;
 
-    f32 farClip = camera->GetFarPlane();
-    f32 nearClip = camera->GetNearPlane();
-    f32 clipRange = farClip - nearClip;
+    const f32 nearClip = camera->GetNearPlane();
+    const f32 farClip = camera->GetFarPlane();
+    const f32 clipRange = farClip - nearClip;
 
-    f32 minZ = nearClip;
-    f32 maxZ = nearClip + clipRange;
+    const std::vector<f32> cascadeSplits = GetCascadeSplitDepths(camera);
+    const vec3 lightDir = glm::normalize(-light.Direction);
 
-    f32 range = maxZ - minZ;
-    f32 ratio = maxZ / minZ;
-
-    std::vector<f32> cascadeSplits = GetCascadeSplitDepths(camera);
-
-    f32 lastSplitDist = 0.0;
+    f32 lastSplitDist = 0.0f;
     for (u32 i = 0; i < mCascadeCount; i++) {
-        f32 splitDist = cascadeSplits[i];
+        const f32 splitDist = cascadeSplits[i];
 
-        std::vector<vec3> frustumCorners =
+        const std::vector<vec3> frustumCorners =
             GetFrustumCornersWorldSpace(camera, splitDist, lastSplitDist);
 
-        glm::vec3 frustumCenter = glm::vec3(0.0f);
+        vec3 frustumCenter(0.0f);
         for (u32 j = 0; j < 8; j++) {
             frustumCenter += frustumCorners[j];
         }
@@ -338,34 +341,109 @@ ShadowMapping::GetCascadeData(const std::shared_ptr<ICamera> &camera,
 
         f32 radius = 0.0f;
         for (u32 j = 0; j < 8; j++) {
-            f32 distance = glm::length(frustumCorners[j] - frustumCenter);
-            radius = glm::max(radius, distance);
+            radius = glm::max(radius,
+                              glm::length(frustumCorners[j] - frustumCenter));
         }
         radius = std::ceil(radius * 16.0f) / 16.0f;
 
-        vec3 maxExtents = glm::vec3(radius);
-        vec3 minExtents = -maxExtents;
+        // Casters between the sun and the visible slice (roofs, ceilings,
+        // overhangs) must still be rasterised into the shadow map. Extend the
+        // light-space near plane towards the light until it covers the whole
+        // scene bounds. The light-space origin sits `radius` towards the sun
+        // from the cascade centre, so the depth range grows accordingly.
+        const f32 towardLight =
+            glm::dot(sceneCenter - frustumCenter, lightDir) + sceneRadius;
+        const f32 casterExtent =
+            sceneRadius > 0.0f ? glm::max(0.0f, towardLight - radius) : 0.0f;
+        const f32 lightDepthRange = 2.0f * radius + casterExtent;
 
-        vec3 lightDir = glm::normalize(-light.Direction);
+        // A sun exactly overhead makes the default up vector parallel to the
+        // view direction and produces a degenerate view matrix.
+        vec3 up(0.0f, 1.0f, 0.0f);
+        if (glm::abs(glm::dot(lightDir, up)) > 0.999f) {
+            up = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+
         mat4 lightView =
-            glm::lookAt(frustumCenter + lightDir * -minExtents.z, frustumCenter,
-                        glm::vec3(0.0f, 1.0f, 0.0f));
-        mat4 lightProjection =
-            glm::ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y,
-                       0.0f, maxExtents.z - minExtents.z);
+            glm::lookAt(frustumCenter + lightDir * radius, frustumCenter, up);
+
+        // Snap the light-space projection to whole shadow texels so it does
+        // not swim when the camera moves. The reference must be a world-fixed
+        // point (here the origin): the cascade centre always maps to the view
+        // centre, so snapping it would be a no-op.
+        if (mResolution > 0 && radius > 0.0f) {
+            const f32 texelSize =
+                (2.0f * radius) / static_cast<f32>(mResolution);
+            const vec4 originLightSpace =
+                lightView * vec4(0.0f, 0.0f, 0.0f, 1.0f);
+            const vec3 snapDelta(
+                std::floor(originLightSpace.x / texelSize) * texelSize -
+                    originLightSpace.x,
+                std::floor(originLightSpace.y / texelSize) * texelSize -
+                    originLightSpace.y,
+                0.0f);
+            lightView = glm::translate(mat4(1.0f), snapDelta) * lightView;
+        }
+
+        const mat4 lightProjection = glm::ortho(
+            -radius, radius, -radius, radius, -casterExtent, 2.0f * radius);
 
         cascades.lightSpaceMatrices[i] = lightProjection * lightView;
-        cascades.cascadeWorldSize[i] = 2.0f * radius;
+        cascades.cascadeParams[i] =
+            vec4((nearClip + splitDist * clipRange) * -1.0f, 2.0f * radius,
+                 lightDepthRange, static_cast<f32>(mResolution));
 
-        cascades.splitDepths[i].x =
-            (camera->GetNearPlane() + splitDist * clipRange) * -1.0f;
-        cascades.splitDepths[i].y = 0.0f;
-        cascades.splitDepths[i].z = 0.0f;
-        cascades.splitDepths[i].w = 0.0f;
-
-        lastSplitDist = cascadeSplits[i];
+        lastSplitDist = splitDist;
     }
 
     return cascades;
+}
+
+b8 ShadowMapping::ComputeSceneBounds(const std::shared_ptr<Scene> &scene,
+                                     vec3 &sceneCenter,
+                                     f32 &sceneRadius) const {
+    vec3 boundsMin(std::numeric_limits<f32>::max());
+    vec3 boundsMax(std::numeric_limits<f32>::lowest());
+    b8 hasBounds = false;
+
+    scene->ForEach<TransformComponent, ModelComponent>(
+        [&](Entity entity, const TransformComponent &transform,
+            const ModelComponent &model) {
+            (void)entity;
+            const mat4 currentModel = transform.Model();
+            auto meshes = ModelVisitor::TraverseModel<Asset<Mesh>>(
+                model.Model,
+                [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
+                    return m->Meshes();
+                });
+            for (const auto &mesh : meshes) {
+                const vec4 localBounds = mesh->GetBounds();
+                if (localBounds.w <= 0.0f) {
+                    continue;
+                }
+
+                const vec3 worldCenter =
+                    vec3(currentModel * vec4(vec3(localBounds), 1.0f));
+                // Longest model column so non-uniform scales never
+                // under-estimate the world-space radius.
+                const f32 scale =
+                    glm::max(glm::length(vec3(currentModel[0])),
+                             glm::max(glm::length(vec3(currentModel[1])),
+                                      glm::length(vec3(currentModel[2]))));
+                const vec3 extent(localBounds.w * scale);
+
+                boundsMin = glm::min(boundsMin, worldCenter - extent);
+                boundsMax = glm::max(boundsMax, worldCenter + extent);
+                hasBounds = true;
+            }
+        });
+
+    if (!hasBounds) {
+        return false;
+    }
+
+    sceneCenter = (boundsMin + boundsMax) * 0.5f;
+    sceneRadius = glm::length((boundsMax - boundsMin) * 0.5f);
+    return true;
 }
 } // namespace SnowEngine

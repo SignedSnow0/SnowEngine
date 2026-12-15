@@ -48,12 +48,13 @@ layout(std430, set = 0, binding = 3) readonly buffer SpotLights {
     SpotLight spotLights[];
 };
 
-layout(set = 0, binding = 4) uniform sampler2DArray uShadowMap;
+layout(set = 0, binding = 4) uniform sampler2DArrayShadow uShadowMap;
 
 layout(set = 0, binding = 5) uniform CascadeData {
     mat4 LightSpaceMatrices[CASCADE_COUNT];
-    vec4 SplitDepths[CASCADE_COUNT];
-    float CascadeWorldSize[CASCADE_COUNT];
+    // x = far split depth in view space (negative), y = orthographic width
+    // (metres), z = light-space depth range (metres), w = resolution.
+    vec4 CascadeParams[CASCADE_COUNT];
 } uCascades;
 
 layout(set = 0, binding = 6) uniform LightCounts {
@@ -210,37 +211,45 @@ vec3 ComputeSkyColor(vec2 uv) {
 float textureProj(vec4 shadowCoord, vec2 offset, uint cascadeIndex, float bias) {
     float shadow = 1.0;
 
-    if (shadowCoord.z > -1.0 && shadowCoord.z < 1.0) {
-        float dist = texture(uShadowMap, vec3(shadowCoord.st + offset, cascadeIndex)).r;
-        if (shadowCoord.w > 0 && dist < shadowCoord.z - bias) {
-            shadow = 0.3;
-        }
+    if (shadowCoord.w > 0.0 && shadowCoord.z > 0.0 && shadowCoord.z < 1.0) {
+        // Hardware depth comparison (sampler compare op: LESS_OR_EQUAL).
+        // Returns 1.0 when the fragment is lit, 0.0 when occluded.
+        shadow = texture(uShadowMap,
+                vec4(shadowCoord.xy + offset, float(cascadeIndex),
+                     shadowCoord.z - bias));
     }
     return shadow;
 }
 
 float filterPCF(vec4 sc, uint cascadeIndex, vec3 N, vec3 L)
 {
-    ivec2 texDim = textureSize(uShadowMap, 0).xy;
+    vec4 params = uCascades.CascadeParams[cascadeIndex];
+    float texDim = params.w;
 
-    float texelWorld = 2.0 * uCascades.CascadeWorldSize[cascadeIndex] / float(texDim.x);
-    float bias = max(texelWorld * 1.5, texelWorld * 10.0 * (1.0 - max(dot(N, L), 0.0)));
+    // Bias is derived in world units (the cascade's texel footprint) and then
+    // converted to the 0..1 light-space depth range stored in shadowCoord.z.
+    float texelWorld = params.y / texDim;
+    float worldBias = max(texelWorld * 1.5,
+                          texelWorld * 10.0 * (1.0 - max(dot(N, L), 0.0)));
+    float bias = worldBias / max(params.z, 1.0e-4);
 
     float scale = 0.75;
-    float dx = scale * 1.0 / float(texDim.x);
-    float dy = scale * 1.0 / float(texDim.y);
+    float dx = scale * 1.0 / texDim;
+    float dy = scale * 1.0 / texDim;
 
-    float shadowFactor = 0.0;
+    float lit = 0.0;
     int count = 0;
     int range = 1;
 
     for (int x = -range; x <= range; x++) {
         for (int y = -range; y <= range; y++) {
-            shadowFactor += textureProj(sc, vec2(dx * x, dy * y), cascadeIndex, bias);
+            lit += textureProj(sc, vec2(dx * x, dy * y), cascadeIndex, bias);
             count++;
         }
     }
-    return shadowFactor / count;
+
+    // Keep the previous 30% shadow floor.
+    return mix(0.3, 1.0, lit / count);
 }
 
 vec3 GetWorldPosition(vec2 uv, float depth) {
@@ -295,7 +304,7 @@ void main() {
             uint cascadeIndex = 0;
             float viewZ = (uCamera.View * vec4(worldPos, 1.0)).z;
             for (uint i = 0; i < CASCADE_COUNT - 1; ++i) {
-                if (viewZ < uCascades.SplitDepths[i].x) {
+                if (viewZ < uCascades.CascadeParams[i].x) {
                     cascadeIndex = i + 1;
                 }
             }

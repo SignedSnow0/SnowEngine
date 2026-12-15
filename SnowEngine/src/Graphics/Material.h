@@ -40,14 +40,30 @@ public:
         return mBoundTextures;
     }
 
+    const std::string &ManifestPath() const { return mManifestPath; }
+    const std::string &Name() const { return mName; }
+    b8 IsInstance() const { return mIsInstance; }
+
+    /** Used by the editor after an in-memory material has been promoted to a
+     *  material instance manifest on disk. */
+    void SetManifestPath(const std::string &path) { mManifestPath = path; }
+    void SetInstance(b8 instance) { mIsInstance = instance; }
+    void SetName(const std::string &name) { mName = name; }
+
     void SetTexture(const std::string &binding, Asset<Texture> texture);
 
 private:
     Asset<Pipeline> mPipeline;
     u32 mMaterialIndex{0};
     b8 mIsUnique{false};
+    b8 mIsInstance{false};
+
+    std::string mManifestPath;
+    std::string mName;
 
     MaterialSettings mMaterialSettings;
     std::unordered_map<std::string, Asset<Texture>> mBoundTextures;
+
+    friend class AssetLoader;
 };
 } // namespace SnowEngine

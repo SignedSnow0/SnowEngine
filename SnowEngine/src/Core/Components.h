@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
@@ -22,12 +23,21 @@ struct TransformComponent {
     vec3 Direction() const;
 };
 
+/** Per-entity material override. `Material` points at a material manifest or
+ *  material instance manifest. */
+struct ModelMaterialOverride {
+    std::string Node;
+    u32 Slot{0};
+    std::string Material;
+};
+
 struct ModelComponent {
     ModelComponent(Asset<Model> model, const std::string &path)
         : Model(model), Path(path) {};
 
     Asset<Model> Model;
     std::string Path;
+    std::vector<ModelMaterialOverride> MaterialOverrides;
 };
 
 struct DirectionalLightComponent {
