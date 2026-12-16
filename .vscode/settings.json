@@ -3,10 +3,17 @@
   "cmake.useCMakePresets": "always",
   "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
   "dotnet.defaultSolution": "SnowEditor.sln",
+  "dotnet.previewSolution-freeWorkspaceMode": false,
   "avalonia.solutionPath": "SnowEditor.sln",
   "files.exclude": {
+    "SnowEngine/external/assimp/contrib/zlib/contrib/dotzlib": true,
     "SnowEngine/external/**/*.sln": true,
-    "SnowEngine/external/**/*.csproj": true
+    "SnowEngine/external/**/*.slnx": true,
+    "SnowEngine/external/**/*.csproj": true,
+    "bin/**/*.sln": true,
+    "bin/**/*.slnx": true,
+    "build/**/*.sln": true,
+    "build/**/*.slnx": true
   },
   "search.exclude": {
     "**/build": true,

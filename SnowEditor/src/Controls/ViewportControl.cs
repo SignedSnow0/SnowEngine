@@ -1,0 +1,304 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using SnowEditor.Engine;
+
+namespace SnowEditor.Controls;
+
+public sealed class ViewportControl : Control
+{
+    private static readonly IBrush BackgroundBrush = new SolidColorBrush(Color.FromRgb(18, 20, 24));
+    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), 1.0);
+    private static readonly IBrush PlaceholderTextBrush = new SolidColorBrush(Color.FromRgb(180, 188, 200));
+
+    public static readonly StyledProperty<IFrameSource?> FrameSourceProperty =
+        AvaloniaProperty.Register<ViewportControl, IFrameSource?>(nameof(FrameSource));
+
+    private IFrameSource? _subscribedSource;
+    private WriteableBitmap? _bitmap;
+    private uint _bitmapWidth;
+    private uint _bitmapHeight;
+    private int _renderQueued;
+    private bool _isAttached;
+
+    static ViewportControl()
+    {
+        AffectsRender<ViewportControl>(FrameSourceProperty);
+    }
+
+    public ViewportControl()
+    {
+        ClipToBounds = true;
+    }
+
+    public IFrameSource? FrameSource
+    {
+        get => GetValue(FrameSourceProperty);
+        set => SetValue(FrameSourceProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == FrameSourceProperty)
+        {
+            RebindSource();
+            PushCurrentViewportSize();
+            InvalidateVisual();
+        }
+        else if (change.Property == BoundsProperty)
+        {
+            PushCurrentViewportSize();
+        }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _isAttached = true;
+        RebindSource();
+        PushCurrentViewportSize();
+        InvalidateVisual();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _isAttached = false;
+        UnsubscribeSource();
+        Interlocked.Exchange(ref _renderQueued, 0);
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+
+        var bounds = new Rect(Bounds.Size);
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        context.FillRectangle(BackgroundBrush, bounds);
+
+        if (Design.IsDesignMode)
+        {
+            DrawPlaceholder(context, bounds, "SnowEngine Viewport (Design Preview)");
+            return;
+        }
+
+        var source = FrameSource;
+        if (source is null)
+        {
+            DrawPlaceholder(context, bounds, "No engine frame source attached");
+            return;
+        }
+
+        if (source.TryAcquireFrame(out var lease) && lease is not null)
+        {
+            using (lease)
+            {
+                CopyLeaseToBitmap(lease);
+            }
+        }
+
+        if (_bitmap is not null && _bitmapWidth > 0 && _bitmapHeight > 0)
+        {
+            var srcRect = new Rect(0, 0, _bitmapWidth, _bitmapHeight);
+            using (context.PushRenderOptions(new RenderOptions
+            {
+                BitmapInterpolationMode = BitmapInterpolationMode.LowQuality
+            }))
+            {
+                context.DrawImage(_bitmap, srcRect, bounds);
+            }
+        }
+        else
+        {
+            var label = source.State switch
+            {
+                EngineState.Initializing => source.StatusMessage,
+                EngineState.Faulted => source.StatusMessage,
+                _ => "Waiting for first frame from SnowEngine..."
+            };
+            DrawPlaceholder(context, bounds, label);
+        }
+    }
+
+    private void RebindSource()
+    {
+        UnsubscribeSource();
+
+        if (!_isAttached || Design.IsDesignMode)
+        {
+            return;
+        }
+
+        var source = FrameSource;
+        if (source is null)
+        {
+            return;
+        }
+
+        _subscribedSource = source;
+        source.FrameReady += OnSourceFrameReady;
+        source.StateChanged += OnSourceStateChanged;
+    }
+
+    private void UnsubscribeSource()
+    {
+        if (_subscribedSource is null)
+        {
+            return;
+        }
+
+        _subscribedSource.FrameReady -= OnSourceFrameReady;
+        _subscribedSource.StateChanged -= OnSourceStateChanged;
+        _subscribedSource = null;
+    }
+
+    private void OnSourceFrameReady()
+    {
+        QueueInvalidateVisual();
+    }
+
+    private void OnSourceStateChanged()
+    {
+        QueueInvalidateVisual();
+    }
+
+    private void QueueInvalidateVisual()
+    {
+        if (!_isAttached)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _renderQueued, 1, 0) != 0)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            Interlocked.Exchange(ref _renderQueued, 0);
+            if (_isAttached)
+            {
+                InvalidateVisual();
+            }
+        }, DispatcherPriority.Render);
+    }
+
+    private void PushCurrentViewportSize()
+    {
+        if (!_isAttached || Design.IsDesignMode)
+        {
+            return;
+        }
+
+        var source = FrameSource;
+        if (source is null)
+        {
+            return;
+        }
+
+        var size = Bounds.Size;
+        if (size.Width < 1.0 || size.Height < 1.0)
+        {
+            return;
+        }
+
+        var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        var pixelWidth = (uint)Math.Clamp((int)Math.Round(size.Width * scaling), 1, 16384);
+        var pixelHeight = (uint)Math.Clamp((int)Math.Round(size.Height * scaling), 1, 16384);
+
+        source.RequestResize(pixelWidth, pixelHeight);
+    }
+
+    private unsafe void CopyLeaseToBitmap(FrameLease lease)
+    {
+        if (!lease.IsRgba8 || lease.Data == IntPtr.Zero || lease.Width == 0 || lease.Height == 0)
+        {
+            return;
+        }
+
+        if (_bitmap is null || _bitmapWidth != lease.Width || _bitmapHeight != lease.Height)
+        {
+            _bitmap?.Dispose();
+            _bitmap = new WriteableBitmap(
+                new PixelSize((int)lease.Width, (int)lease.Height),
+                new Vector(96, 96),
+                PixelFormats.Rgba8888,
+                AlphaFormat.Opaque);
+            _bitmapWidth = lease.Width;
+            _bitmapHeight = lease.Height;
+        }
+
+        using var fb = _bitmap.Lock();
+        var srcPtr = (byte*)lease.Data;
+        var dstPtr = (byte*)fb.Address;
+
+        var srcStride = (long)lease.Stride;
+        var dstStride = (long)fb.RowBytes;
+        var rowBytes = Math.Min(srcStride, dstStride);
+        var height = (int)lease.Height;
+
+        if (srcStride == dstStride)
+        {
+            var totalBytes = Math.Min((long)lease.DataSize, dstStride * height);
+            if (totalBytes > 0)
+            {
+                Buffer.MemoryCopy(srcPtr, dstPtr, dstStride * height, totalBytes);
+            }
+        }
+        else
+        {
+            for (var y = 0; y < height; y++)
+            {
+                Buffer.MemoryCopy(
+                    srcPtr + (y * srcStride),
+                    dstPtr + (y * dstStride),
+                    dstStride,
+                    rowBytes);
+            }
+        }
+    }
+
+    private static void DrawPlaceholder(DrawingContext context, Rect bounds, string message)
+    {
+        const double step = 32.0;
+        for (var x = step; x < bounds.Width; x += step)
+        {
+            context.DrawLine(GridPen, new Point(x, 0), new Point(x, bounds.Height));
+        }
+
+        for (var y = step; y < bounds.Height; y += step)
+        {
+            context.DrawLine(GridPen, new Point(0, y), new Point(bounds.Width, y));
+        }
+
+        var maxWidth = Math.Max(1.0, bounds.Width - 32.0);
+        var formatted = new FormattedText(
+            message,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            Typeface.Default,
+            14,
+            PlaceholderTextBrush)
+        {
+            MaxTextWidth = maxWidth,
+            TextAlignment = TextAlignment.Center
+        };
+
+        var origin = new Point(
+            (bounds.Width - maxWidth) * 0.5,
+            (bounds.Height - formatted.Height) * 0.5);
+
+        context.DrawText(formatted, origin);
+    }
+}

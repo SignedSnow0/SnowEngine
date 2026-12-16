@@ -8,8 +8,15 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
-[*.{json,yml,yaml,xml,csproj,slnx,props,targets,axaml,xaml}]
+[*.{cs,c,cc,cpp,h,hpp}]
+indent_size = 4
+
+[*.{axaml,xaml,xml,csproj,props,targets,manifest,json,yml,yaml}]
 indent_size = 2
 
-[*.md]
-trim_trailing_whitespace = false
+[*.sln]
+indent_style = tab
+end_of_line = crlf
+
+[CMakeLists.txt]
+indent_size = 4

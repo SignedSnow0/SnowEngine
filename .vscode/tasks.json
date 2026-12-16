@@ -2,95 +2,84 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Configure Native (Debug)",
+      "label": "Build SnowEngine (Debug)",
       "type": "shell",
-      "command": "cmake",
-      "args": ["--preset", "linux-debug"],
       "windows": {
-        "options": {
-          "shell": {
-            "executable": "cmd.exe",
-            "args": ["/d", "/c"]
-          }
-        },
-        "command": "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") & cmake --preset windows-debug",
-        "args": []
+        "command": "cmd",
+        "args": [
+          "/d",
+          "/c",
+          "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") && (if not exist build\\Debug\\CMakeCache.txt cmake --preset windows-debug) && cmake --build --preset windows-debug"
+        ]
+      },
+      "linux": {
+        "command": "bash",
+        "args": [
+          "-lc",
+          "if [ ! -f build/Debug/CMakeCache.txt ]; then cmake --preset linux-debug; fi && cmake --build --preset linux-debug"
+        ]
       },
       "osx": {
-        "args": ["--preset", "macos-debug"]
+        "command": "bash",
+        "args": [
+          "-lc",
+          "if [ ! -f build/Debug/CMakeCache.txt ]; then cmake --preset macos-debug; fi && cmake --build --preset macos-debug"
+        ]
       },
-      "problemMatcher": []
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": ["$msCompile", "$gcc"]
     },
     {
-      "label": "Configure Native (Release)",
+      "label": "Build SnowEngine (Release)",
       "type": "shell",
-      "command": "cmake",
-      "args": ["--preset", "linux-release"],
       "windows": {
-        "options": {
-          "shell": {
-            "executable": "cmd.exe",
-            "args": ["/d", "/c"]
-          }
-        },
-        "command": "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") & cmake --preset windows-release",
-        "args": []
+        "command": "cmd",
+        "args": [
+          "/d",
+          "/c",
+          "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") && (if not exist build\\Release\\CMakeCache.txt cmake --preset windows-release) && cmake --build --preset windows-release"
+        ]
+      },
+      "linux": {
+        "command": "bash",
+        "args": [
+          "-lc",
+          "if [ ! -f build/Release/CMakeCache.txt ]; then cmake --preset linux-release; fi && cmake --build --preset linux-release"
+        ]
       },
       "osx": {
-        "args": ["--preset", "macos-release"]
+        "command": "bash",
+        "args": [
+          "-lc",
+          "if [ ! -f build/Release/CMakeCache.txt ]; then cmake --preset macos-release; fi && cmake --build --preset macos-release"
+        ]
       },
-      "problemMatcher": []
-    },
-    {
-      "label": "Build Native (Debug)",
-      "type": "shell",
-      "command": "cmake",
-      "args": ["--build", "--preset", "linux-debug"],
-      "windows": {
-        "options": {
-          "shell": {
-            "executable": "cmd.exe",
-            "args": ["/d", "/c"]
-          }
-        },
-        "command": "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") & cmake --build --preset windows-debug",
-        "args": []
+      "options": {
+        "cwd": "${workspaceFolder}"
       },
-      "osx": {
-        "args": ["--build", "--preset", "macos-debug"]
-      },
-      "problemMatcher": ["$gcc", "$msCompile"]
-    },
-    {
-      "label": "Build Native (Release)",
-      "type": "shell",
-      "command": "cmake",
-      "args": ["--build", "--preset", "linux-release"],
-      "windows": {
-        "options": {
-          "shell": {
-            "executable": "cmd.exe",
-            "args": ["/d", "/c"]
-          }
-        },
-        "command": "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") & cmake --build --preset windows-release",
-        "args": []
-      },
-      "osx": {
-        "args": ["--build", "--preset", "macos-release"]
-      },
-      "problemMatcher": ["$gcc", "$msCompile"]
+      "group": "build",
+      "problemMatcher": ["$msCompile", "$gcc"]
     },
     {
       "label": "Build SnowEditor (Debug)",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "SnowEditor.sln", "-c", "Debug"],
-      "problemMatcher": "$msCompile",
+      "args": [
+        "build",
+        "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+        "-c",
+        "Debug",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
       "group": {
         "kind": "build",
         "isDefault": true
-      }
+      },
+      "problemMatcher": "$msCompile"
     },
     {
       "label": "Build SnowEditor (Debug, Managed Only)",
@@ -98,28 +87,30 @@
       "command": "dotnet",
       "args": [
         "build",
-        "SnowEditor.sln",
+        "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
         "-c",
         "Debug",
-        "-p:SkipSnowEngineBuild=true"
+        "-p:SkipSnowEngineBuild=true",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
       ],
-      "problemMatcher": "$msCompile",
-      "group": "build"
+      "group": "build",
+      "problemMatcher": "$msCompile"
     },
     {
       "label": "Build SnowEditor (Release)",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "SnowEditor.sln", "-c", "Release"],
-      "problemMatcher": "$msCompile",
-      "group": "build"
-    },
-    {
-      "label": "Run SnowEditor (Debug)",
-      "type": "process",
-      "command": "dotnet",
-      "args": ["run", "--project", "SnowEditor/SnowEditor.csproj", "-c", "Debug"],
-      "problemMatcher": []
+      "args": [
+        "build",
+        "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+        "-c",
+        "Release",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
     }
   ]
 }

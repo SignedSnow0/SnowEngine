@@ -1,9 +1,8 @@
 {
   "recommendations": [
-    "ms-vscode.cmake-tools",
-    "ms-vscode.cpptools",
     "ms-dotnettools.csdevkit",
-    "avaloniateam.vscode-avalonia",
-    "editorconfig.editorconfig"
+    "avaloniateam.vscodeavalonia",
+    "ms-vscode.cmake-tools",
+    "ms-vscode.cpptools"
   ]
 }

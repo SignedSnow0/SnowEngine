@@ -1,38 +1,39 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
 
     <SnowEngineRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</SnowEngineRepoRoot>
-    <SnowEngineSourceDir>$(SnowEngineRepoRoot)/SnowEngine</SnowEngineSourceDir>
     <SnowEngineConfig Condition="'$(Configuration)' == 'Debug'">Debug</SnowEngineConfig>
     <SnowEngineConfig Condition="'$(Configuration)' != 'Debug'">Release</SnowEngineConfig>
     <SnowEngineBuildDir>$(SnowEngineRepoRoot)/build/$(SnowEngineConfig)</SnowEngineBuildDir>
 
-    <SnowEnginePresetPrefix Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</SnowEnginePresetPrefix>
-    <SnowEnginePresetPrefix Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</SnowEnginePresetPrefix>
-    <SnowEnginePresetPrefix Condition="$([MSBuild]::IsOSPlatform('OSX'))">macos</SnowEnginePresetPrefix>
-    <SnowEngineCMakePreset Condition="'$(SnowEngineCMakePreset)' == '' and '$(SnowEngineConfig)' == 'Debug'">$(SnowEnginePresetPrefix)-debug</SnowEngineCMakePreset>
-    <SnowEngineCMakePreset Condition="'$(SnowEngineCMakePreset)' == '' and '$(SnowEngineConfig)' != 'Debug'">$(SnowEnginePresetPrefix)-release</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(SnowEngineConfig)' == 'Debug'">windows-debug</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(SnowEngineConfig)' != 'Debug'">windows-release</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(SnowEngineConfig)' == 'Debug'">linux-debug</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(SnowEngineConfig)' != 'Debug'">linux-release</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(SnowEngineConfig)' == 'Debug'">macos-debug</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(SnowEngineConfig)' != 'Debug'">macos-release</SnowEngineCMakePreset>
 
-    <SnowEngineNativeFile Condition="$([MSBuild]::IsOSPlatform('Windows'))">SnowEngine.dll</SnowEngineNativeFile>
-    <SnowEngineNativeFile Condition="$([MSBuild]::IsOSPlatform('Linux'))">libSnowEngine.so</SnowEngineNativeFile>
-    <SnowEngineNativeFile Condition="$([MSBuild]::IsOSPlatform('OSX'))">libSnowEngine.dylib</SnowEngineNativeFile>
-    <SnowEngineNativePath>$(SnowEngineBuildDir)/bin/$(SnowEngineNativeFile)</SnowEngineNativePath>
+    <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Windows'))">SnowEngine.dll</SnowEngineNativeFileName>
+    <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libSnowEngine.so</SnowEngineNativeFileName>
+    <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libSnowEngine.dylib</SnowEngineNativeFileName>
+    <SnowEngineNativePath>$(SnowEngineBuildDir)/bin/$(SnowEngineNativeFileName)</SnowEngineNativePath>
   </PropertyGroup>
 
-  <!-- Build the native engine library with CMake and place it next to the
-       editor assembly so LibraryImport("SnowEngine") resolves at runtime.
-       Set -p:SkipSnowEngineBuild=true to build only the managed project. -->
+  <!-- Build the native engine library via CMake and copy it next to SnowEditor so
+       LibraryImport("SnowEngine") resolves cleanly across all IDEs and CLI builds.
+       Pass -p:SkipSnowEngineBuild=true to iterate on managed UI code without running CMake. -->
   <Target Name="BuildSnowEngine"
           BeforeTargets="PrepareForBuild"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' and '$(SkipSnowEngineBuild)' != 'true'">
     <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="where cl &gt;nul 2&gt;nul || (for /f &quot;usebackq tokens=*&quot; %%i in (`&quot;%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call &quot;%%i\VC\Auxiliary\Build\vcvars64.bat&quot;)&#xD;&#xA;if not exist &quot;$(SnowEngineBuildDir)\CMakeCache.txt&quot; (cmake --preset $(SnowEngineCMakePreset) || exit /b 1)&#xD;&#xA;cmake --build --preset $(SnowEngineCMakePreset)"
+          Command="where cl &gt;nul 2&gt;nul || (for /f &quot;usebackq tokens=*&quot; %%i in (`&quot;%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call &quot;%%i\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;nul)&#xD;&#xA;if not exist &quot;$(SnowEngineBuildDir)\CMakeCache.txt&quot; (cmake --preset $(SnowEngineCMakePreset) || exit /b 1)&#xD;&#xA;cmake --build --preset $(SnowEngineCMakePreset)"
           WorkingDirectory="$(SnowEngineRepoRoot)" />
 
     <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
@@ -66,26 +67,15 @@
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Update="src/App.axaml.cs">
-      <DependentUpon>App.axaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Update="src/MainWindow.axaml.cs">
-      <DependentUpon>MainWindow.axaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Compile>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="src/Gui/" />
+    <PackageReference Include="Dock.Avalonia" Version="12.2.0" />
+    <PackageReference Include="Dock.Model.Mvvm" Version="12.2.0" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 </Project>

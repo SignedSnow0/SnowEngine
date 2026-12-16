@@ -1,42 +1,44 @@
-using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace SnowEditor.Engine.Interop;
 
 internal static partial class SnowEngineApi
 {
-    public const uint ApiVersion = 1;
+    public const uint ApiVersion = 1u;
 
     [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EngineCreate")]
-    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    public static partial EngineType.Result EngineCreate(
-        ref EngineType.EngineConfig engineConfig,
-        out IntPtr engine);
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial SnowEngineResult EngineCreate(
+        in SnowEngineConfig config,
+        out IntPtr outEngine);
 
     [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EngineDestroy")]
-    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial void EngineDestroy(IntPtr engine);
 
     [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SetViewport")]
-    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    public static partial EngineType.Result EngineSetViewport(
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial SnowEngineResult SetViewport(
         IntPtr engine,
         uint width,
         uint height);
 
     [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_Step")]
-    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    public static partial EngineType.Result EngineStep(IntPtr engine, float dtSeconds);
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial SnowEngineResult Step(
+        IntPtr engine,
+        float dtSeconds);
 
     [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_TryAcquireFrame")]
-    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    public static partial EngineType.Result EngineTryAcquireFrame(
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial SnowEngineResult TryAcquireFrame(
         IntPtr engine,
-        out EngineType.FrameView frame);
+        out SnowEngineFrameView outFrame);
 
     [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ReleaseFrame")]
-    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    public static partial EngineType.Result EngineReleaseFrame(
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial SnowEngineResult ReleaseFrame(
         IntPtr engine,
-        ref EngineType.FrameView frame);
+        in SnowEngineFrameView frame);
 }

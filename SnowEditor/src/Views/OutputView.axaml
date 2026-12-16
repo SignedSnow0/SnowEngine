@@ -1,0 +1,180 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.OutputView"
+             x:DataType="vm:OutputViewModel"
+             d:DesignWidth="760"
+             d:DesignHeight="200"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:OutputViewModel />
+  </Design.DataContext>
+
+  <DockPanel LastChildFill="True">
+    <!-- Compact Filter & Search Toolbar (matching reference Output Log bar) -->
+    <Border DockPanel.Dock="Top"
+            Background="{StaticResource EditorToolbarBrush}"
+            BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="8,4">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <!-- Left Severity Filter Pills + Clear -->
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    Spacing="5"
+                    VerticalAlignment="Center">
+          <!-- Messages Filter -->
+          <ToggleButton Classes="filter-pill"
+                        IsChecked="{Binding ShowMessages, Mode=TwoWay}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconInfo}"
+                    Stroke="#60A5FA"
+                    StrokeThickness="1.5"
+                    Width="11"
+                    Height="11"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center" />
+              <TextBlock Text="Messages" VerticalAlignment="Center" />
+              <Border Background="#131317" CornerRadius="3" Padding="4,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding MessageCount}"
+                           FontSize="10"
+                           FontFamily="{StaticResource EditorMonoFont}"
+                           Foreground="#C4C4CE" />
+              </Border>
+            </StackPanel>
+          </ToggleButton>
+
+          <!-- Warnings Filter -->
+          <ToggleButton Classes="filter-pill"
+                        IsChecked="{Binding ShowWarnings, Mode=TwoWay}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconWarning}"
+                    Stroke="{StaticResource EditorWarningBrush}"
+                    StrokeThickness="1.5"
+                    Width="11"
+                    Height="11"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center" />
+              <TextBlock Text="Warnings" VerticalAlignment="Center" />
+              <Border Background="#131317" CornerRadius="3" Padding="4,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding WarningCount}"
+                           FontSize="10"
+                           FontFamily="{StaticResource EditorMonoFont}"
+                           Foreground="#C4C4CE" />
+              </Border>
+            </StackPanel>
+          </ToggleButton>
+
+          <!-- Errors Filter -->
+          <ToggleButton Classes="filter-pill"
+                        IsChecked="{Binding ShowErrors, Mode=TwoWay}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Path Data="{StaticResource IconError}"
+                    Stroke="{StaticResource EditorDangerBrush}"
+                    StrokeThickness="1.5"
+                    Width="11"
+                    Height="11"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center" />
+              <TextBlock Text="Errors" VerticalAlignment="Center" />
+              <Border Background="#131317" CornerRadius="3" Padding="4,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ErrorCount}"
+                           FontSize="10"
+                           FontFamily="{StaticResource EditorMonoFont}"
+                           Foreground="#C4C4CE" />
+              </Border>
+            </StackPanel>
+          </ToggleButton>
+
+          <Border Classes="toolbar-sep" />
+
+          <!-- Clear Log Icon Button -->
+          <Button Classes="icon-btn"
+                  Width="22"
+                  Height="22"
+                  Command="{Binding ClearCommand}"
+                  ToolTip.Tip="Clear Output Log">
+            <Path Data="{StaticResource IconTrash}"
+                  Stroke="{Binding $parent[Button].Foreground}"
+                  StrokeThickness="1.4"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round"
+                  Width="12"
+                  Height="12"
+                  Stretch="Uniform" />
+          </Button>
+        </StackPanel>
+
+        <!-- Right Find Filter -->
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    VerticalAlignment="Center">
+          <TextBlock Text="Find:"
+                     FontSize="11"
+                     Foreground="{StaticResource EditorTextMutedBrush}"
+                     VerticalAlignment="Center" />
+          <Border Classes="search-shell"
+                  Width="170"
+                  Height="22"
+                  Padding="6,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Grid.Column="0"
+                       Classes="search-inner"
+                       Text="{Binding FilterText, Mode=TwoWay}"
+                       PlaceholderText="Filter text..."
+                       MinHeight="18"
+                       Height="20"
+                       FontSize="11" />
+              <Path Grid.Column="1"
+                    Data="{StaticResource IconSearch}"
+                    Stroke="{StaticResource EditorTextMutedBrush}"
+                    StrokeThickness="1.4"
+                    Width="10"
+                    Height="10"
+                    Stretch="Uniform"
+                    Margin="4,0,0,0"
+                    VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Monospace Log Entries -->
+    <ListBox Classes="editor-list"
+             ItemsSource="{Binding FilteredEntries}"
+             Background="{StaticResource EditorPanelAltBrush}"
+             Padding="0,3">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:OutputLogEntry">
+          <Grid ColumnDefinitions="Auto,Auto,*" Margin="2,0">
+            <TextBlock Grid.Column="0"
+                       Text="{Binding Timestamp}"
+                       FontFamily="{StaticResource EditorMonoFont}"
+                       FontSize="11"
+                       Foreground="{StaticResource EditorTextMutedBrush}"
+                       Margin="0,0,10,0"
+                       VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding Category}"
+                       FontFamily="{StaticResource EditorMonoFont}"
+                       FontSize="11"
+                       Foreground="{StaticResource EditorTextSecondaryBrush}"
+                       Width="50"
+                       Margin="0,0,8,0"
+                       VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2"
+                       Text="{Binding RawLine}"
+                       FontFamily="{StaticResource EditorMonoFont}"
+                       FontSize="11"
+                       Foreground="{Binding MessageForeground}"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

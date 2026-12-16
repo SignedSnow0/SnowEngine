@@ -1,0 +1,301 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.InspectorView"
+             x:DataType="vm:InspectorViewModel"
+             d:DesignWidth="320"
+             d:DesignHeight="520"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:InspectorViewModel />
+  </Design.DataContext>
+
+  <DockPanel LastChildFill="True">
+    <!-- Top Search Bar -->
+    <Border DockPanel.Dock="Top"
+            Background="{StaticResource EditorToolbarBrush}"
+            BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,5">
+      <Border Classes="search-shell"
+              Height="24"
+              Padding="6,0">
+        <Grid ColumnDefinitions="Auto,*">
+          <Path Grid.Column="0"
+                Data="{StaticResource IconSearch}"
+                Stroke="{StaticResource EditorTextMutedBrush}"
+                StrokeThickness="1.5"
+                StrokeLineCap="Round"
+                Width="11"
+                Height="11"
+                Stretch="Uniform"
+                Margin="0,0,6,0"
+                VerticalAlignment="Center" />
+          <TextBox Grid.Column="1"
+                   Classes="search-inner"
+                   Text="{Binding SearchQuery, Mode=TwoWay}"
+                   PlaceholderText="Search properties..."
+                   MinHeight="20"
+                   Height="22"
+                   FontSize="11.5" />
+        </Grid>
+      </Border>
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Spacing="0">
+        <!-- Entity Header Strip (matching reference name + italic type + blue enabled box) -->
+        <Border Background="{StaticResource EditorToolbarBrush}"
+                BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,7">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0"
+                        Orientation="Horizontal"
+                        Spacing="6"
+                        VerticalAlignment="Center">
+              <TextBlock Text="{Binding SelectedEntityName}"
+                         FontSize="12.5"
+                         FontWeight="SemiBold"
+                         Foreground="{StaticResource EditorTextPrimaryBrush}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SelectedEntityType}"
+                         FontSize="11"
+                         FontStyle="Italic"
+                         Foreground="{StaticResource EditorTextMutedBrush}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+
+            <!-- Active Badge Checkbox -->
+            <Border Grid.Column="1"
+                    Width="18"
+                    Height="18"
+                    CornerRadius="3"
+                    Background="{StaticResource EditorAccentBrush}"
+                    IsVisible="{Binding HasSelection}"
+                    VerticalAlignment="Center">
+              <Path Data="{StaticResource IconCheck}"
+                    Stroke="#FFFFFF"
+                    StrokeThickness="2"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Width="10"
+                    Height="10"
+                    Stretch="Uniform"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <!-- Identity Key-Value Rows -->
+        <Grid ColumnDefinitions="86,*"
+              RowDefinitions="Auto,Auto"
+              Margin="10,7"
+              IsVisible="{Binding HasSelection}">
+          <TextBlock Grid.Row="0" Grid.Column="0"
+                     Text="Name"
+                     FontSize="11.5"
+                     Foreground="{StaticResource EditorTextSecondaryBrush}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,0,5" />
+          <TextBox Grid.Row="0" Grid.Column="1"
+                   Classes="prop-input"
+                   Text="{Binding SelectedEntityName, Mode=OneWay}"
+                   IsReadOnly="True"
+                   Margin="0,0,0,5" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0"
+                     Text="UUID"
+                     FontSize="11.5"
+                     Foreground="{StaticResource EditorTextSecondaryBrush}"
+                     VerticalAlignment="Center" />
+          <TextBox Grid.Row="1" Grid.Column="1"
+                   Classes="prop-input"
+                   Text="{Binding SelectedEntityUuid, Mode=OneWay}"
+                   FontFamily="{StaticResource EditorMonoFont}"
+                   FontSize="10.5"
+                   Foreground="{StaticResource EditorTextMutedBrush}"
+                   IsReadOnly="True" />
+        </Grid>
+
+        <!-- Transform Section with Signature X / Y / Z Axis Color Bars -->
+        <Expander Classes="prop-section"
+                  IsExpanded="True"
+                  IsVisible="{Binding HasSelection}">
+          <Expander.Header>
+            <TextBlock Text="Transform"
+                       FontSize="11.5"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Expander.Header>
+
+          <Grid ColumnDefinitions="76,*,4,*,4,*"
+                RowDefinitions="Auto,Auto,Auto">
+            <!-- Position Row -->
+            <TextBlock Grid.Row="0" Grid.Column="0"
+                       Text="Position"
+                       FontSize="11.5"
+                       Foreground="{StaticResource EditorTextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,0,5" />
+            <Border Grid.Row="0" Grid.Column="1"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22"
+                    Margin="0,0,0,5">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisXBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="X" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisXBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="0.000" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="0" Grid.Column="3"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22"
+                    Margin="0,0,0,5">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisYBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="Y" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisYBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="0.000" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="0" Grid.Column="5"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22"
+                    Margin="0,0,0,5">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisZBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="Z" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisZBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="0.000" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+
+            <!-- Rotation Row -->
+            <TextBlock Grid.Row="1" Grid.Column="0"
+                       Text="Rotation"
+                       FontSize="11.5"
+                       Foreground="{StaticResource EditorTextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,0,5" />
+            <Border Grid.Row="1" Grid.Column="1"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22"
+                    Margin="0,0,0,5">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisXBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="X" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisXBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="0.00" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="1" Grid.Column="3"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22"
+                    Margin="0,0,0,5">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisYBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="Y" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisYBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="0.00" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="1" Grid.Column="5"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22"
+                    Margin="0,0,0,5">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisZBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="Z" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisZBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="0.00" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+
+            <!-- Scale Row -->
+            <TextBlock Grid.Row="2" Grid.Column="0"
+                       Text="Scale"
+                       FontSize="11.5"
+                       Foreground="{StaticResource EditorTextSecondaryBrush}"
+                       VerticalAlignment="Center" />
+            <Border Grid.Row="2" Grid.Column="1"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisXBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="X" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisXBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="1.000" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="2" Grid.Column="3"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisYBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="Y" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisYBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="1.000" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Row="2" Grid.Column="5"
+                    Background="{StaticResource EditorInputBrush}"
+                    BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Height="22">
+              <Grid ColumnDefinitions="3,16,*">
+                <Border Grid.Column="0" Background="{StaticResource EditorAxisZBrush}" CornerRadius="2,0,0,2" />
+                <TextBlock Grid.Column="1" Text="Z" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EditorAxisZBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="1.000" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" Margin="2,0,4,0" />
+              </Grid>
+            </Border>
+          </Grid>
+        </Expander>
+
+        <!-- Engine Binding Status Section -->
+        <Expander Classes="prop-section"
+                  IsExpanded="True">
+          <Expander.Header>
+            <TextBlock Text="Scene API Binding"
+                       FontSize="11.5"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Expander.Header>
+
+          <Border Background="{StaticResource EditorPanelAltBrush}"
+                  BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+                  BorderThickness="1"
+                  CornerRadius="4"
+                  Padding="8,7">
+            <TextBlock Text="{Binding Hint}"
+                       FontSize="11"
+                       Foreground="{StaticResource EditorTextSecondaryBrush}"
+                       TextWrapping="Wrap"
+                       LineHeight="16" />
+          </Border>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,211 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:controls="using:SnowEditor.Controls"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.ViewportView"
+             x:DataType="vm:ViewportDocumentViewModel"
+             d:DesignWidth="960"
+             d:DesignHeight="540"
+             Background="#0E0E10">
+  <Design.DataContext>
+    <vm:ViewportDocumentViewModel />
+  </Design.DataContext>
+
+  <Grid>
+    <!-- Edge-to-edge 3D Engine Surface -->
+    <controls:ViewportControl FrameSource="{Binding FrameSource}" />
+
+    <!-- Top-Left Floating Gizmo & Viewport Tool Pill -->
+    <Border HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Margin="10"
+            Padding="3"
+            CornerRadius="6"
+            Background="{StaticResource EditorOverlayBgBrush}"
+            BorderBrush="{StaticResource EditorOverlayBorderBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="2">
+        <ToggleButton Classes="overlay-toggle"
+                      IsChecked="{Binding IsSelectMode, Mode=OneWay}"
+                      Command="{Binding SetGizmoModeCommand}"
+                      CommandParameter="{x:Static vm:ViewportGizmoMode.Select}"
+                      ToolTip.Tip="Select (Q)">
+          <Path Data="{StaticResource IconCursor}"
+                Stroke="{Binding $parent[ToggleButton].Foreground}"
+                StrokeThickness="1.5"
+                StrokeJoin="Round"
+                Width="13"
+                Height="13"
+                Stretch="Uniform" />
+        </ToggleButton>
+
+        <ToggleButton Classes="overlay-toggle"
+                      IsChecked="{Binding IsTranslateMode, Mode=OneWay}"
+                      Command="{Binding SetGizmoModeCommand}"
+                      CommandParameter="{x:Static vm:ViewportGizmoMode.Translate}"
+                      ToolTip.Tip="Translate (W)">
+          <Path Data="{StaticResource IconMove}"
+                Stroke="{Binding $parent[ToggleButton].Foreground}"
+                StrokeThickness="1.5"
+                StrokeLineCap="Round"
+                StrokeJoin="Round"
+                Width="14"
+                Height="14"
+                Stretch="Uniform" />
+        </ToggleButton>
+
+        <ToggleButton Classes="overlay-toggle"
+                      IsChecked="{Binding IsRotateMode, Mode=OneWay}"
+                      Command="{Binding SetGizmoModeCommand}"
+                      CommandParameter="{x:Static vm:ViewportGizmoMode.Rotate}"
+                      ToolTip.Tip="Rotate (E)">
+          <Path Data="{StaticResource IconRotate}"
+                Stroke="{Binding $parent[ToggleButton].Foreground}"
+                StrokeThickness="1.5"
+                StrokeLineCap="Round"
+                StrokeJoin="Round"
+                Width="14"
+                Height="14"
+                Stretch="Uniform" />
+        </ToggleButton>
+
+        <ToggleButton Classes="overlay-toggle"
+                      IsChecked="{Binding IsScaleMode, Mode=OneWay}"
+                      Command="{Binding SetGizmoModeCommand}"
+                      CommandParameter="{x:Static vm:ViewportGizmoMode.Scale}"
+                      ToolTip.Tip="Scale (R)">
+          <Path Data="{StaticResource IconScale}"
+                Stroke="{Binding $parent[ToggleButton].Foreground}"
+                StrokeThickness="1.5"
+                StrokeLineCap="Round"
+                StrokeJoin="Round"
+                Width="13"
+                Height="13"
+                Stretch="Uniform" />
+        </ToggleButton>
+
+        <Border Height="1"
+                Margin="4,3"
+                Background="#2AFFFFFF" />
+
+        <ToggleButton Classes="overlay-toggle"
+                      IsChecked="{Binding ShowGrid, Mode=TwoWay}"
+                      ToolTip.Tip="Toggle Viewport Grid">
+          <Path Data="{StaticResource IconGrid}"
+                Stroke="{Binding $parent[ToggleButton].Foreground}"
+                StrokeThickness="1.35"
+                Width="13"
+                Height="13"
+                Stretch="Uniform" />
+        </ToggleButton>
+      </StackPanel>
+    </Border>
+
+    <!-- Top-Right Floating Controls + Crisp Telemetry Overlay -->
+    <StackPanel HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Margin="10"
+                Spacing="6">
+      <StackPanel Orientation="Horizontal"
+                  HorizontalAlignment="Right"
+                  Spacing="6">
+        <!-- Resolution + Render State Pill -->
+        <Border Padding="8,3"
+                CornerRadius="6"
+                Background="{StaticResource EditorOverlayBgBrush}"
+                BorderBrush="{StaticResource EditorOverlayBorderBrush}"
+                BorderThickness="1">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="{Binding ResolutionText}"
+                       FontSize="11"
+                       FontFamily="{StaticResource EditorMonoFont}"
+                       Foreground="#C4C4CE"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+
+        <!-- Action Icons Pill -->
+        <Border Padding="3"
+                CornerRadius="6"
+                Background="{StaticResource EditorOverlayBgBrush}"
+                BorderBrush="{StaticResource EditorOverlayBorderBrush}"
+                BorderThickness="1">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="overlay-btn"
+                    Command="{Binding TogglePauseCommand}"
+                    ToolTip.Tip="{Binding PauseButtonText}">
+              <Grid>
+                <Path Data="{StaticResource IconPlay}"
+                      Fill="{StaticResource EditorSuccessBrush}"
+                      Width="11"
+                      Height="11"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsPaused}" />
+                <Path Data="{StaticResource IconPause}"
+                      Fill="#D8D8E2"
+                      Width="10"
+                      Height="10"
+                      Stretch="Uniform"
+                      IsVisible="{Binding !IsPaused}" />
+              </Grid>
+            </Button>
+
+            <ToggleButton Classes="overlay-toggle"
+                          IsChecked="{Binding ShowStatsOverlay, Mode=TwoWay}"
+                          ToolTip.Tip="Toggle FPS / Frame Time HUD">
+              <Path Data="{StaticResource IconEye}"
+                    Stroke="{Binding $parent[ToggleButton].Foreground}"
+                    StrokeThickness="1.5"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Width="14"
+                    Height="14"
+                    Stretch="Uniform" />
+            </ToggleButton>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Minimal Monospace Telemetry Readout (matching reference top-right FPS / ms) -->
+      <Border HorizontalAlignment="Right"
+              Padding="7,3"
+              CornerRadius="4"
+              Background="#80101014"
+              IsHitTestVisible="False"
+              IsVisible="{Binding ShowStatsOverlay}">
+        <TextBlock Text="{Binding TelemetryCompactText}"
+                   FontSize="11.5"
+                   FontWeight="Medium"
+                   Foreground="#ECECF2"
+                   FontFamily="{StaticResource EditorMonoFont}" />
+      </Border>
+    </StackPanel>
+
+    <!-- Bottom-Center Error Banner -->
+    <Border HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="16"
+            Padding="12,7"
+            CornerRadius="6"
+            Background="#E62A1215"
+            BorderBrush="{StaticResource EditorDangerBrush}"
+            BorderThickness="1"
+            IsVisible="{Binding HasError}">
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Path Data="{StaticResource IconError}"
+              Stroke="{StaticResource EditorDangerBrush}"
+              StrokeThickness="1.6"
+              Width="14"
+              Height="14"
+              Stretch="Uniform"
+              VerticalAlignment="Center" />
+        <TextBlock Text="{Binding StatusMessage}"
+                   Foreground="#FFE8E8"
+                   FontSize="11.5"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

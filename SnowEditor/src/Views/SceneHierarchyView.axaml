@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.SceneHierarchyView"
+             x:DataType="vm:SceneHierarchyViewModel"
+             d:DesignWidth="280"
+             d:DesignHeight="480"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:SceneHierarchyViewModel />
+  </Design.DataContext>
+
+  <DockPanel LastChildFill="True">
+    <!-- Top Search Bar -->
+    <Border DockPanel.Dock="Top"
+            Background="{StaticResource EditorToolbarBrush}"
+            BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,5">
+      <Grid ColumnDefinitions="*,Auto">
+        <Border Grid.Column="0"
+                Classes="search-shell"
+                Height="24"
+                Padding="6,0">
+          <Grid ColumnDefinitions="Auto,*">
+            <Path Grid.Column="0"
+                  Data="{StaticResource IconSearch}"
+                  Stroke="{StaticResource EditorTextMutedBrush}"
+                  StrokeThickness="1.5"
+                  StrokeLineCap="Round"
+                  Width="11"
+                  Height="11"
+                  Stretch="Uniform"
+                  Margin="0,0,6,0"
+                  VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                     Classes="search-inner"
+                     Text="{Binding SearchQuery, Mode=TwoWay}"
+                     PlaceholderText="Search scene..."
+                     MinHeight="20"
+                     Height="22"
+                     FontSize="11.5" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Scene Outliner List -->
+    <ListBox Classes="editor-list"
+             ItemsSource="{Binding FilteredEntities}"
+             SelectedItem="{Binding SelectedEntity, Mode=TwoWay}"
+             Padding="0,3">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:SceneEntityItem">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto"
+                Margin="{Binding IndentMargin}">
+            <!-- Entity Type Icon -->
+            <Grid Grid.Column="0"
+                  Width="16"
+                  Height="16"
+                  Margin="0,0,6,0"
+                  VerticalAlignment="Center">
+              <Path Data="{StaticResource IconScene}"
+                    Stroke="#7AA2F7"
+                    StrokeThickness="1.4"
+                    Width="12"
+                    Height="12"
+                    Stretch="Uniform"
+                    IsVisible="{Binding IsSceneRoot}" />
+              <Path Data="{StaticResource IconCamera}"
+                    Stroke="#9A9AA8"
+                    StrokeThickness="1.4"
+                    Width="12"
+                    Height="12"
+                    Stretch="Uniform"
+                    IsVisible="{Binding IsCamera}" />
+              <Path Data="{StaticResource IconSun}"
+                    Stroke="#E5B567"
+                    StrokeThickness="1.4"
+                    Width="12"
+                    Height="12"
+                    Stretch="Uniform"
+                    IsVisible="{Binding IsLight}" />
+              <Path Data="{StaticResource IconCube}"
+                    Stroke="#8B8BA0"
+                    StrokeThickness="1.4"
+                    Width="12"
+                    Height="12"
+                    Stretch="Uniform"
+                    IsVisible="{Binding IsGeneric}" />
+            </Grid>
+
+            <!-- Entity Name -->
+            <TextBlock Grid.Column="1"
+                       Text="{Binding Name}"
+                       FontSize="11.5"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" />
+
+            <!-- Optional Active Badge -->
+            <Border Grid.Column="2"
+                    IsVisible="{Binding HasBadge}"
+                    Background="#24242C"
+                    BorderBrush="#353542"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="5,1"
+                    Margin="6,0,4,0"
+                    VerticalAlignment="Center">
+              <TextBlock Text="{Binding BadgeText}"
+                         FontSize="10"
+                         Foreground="#A6A6B2" />
+            </Border>
+
+            <!-- Visibility Eye Indicator -->
+            <ToggleButton Grid.Column="3"
+                          Classes="eye-toggle"
+                          IsChecked="{Binding IsEntityVisible, Mode=TwoWay}"
+                          VerticalAlignment="Center"
+                          ToolTip.Tip="Toggle Visibility">
+              <Path Data="{StaticResource IconEye}"
+                    Stroke="#9A9AA8"
+                    StrokeThickness="1.4"
+                    Width="12"
+                    Height="12"
+                    Stretch="Uniform" />
+            </ToggleButton>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

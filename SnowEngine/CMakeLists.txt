@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 project(SnowEngine LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -23,12 +23,14 @@ endif()
 
 # ── Vulkan SDK discovery ─────────────────────────────────────────────────
 find_package(Vulkan REQUIRED)
+
 if(UNIX)
     find_package(Threads REQUIRED)
 endif()
 
 set(VULKAN_SDK_INCLUDE_HINTS)
 set(VULKAN_SDK_LIB_HINTS)
+
 if(DEFINED ENV{VULKAN_SDK} AND NOT "$ENV{VULKAN_SDK}" STREQUAL "")
     list(APPEND VULKAN_SDK_INCLUDE_HINTS
         "$ENV{VULKAN_SDK}/Include"
@@ -51,13 +53,16 @@ find_path(VOLK_INCLUDE_DIR
     PATH_SUFFIXES Volk volk
     REQUIRED
 )
+
 if(NOT VOLK_SOURCE)
     find_package(volk CONFIG QUIET)
+
     if(NOT TARGET volk::volk)
         find_library(VOLK_LIBRARY
             NAMES volk
             HINTS ${VULKAN_SDK_LIB_HINTS}
         )
+
         if(NOT VOLK_LIBRARY)
             message(FATAL_ERROR "Could not find volk.c or a prebuilt volk library. Install the Vulkan SDK or your distro's volk development package.")
         endif()
@@ -97,6 +102,7 @@ if(MSVC)
         NAMES shaderc_combinedd
         HINTS ${VULKAN_SDK_LIB_HINTS}
     )
+
     if(NOT SHADERC_LIBRARY_DEBUG)
         message(WARNING "shaderc_combinedd not found; Debug builds will use ${SHADERC_LIBRARY}")
         set(SHADERC_LIBRARY_DEBUG "${SHADERC_LIBRARY}")
@@ -106,6 +112,7 @@ if(MSVC)
         NAMES spirv-cross-cored
         HINTS ${VULKAN_SDK_LIB_HINTS}
     )
+
     if(NOT SPIRV_CROSS_CORE_LIBRARY_DEBUG)
         message(WARNING "spirv-cross-cored not found; Debug builds will use ${SPIRV_CROSS_CORE_LIBRARY}")
         set(SPIRV_CROSS_CORE_LIBRARY_DEBUG "${SPIRV_CROSS_CORE_LIBRARY}")
@@ -148,6 +155,7 @@ list(REMOVE_ITEM ENGINE_SOURCES
 add_library(SnowEngine SHARED
     ${ENGINE_SOURCES}
 )
+
 if(VOLK_SOURCE)
     target_sources(SnowEngine PRIVATE "${VOLK_SOURCE}")
 elseif(TARGET volk::volk)
@@ -167,6 +175,7 @@ set_target_properties(SnowEngine PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
 )
+
 if(UNIX AND NOT APPLE)
     set_target_properties(SnowEngine PROPERTIES
         BUILD_RPATH "$ORIGIN"
@@ -178,6 +187,7 @@ elseif(APPLE)
         INSTALL_RPATH "@loader_path"
     )
 endif()
+
 foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(SnowEngine PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin"
