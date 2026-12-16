@@ -10,9 +10,9 @@
 [submodule "SnowEngine/external/assimp"]
 	path = SnowEngine/external/assimp
 	url = https://github.com/assimp/assimp.git
-[submodule "SnowEngien/external/meshoptimizer"]
+[submodule "SnowEngine/external/meshoptimizer"]
 	path = SnowEngine/external/meshoptimizer
 	url = https://github.com/zeux/meshoptimizer.git
 [submodule "SnowEngine/external/yaml-cpp"]
 	path = SnowEngine/external/yaml-cpp
-	url = git@github.com:jbeder/yaml-cpp.git
+	url = https://github.com/jbeder/yaml-cpp.git

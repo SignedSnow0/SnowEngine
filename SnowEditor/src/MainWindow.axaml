@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:viewport="clr-namespace:SnowEditor.Gui.Viewport"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="SnowEditor.MainWindow"
+        Width="960"
+        Height="600"
+        Title="SnowEditor">
+
+    <DockPanel LastChildFill="True">
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="4">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Content="Refresh" />
+                <Button Content="Settings" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Right Panel" DockPanel.Dock="Right" Width="200" VerticalAlignment="Stretch" />
+
+        <viewport:ViewportControl x:Name="Viewport" />
+    </DockPanel>
+</Window>

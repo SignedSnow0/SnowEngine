@@ -1,0 +1,33 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Avalonia: SnowEditor (Debug)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+      "preLaunchTask": "Build SnowEditor (Debug)"
+    },
+    {
+      "name": "Avalonia: SnowEditor (Debug, Managed Only)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+      "preLaunchTask": "Build SnowEditor (Debug, Managed Only)"
+    },
+    {
+      "name": "Attach Native C++ (Windows)",
+      "type": "cppvsdbg",
+      "request": "attach",
+      "processId": "${command:pickProcess}"
+    },
+    {
+      "name": "Attach Native C++ (Linux)",
+      "type": "cppdbg",
+      "MIMode": "gdb",
+      "request": "attach",
+      "program": "${workspaceFolder}/SnowEditor/bin/Debug/net11.0/SnowEditor",
+      "processId": "${command:pickProcess}"
+    }
+  ]
+}

@@ -1,8 +1,16 @@
 captures/
 bin/
+obj/
 build/
+out/
+CMakeUserPresets.json
+.vs/
 .snow/
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
 SnowEngine.log
 compile_commands.json
 .cache
