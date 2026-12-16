@@ -102,11 +102,15 @@ Graphics::Graphics(SceneResizedEvent *framebufferResizedEvent)
 void Graphics::SetSkySettings(const SkySettings &skySettings) {
     mSkySettings = skySettings;
 
-    mSkyDirectionalLight->Light.Direction =
-        glm::normalize(-mSkySettings.SunPosition);
-    mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
+    if (mSkyDirectionalLight) {
+        const f32 len = glm::length(mSkySettings.SunPosition);
+        const vec3 sunDir = len > 1e-5f ? (mSkySettings.SunPosition / len)
+                                        : vec3(0.0f, 1.0f, 0.0f);
+        mSkyDirectionalLight->Light.Direction = -sunDir;
+        mSkyDirectionalLight->Light.Intensity = mSkySettings.SunIntensity;
 
-    mLightManager.UpdateDirectionalLight(*mSkyDirectionalLight);
+        mLightManager.UpdateDirectionalLight(*mSkyDirectionalLight);
+    }
 }
 
 void Graphics::OnAttach() {
@@ -176,7 +180,8 @@ void Graphics::OnDetach() {
 }
 
 void Graphics::OnUpdate(f32 dt) {
-    Profiler::Get().StartScoped("Graphics Update");
+    (void)dt;
+    auto profileScope = Profiler::Get().StartScoped("Graphics Update");
 
     u32 frameIndex =
         Application::Get()->GetCommandBuffer()->GetCurrentFrameIndex();
@@ -227,7 +232,8 @@ void Graphics::OnUpdate(f32 dt) {
 }
 
 void Graphics::OnRender(f32 dt) {
-    Profiler::Get().StartScoped("Graphics Render");
+    (void)dt;
+    auto profileScope = Profiler::Get().StartScoped("Graphics Render");
 
     if (!mCamera) {
         return;
@@ -1293,13 +1299,21 @@ void Graphics::CollectRenderStats(u32 frameIndex) {
 
 void Graphics::OnSceneChanged(const Application *app,
                               const std::shared_ptr<Scene> &scene) {
+    (void)app;
+    delete mSkyDirectionalLight;
+    mSkyDirectionalLight = nullptr;
+
     mLightManager.ChangeScene(scene);
     mGI.OnSceneChanged(scene);
     mGI.ResetHistory();
 
+    const f32 len = glm::length(mSkySettings.SunPosition);
+    const vec3 sunDir =
+        len > 1e-5f ? (mSkySettings.SunPosition / len) : vec3(0.0f, 1.0f, 0.0f);
+
     mSkyDirectionalLight = new DirectionalLightComponent(
         mLightManager.AddDirectionalLight(DirectionalLight{
-            .Direction = glm::normalize(-mSkySettings.SunPosition),
+            .Direction = -sunDir,
             .Color = vec3(1.0f, 0.98f, 0.95f),
             .Intensity = mSkySettings.SunIntensity,
             .ShadowMapIndex = 0,

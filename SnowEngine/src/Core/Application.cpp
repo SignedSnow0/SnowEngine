@@ -67,14 +67,20 @@ void Application::Step(u32 frameIndex, f32 dt) {
 
     mCommandBuffer->Begin(frameIndex);
 
-    OnUpdate(dt);
-    for (ILayer *layer : mLayers) {
-        layer->OnUpdate(dt);
+    {
+        auto globalUpdateScope = Profiler::Get().StartScoped("Global Update");
+        OnUpdate(dt);
+        for (ILayer *layer : mLayers) {
+            layer->OnUpdate(dt);
+        }
     }
 
-    OnRender(dt);
-    for (ILayer *layer : mLayers) {
-        layer->OnRender(dt);
+    {
+        auto globalRenderScope = Profiler::Get().StartScoped("Global Render");
+        OnRender(dt);
+        for (ILayer *layer : mLayers) {
+            layer->OnRender(dt);
+        }
     }
 
     mCommandBuffer->End();
@@ -82,6 +88,7 @@ void Application::Step(u32 frameIndex, f32 dt) {
     auto vkCommandBuffer =
         std::dynamic_pointer_cast<Vulkan::VkCommandBuffer>(mCommandBuffer);
     if (vkCommandBuffer) {
+        auto gpuWaitScope = Profiler::Get().StartScoped("GPU wait");
         mVulkan->SubmitAndWait(vkCommandBuffer->GetCommandBuffer(frameIndex));
     }
 }

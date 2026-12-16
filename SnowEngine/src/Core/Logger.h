@@ -2,6 +2,8 @@
 
 #include <format>
 #include <fstream>
+#include <functional>
+#include <mutex>
 #include <string>
 
 namespace SnowEngine {
@@ -29,10 +31,13 @@ enum class LogLevel { Trace, Info, Warning, Error };
 
 class Logger {
 public:
+    using LogCallback = std::function<void(LogLevel, const std::string &)>;
+
     Logger() = delete;
 
     static void Init(const std::string &logFilePath);
     static void Shutdown();
+    static void SetCallback(LogCallback callback);
 
     static void LogTrace(const std::string &message);
     static void LogInfo(const std::string &message);
@@ -46,5 +51,7 @@ private:
     static std::string GetTimestamp();
 
     static std::ofstream sLogFile;
+    static std::mutex sMutex;
+    static LogCallback sCallback;
 };
 } // namespace SnowEngine

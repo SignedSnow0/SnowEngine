@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.PerformanceView"
+             x:DataType="vm:PerformanceViewModel"
+             d:DesignWidth="760"
+             d:DesignHeight="210"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:PerformanceViewModel />
+  </Design.DataContext>
+
+  <ScrollViewer Padding="10,8">
+    <Grid ColumnDefinitions="230,16,*">
+      <!-- Left: Profiler Frame Timings -->
+      <Border Grid.Column="0"
+              Background="{StaticResource EditorPanelAltBrush}"
+              BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="4"
+              Padding="10,8">
+        <StackPanel Spacing="5">
+          <TextBlock Text="PROFILER TIMINGS"
+                     FontSize="10"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource EditorTextMutedBrush}"
+                     Margin="0,0,0,2" />
+
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="GPU Wait" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding GpuWaitText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Global Update" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding GlobalUpdateText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Global Render" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding GlobalRenderText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Graphics Update" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding GraphicsUpdateText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Graphics Render" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding GraphicsRenderText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Right: GPU Culling & Render Statistics -->
+      <Border Grid.Column="2"
+              Background="{StaticResource EditorPanelAltBrush}"
+              BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="4"
+              Padding="10,8">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0"
+                       Text="GPU RENDER STATISTICS"
+                       FontSize="10"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource EditorTextMutedBrush}"
+                       VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding CullingStatusText}"
+                       FontSize="10.5"
+                       Foreground="#60A5FA"
+                       VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="108,*" RowDefinitions="Auto,Auto,Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Main View" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding MainViewStatsText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Depth Prepass" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PrepassStatsText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Shadows" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" Margin="0,0,0,4" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ShadowStatsText}" FontSize="11" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextPrimaryBrush}" Margin="0,0,0,4" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Total Drawn" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource EditorTextPrimaryBrush}" Margin="0,3,0,0" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding TotalsStatsText}" FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource EditorMonoFont}" Foreground="#93C5FD" Margin="0,3,0,0" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

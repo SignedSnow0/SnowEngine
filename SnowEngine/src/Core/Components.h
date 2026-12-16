@@ -12,6 +12,7 @@ class Model;
 
 struct TagComponent {
     std::string Tag;
+    b8 Visible{true};
 };
 
 struct TransformComponent {

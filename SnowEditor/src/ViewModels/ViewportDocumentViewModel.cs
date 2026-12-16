@@ -1,3 +1,4 @@
+using System.Numerics;
 using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,6 +17,9 @@ public enum ViewportGizmoMode
 
 public sealed partial class ViewportDocumentViewModel : Document
 {
+    private readonly EditorEngineService? _engine;
+    private uint? _selectedEntityId;
+
     [ObservableProperty]
     private IFrameSource? _frameSource;
 
@@ -41,18 +45,25 @@ public sealed partial class ViewportDocumentViewModel : Document
     private bool _hasError;
 
     [ObservableProperty]
-    private ViewportGizmoMode _gizmoMode = ViewportGizmoMode.Select;
+    private ViewportGizmoMode _gizmoMode = ViewportGizmoMode.Translate;
 
     [ObservableProperty]
     private bool _showGrid = true;
 
+    [ObservableProperty]
+    private bool _hasSelectedTransform;
+
+    [ObservableProperty]
+    private TransformDto _selectedTransform = TransformDto.Identity;
+
     public ViewportDocumentViewModel()
-        : this(null)
+        : this(null, null)
     {
     }
 
-    public ViewportDocumentViewModel(IFrameSource? frameSource)
+    internal ViewportDocumentViewModel(IFrameSource? frameSource, EditorEngineService? engine)
     {
+        _engine = engine;
         Id = "Viewport";
         Title = "Viewport";
         CanClose = false;
@@ -78,20 +89,12 @@ public sealed partial class ViewportDocumentViewModel : Document
     public bool IsRotateMode => GizmoMode == ViewportGizmoMode.Rotate;
     public bool IsScaleMode => GizmoMode == ViewportGizmoMode.Scale;
 
-    partial void OnIsPausedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(PauseButtonText));
-    }
+    public event Action<uint, TransformDto>? GizmoTransformEdited;
+    public event Action? DeleteSelectedEntityRequested;
 
-    partial void OnFpsTextChanged(string value)
-    {
-        OnPropertyChanged(nameof(TelemetryCompactText));
-    }
-
-    partial void OnFrameTimeTextChanged(string value)
-    {
-        OnPropertyChanged(nameof(TelemetryCompactText));
-    }
+    partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseButtonText));
+    partial void OnFpsTextChanged(string value) => OnPropertyChanged(nameof(TelemetryCompactText));
+    partial void OnFrameTimeTextChanged(string value) => OnPropertyChanged(nameof(TelemetryCompactText));
 
     partial void OnGizmoModeChanged(ViewportGizmoMode value)
     {
@@ -100,6 +103,38 @@ public sealed partial class ViewportDocumentViewModel : Document
         OnPropertyChanged(nameof(IsRotateMode));
         OnPropertyChanged(nameof(IsScaleMode));
     }
+
+    public void SetSelectedEntityTransform(uint? entityId, TransformDto? transform)
+    {
+        _selectedEntityId = entityId;
+        if (entityId.HasValue && transform.HasValue)
+        {
+            SelectedTransform = transform.Value;
+            HasSelectedTransform = true;
+        }
+        else
+        {
+            HasSelectedTransform = false;
+        }
+    }
+
+    public void HandleCameraOrbit(float dx, float dy) => _engine?.OrbitCamera(dx, dy);
+    public void HandleCameraPan(float dx, float dy) => _engine?.PanCamera(dx, dy);
+    public void HandleCameraZoom(float delta) => _engine?.ZoomCamera(delta);
+
+    public void HandleGizmoTransformChanged(TransformDto updated)
+    {
+        if (!_selectedEntityId.HasValue || _engine is null)
+        {
+            return;
+        }
+
+        SelectedTransform = updated;
+        _engine.SetTransform(_selectedEntityId.Value, updated);
+        GizmoTransformEdited?.Invoke(_selectedEntityId.Value, updated);
+    }
+
+    public void HandleDeleteRequested() => DeleteSelectedEntityRequested?.Invoke();
 
     public void UpdateFromSource(IFrameSource source)
     {
@@ -115,9 +150,24 @@ public sealed partial class ViewportDocumentViewModel : Document
     }
 
     [RelayCommand]
-    private void SetGizmoMode(ViewportGizmoMode mode)
+    public void SetGizmoMode(ViewportGizmoMode mode)
     {
         GizmoMode = mode;
+    }
+
+    [RelayCommand]
+    public void FocusSelected()
+    {
+        if (_engine is null) return;
+        if (HasSelectedTransform)
+        {
+            var scaleMag = MathF.Max(SelectedTransform.Scale.Length(), 1.0f);
+            _engine.FocusCamera(SelectedTransform.Position, Math.Clamp(scaleMag * 4.0f, 3.0f, 40.0f));
+        }
+        else
+        {
+            _engine.ResetCamera();
+        }
     }
 
     [RelayCommand]

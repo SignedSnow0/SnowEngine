@@ -1,0 +1,151 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:controls="using:SnowEditor.Controls"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.RenderSettingsView"
+             x:DataType="vm:RenderSettingsViewModel"
+             d:DesignWidth="320"
+             d:DesignHeight="620"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:RenderSettingsViewModel />
+  </Design.DataContext>
+
+  <ScrollViewer>
+    <StackPanel Spacing="0">
+      <!-- Sky Section -->
+      <Expander Classes="prop-section" IsExpanded="True">
+        <Expander.Header>
+          <TextBlock Text="Sky &amp; Atmosphere"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource EditorTextPrimaryBrush}" />
+        </Expander.Header>
+
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="92,*,46">
+            <TextBlock Grid.Column="0" Text="Sun Azimuth" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <Slider Grid.Column="1" Minimum="0" Maximum="360" Value="{Binding SunAzimuth, Mode=TwoWay}" Margin="0,0,6,0" />
+            <TextBlock Grid.Column="2" Text="{Binding SunAzimuth, StringFormat='{}{0:F0}°'}" FontSize="10.5" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*,46">
+            <TextBlock Grid.Column="0" Text="Sun Elevation" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <Slider Grid.Column="1" Minimum="-15" Maximum="90" Value="{Binding SunElevation, Mode=TwoWay}" Margin="0,0,6,0" />
+            <TextBlock Grid.Column="2" Text="{Binding SunElevation, StringFormat='{}{0:F0}°'}" FontSize="10.5" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*,4,*,4,*">
+            <TextBlock Grid.Column="0" Text="Sun Vector" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" AxisLabel="X" AxisBrush="{StaticResource EditorAxisXBrush}" Value="{Binding SunX, Mode=TwoWay}" Step="0.01" FormatString="F2" />
+            <controls:FloatDragBox Grid.Column="3" AxisLabel="Y" AxisBrush="{StaticResource EditorAxisYBrush}" Value="{Binding SunY, Mode=TwoWay}" Step="0.01" FormatString="F2" />
+            <controls:FloatDragBox Grid.Column="5" AxisLabel="Z" AxisBrush="{StaticResource EditorAxisZBrush}" Value="{Binding SunZ, Mode=TwoWay}" Step="0.01" FormatString="F2" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Sun Intensity" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding SunIntensity, Mode=TwoWay}" Minimum="0" Step="0.1" FormatString="F2" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Time" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding SkyTime, Mode=TwoWay}" Minimum="0" Step="0.1" FormatString="F2" />
+          </Grid>
+        </StackPanel>
+      </Expander>
+
+      <!-- Post Processing Section -->
+      <Expander Classes="prop-section" IsExpanded="True">
+        <Expander.Header>
+          <TextBlock Text="Post Processing"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource EditorTextPrimaryBrush}" />
+        </Expander.Header>
+
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Exposure" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding Exposure, Mode=TwoWay}" Minimum="0" Step="0.02" FormatString="F3" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Bloom Intensity" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding BloomIntensity, Mode=TwoWay}" Minimum="0" Step="0.01" FormatString="F3" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Bloom Threshold" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding BloomThreshold, Mode=TwoWay}" Minimum="0" Step="0.02" FormatString="F3" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Bloom Radius" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding BloomRadius, Mode=TwoWay}" Minimum="0" Step="0.005" FormatString="F4" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*">
+            <TextBlock Grid.Column="0" Text="Debug View" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{x:Static vm:RenderSettingsViewModel.DebugViewNames}"
+                      SelectedIndex="{Binding DebugViewIndex, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch"
+                      FontSize="11" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*" IsVisible="{Binding IsMotionDebugView}">
+            <TextBlock Grid.Column="0" Text="Motion Scale" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding MotionScale, Mode=TwoWay}" Minimum="0" Step="0.5" FormatString="F1" />
+          </Grid>
+
+          <StackPanel Spacing="3" Margin="92,2,0,0" IsVisible="{Binding IsMraDebugView}">
+            <CheckBox Content="Ambient Occlusion (R)" IsChecked="{Binding ShowAO, Mode=TwoWay}" FontSize="11" />
+            <CheckBox Content="Metalness (G)" IsChecked="{Binding ShowMetalness, Mode=TwoWay}" FontSize="11" />
+            <CheckBox Content="Roughness (B)" IsChecked="{Binding ShowRoughness, Mode=TwoWay}" FontSize="11" />
+          </StackPanel>
+        </StackPanel>
+      </Expander>
+
+      <!-- Shadows Section -->
+      <Expander Classes="prop-section" IsExpanded="True">
+        <Expander.Header>
+          <TextBlock Text="Shadows (CSM)"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource EditorTextPrimaryBrush}" />
+        </Expander.Header>
+
+        <Grid ColumnDefinitions="92,*,46">
+          <TextBlock Grid.Column="0" Text="Split Lambda" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding ShadowSplitLambda, Mode=TwoWay}" Margin="0,0,6,0" />
+          <TextBlock Grid.Column="2" Text="{Binding ShadowSplitLambda, StringFormat='{}{0:F2}'}" FontSize="10.5" FontFamily="{StaticResource EditorMonoFont}" Foreground="{StaticResource EditorTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+      </Expander>
+
+      <!-- Rendering / GPU Culling Section -->
+      <Expander Classes="prop-section" IsExpanded="True">
+        <Expander.Header>
+          <TextBlock Text="GPU-Driven Rendering"
+                     FontSize="11.5"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource EditorTextPrimaryBrush}" />
+        </Expander.Header>
+
+        <StackPanel Spacing="5">
+          <CheckBox Content="GPU Culling (Meshlet / Frustum)"
+                    IsChecked="{Binding GpuCullingEnabled, Mode=TwoWay}"
+                    FontSize="11" />
+          <CheckBox Content="HZB Occlusion Culling"
+                    IsChecked="{Binding OcclusionCullingEnabled, Mode=TwoWay}"
+                    IsEnabled="{Binding GpuCullingEnabled}"
+                    FontSize="11" />
+          <TextBlock Text="Disabling GPU culling falls back to the CPU draw-list submission path."
+                     FontSize="10.5"
+                     Foreground="{StaticResource EditorTextMutedBrush}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

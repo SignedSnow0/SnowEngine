@@ -12,21 +12,27 @@ public sealed class EditorDockFactory : Factory
     private readonly ViewportDocumentViewModel _viewportDocument;
     private readonly SceneHierarchyViewModel _sceneHierarchy;
     private readonly InspectorViewModel _inspector;
+    private readonly RenderSettingsViewModel _renderSettings;
     private readonly AssetsViewModel _assets;
     private readonly OutputViewModel _output;
+    private readonly PerformanceViewModel _performance;
 
     public EditorDockFactory(
         ViewportDocumentViewModel viewportDocument,
         SceneHierarchyViewModel sceneHierarchy,
         InspectorViewModel inspector,
+        RenderSettingsViewModel renderSettings,
         AssetsViewModel assets,
-        OutputViewModel output)
+        OutputViewModel output,
+        PerformanceViewModel performance)
     {
         _viewportDocument = viewportDocument;
         _sceneHierarchy = sceneHierarchy;
         _inspector = inspector;
+        _renderSettings = renderSettings;
         _assets = assets;
         _output = output;
+        _performance = performance;
     }
 
     public override IRootDock CreateLayout()
@@ -67,7 +73,7 @@ public sealed class EditorDockFactory : Factory
         {
             Id = "ViewportDocumentDock",
             Title = "Viewport",
-            Proportion = 0.78,
+            Proportion = 0.76,
             CanCreateDocument = false,
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(_viewportDocument),
@@ -78,16 +84,16 @@ public sealed class EditorDockFactory : Factory
         {
             Id = "OutputDock",
             Title = "Output Log",
-            Proportion = 0.22,
+            Proportion = 0.24,
             Alignment = Alignment.Bottom,
-            VisibleDockables = CreateList<IDockable>(_output),
+            VisibleDockables = CreateList<IDockable>(_output, _performance),
             ActiveDockable = _output
         };
 
         var centerColumn = new ProportionalDock
         {
             Id = "CenterColumn",
-            Proportion = 0.58,
+            Proportion = 0.56,
             Orientation = Orientation.Vertical,
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(
@@ -100,9 +106,9 @@ public sealed class EditorDockFactory : Factory
         {
             Id = "RightToolDock",
             Title = "Properties",
-            Proportion = 0.22,
+            Proportion = 0.24,
             Alignment = Alignment.Right,
-            VisibleDockables = CreateList<IDockable>(_inspector),
+            VisibleDockables = CreateList<IDockable>(_inspector, _renderSettings),
             ActiveDockable = _inspector
         };
 
@@ -143,8 +149,10 @@ public sealed class EditorDockFactory : Factory
             ["Viewport"] = () => _viewportDocument,
             ["SceneHierarchy"] = () => _sceneHierarchy,
             ["Inspector"] = () => _inspector,
+            ["RenderSettings"] = () => _renderSettings,
             ["Assets"] = () => _assets,
-            ["Output"] = () => _output
+            ["Output"] = () => _output,
+            ["Performance"] = () => _performance
         };
 
         base.InitLayout(layout);

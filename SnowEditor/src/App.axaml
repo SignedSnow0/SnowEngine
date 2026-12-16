@@ -22,11 +22,17 @@
     <DataTemplate DataType="vm:InspectorViewModel">
       <views:InspectorView />
     </DataTemplate>
+    <DataTemplate DataType="vm:RenderSettingsViewModel">
+      <views:RenderSettingsView />
+    </DataTemplate>
     <DataTemplate DataType="vm:AssetsViewModel">
       <views:AssetsView />
     </DataTemplate>
     <DataTemplate DataType="vm:OutputViewModel">
       <views:OutputView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:PerformanceViewModel">
+      <views:PerformanceView />
     </DataTemplate>
   </Application.DataTemplates>
 

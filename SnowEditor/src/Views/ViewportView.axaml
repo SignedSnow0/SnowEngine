@@ -13,8 +13,13 @@
   </Design.DataContext>
 
   <Grid>
-    <!-- Edge-to-edge 3D Engine Surface -->
-    <controls:ViewportControl FrameSource="{Binding FrameSource}" />
+    <!-- Edge-to-edge 3D Engine Surface + 3D Grid + 3D Gizmos -->
+    <controls:ViewportControl x:Name="ViewportSurface"
+                              FrameSource="{Binding FrameSource}"
+                              GizmoMode="{Binding GizmoMode}"
+                              ShowGrid="{Binding ShowGrid}"
+                              HasSelectedTransform="{Binding HasSelectedTransform}"
+                              SelectedTransform="{Binding SelectedTransform}" />
 
     <!-- Top-Left Floating Gizmo & Viewport Tool Pill -->
     <Border HorizontalAlignment="Left"
@@ -91,7 +96,7 @@
 
         <ToggleButton Classes="overlay-toggle"
                       IsChecked="{Binding ShowGrid, Mode=TwoWay}"
-                      ToolTip.Tip="Toggle Viewport Grid">
+                      ToolTip.Tip="Toggle 3D Ground Grid">
           <Path Data="{StaticResource IconGrid}"
                 Stroke="{Binding $parent[ToggleButton].Foreground}"
                 StrokeThickness="1.35"
@@ -110,19 +115,17 @@
       <StackPanel Orientation="Horizontal"
                   HorizontalAlignment="Right"
                   Spacing="6">
-        <!-- Resolution + Render State Pill -->
+        <!-- Resolution Pill -->
         <Border Padding="8,3"
                 CornerRadius="6"
                 Background="{StaticResource EditorOverlayBgBrush}"
                 BorderBrush="{StaticResource EditorOverlayBorderBrush}"
                 BorderThickness="1">
-          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock Text="{Binding ResolutionText}"
-                       FontSize="11"
-                       FontFamily="{StaticResource EditorMonoFont}"
-                       Foreground="#C4C4CE"
-                       VerticalAlignment="Center" />
-          </StackPanel>
+          <TextBlock Text="{Binding ResolutionText}"
+                     FontSize="11"
+                     FontFamily="{StaticResource EditorMonoFont}"
+                     Foreground="#C4C4CE"
+                     VerticalAlignment="Center" />
         </Border>
 
         <!-- Action Icons Pill -->
@@ -132,6 +135,17 @@
                 BorderBrush="{StaticResource EditorOverlayBorderBrush}"
                 BorderThickness="1">
           <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="overlay-btn"
+                    Command="{Binding FocusSelectedCommand}"
+                    ToolTip.Tip="Focus Selected / Reset Camera (F)">
+              <Path Data="{StaticResource IconTarget}"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.4"
+                    Width="13"
+                    Height="13"
+                    Stretch="Uniform" />
+            </Button>
+
             <Button Classes="overlay-btn"
                     Command="{Binding TogglePauseCommand}"
                     ToolTip.Tip="{Binding PauseButtonText}">
@@ -167,7 +181,7 @@
         </Border>
       </StackPanel>
 
-      <!-- Minimal Monospace Telemetry Readout (matching reference top-right FPS / ms) -->
+      <!-- Minimal Monospace Telemetry Readout -->
       <Border HorizontalAlignment="Right"
               Padding="7,3"
               CornerRadius="4"

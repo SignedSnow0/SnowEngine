@@ -1,11 +1,13 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using SnowEditor.Engine;
+using SnowEditor.ViewModels;
 
 namespace SnowEditor.Controls;
 
@@ -18,6 +20,27 @@ public sealed class ViewportControl : Control
     public static readonly StyledProperty<IFrameSource?> FrameSourceProperty =
         AvaloniaProperty.Register<ViewportControl, IFrameSource?>(nameof(FrameSource));
 
+    public static readonly StyledProperty<ViewportGizmoMode> GizmoModeProperty =
+        AvaloniaProperty.Register<ViewportControl, ViewportGizmoMode>(nameof(GizmoMode), ViewportGizmoMode.Select);
+
+    public static readonly StyledProperty<bool> ShowGridProperty =
+        AvaloniaProperty.Register<ViewportControl, bool>(nameof(ShowGrid), true);
+
+    public static readonly StyledProperty<bool> HasSelectedTransformProperty =
+        AvaloniaProperty.Register<ViewportControl, bool>(nameof(HasSelectedTransform), false);
+
+    public static readonly StyledProperty<TransformDto> SelectedTransformProperty =
+        AvaloniaProperty.Register<ViewportControl, TransformDto>(nameof(SelectedTransform), TransformDto.Identity);
+
+    private enum CameraDragMode
+    {
+        None,
+        Orbit,
+        Pan,
+        Zoom
+    }
+
+    private readonly ViewportGizmoOverlay _gizmoOverlay = new();
     private IFrameSource? _subscribedSource;
     private WriteableBitmap? _bitmap;
     private uint _bitmapWidth;
@@ -25,14 +48,23 @@ public sealed class ViewportControl : Control
     private int _renderQueued;
     private bool _isAttached;
 
+    private CameraDragMode _cameraDragMode = CameraDragMode.None;
+    private Point _lastPointerPos;
+
     static ViewportControl()
     {
-        AffectsRender<ViewportControl>(FrameSourceProperty);
+        AffectsRender<ViewportControl>(
+            FrameSourceProperty,
+            GizmoModeProperty,
+            ShowGridProperty,
+            HasSelectedTransformProperty,
+            SelectedTransformProperty);
     }
 
     public ViewportControl()
     {
         ClipToBounds = true;
+        Focusable = true;
     }
 
     public IFrameSource? FrameSource
@@ -40,6 +72,38 @@ public sealed class ViewportControl : Control
         get => GetValue(FrameSourceProperty);
         set => SetValue(FrameSourceProperty, value);
     }
+
+    public ViewportGizmoMode GizmoMode
+    {
+        get => GetValue(GizmoModeProperty);
+        set => SetValue(GizmoModeProperty, value);
+    }
+
+    public bool ShowGrid
+    {
+        get => GetValue(ShowGridProperty);
+        set => SetValue(ShowGridProperty, value);
+    }
+
+    public bool HasSelectedTransform
+    {
+        get => GetValue(HasSelectedTransformProperty);
+        set => SetValue(HasSelectedTransformProperty, value);
+    }
+
+    public TransformDto SelectedTransform
+    {
+        get => GetValue(SelectedTransformProperty);
+        set => SetValue(SelectedTransformProperty, value);
+    }
+
+    public event Action<float, float>? CameraOrbitRequested;
+    public event Action<float, float>? CameraPanRequested;
+    public event Action<float>? CameraZoomRequested;
+    public event Action? FocusSelectedRequested;
+    public event Action? DeleteSelectedRequested;
+    public event Action<ViewportGizmoMode>? GizmoModeChangeRequested;
+    public event Action<TransformDto>? GizmoTransformChanged;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -72,6 +136,193 @@ public sealed class ViewportControl : Control
         UnsubscribeSource();
         Interlocked.Exchange(ref _renderQueued, 0);
         base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+
+        var pos = e.GetPosition(this);
+        var props = e.GetCurrentPoint(this).Properties;
+        var mods = e.KeyModifiers;
+        var bounds = new Rect(Bounds.Size);
+        var camera = FrameSource?.LatestCameraMatrices;
+
+        // 1. Check gizmo hit first on plain Left-Click
+        if (props.IsLeftButtonPressed && !mods.HasFlag(KeyModifiers.Alt) &&
+            HasSelectedTransform && GizmoMode != ViewportGizmoMode.Select)
+        {
+            if (_gizmoOverlay.TryBeginDrag(pos, bounds, camera, SelectedTransform, GizmoMode))
+            {
+                e.Pointer.Capture(this);
+                InvalidateVisual();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        // 2. Camera navigation (Blender-style MMB + Alt/RMB convenience)
+        if (props.IsMiddleButtonPressed)
+        {
+            if (mods.HasFlag(KeyModifiers.Shift) || mods.HasFlag(KeyModifiers.Alt))
+            {
+                _cameraDragMode = CameraDragMode.Pan;
+            }
+            else if (mods.HasFlag(KeyModifiers.Control))
+            {
+                _cameraDragMode = CameraDragMode.Zoom;
+            }
+            else
+            {
+                _cameraDragMode = CameraDragMode.Orbit;
+            }
+        }
+        else if (props.IsRightButtonPressed)
+        {
+            _cameraDragMode = mods.HasFlag(KeyModifiers.Shift) ? CameraDragMode.Pan : CameraDragMode.Orbit;
+        }
+        else if (props.IsLeftButtonPressed && mods.HasFlag(KeyModifiers.Alt))
+        {
+            _cameraDragMode = mods.HasFlag(KeyModifiers.Shift) ? CameraDragMode.Pan : CameraDragMode.Orbit;
+        }
+
+        if (_cameraDragMode != CameraDragMode.None)
+        {
+            _lastPointerPos = pos;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+
+        var pos = e.GetPosition(this);
+        var bounds = new Rect(Bounds.Size);
+
+        if (_gizmoOverlay.IsDragging)
+        {
+            if (_gizmoOverlay.TryUpdateDrag(pos, bounds, GizmoMode, out var updated))
+            {
+                SelectedTransform = updated;
+                GizmoTransformChanged?.Invoke(updated);
+                InvalidateVisual();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (_cameraDragMode != CameraDragMode.None)
+        {
+            float dx = (float)(pos.X - _lastPointerPos.X);
+            float dy = (float)(pos.Y - _lastPointerPos.Y);
+            _lastPointerPos = pos;
+
+            switch (_cameraDragMode)
+            {
+                case CameraDragMode.Orbit:
+                    CameraOrbitRequested?.Invoke(dx, dy);
+                    break;
+                case CameraDragMode.Pan:
+                    CameraPanRequested?.Invoke(dx, dy);
+                    break;
+                case CameraDragMode.Zoom:
+                    CameraZoomRequested?.Invoke(-dy * 0.05f);
+                    break;
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (HasSelectedTransform && GizmoMode != ViewportGizmoMode.Select)
+        {
+            var camera = FrameSource?.LatestCameraMatrices;
+            if (_gizmoOverlay.UpdateHover(pos, bounds, camera, SelectedTransform, GizmoMode))
+            {
+                InvalidateVisual();
+            }
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+
+        if (_gizmoOverlay.IsDragging)
+        {
+            _gizmoOverlay.EndDrag();
+            e.Pointer.Capture(null);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (_cameraDragMode != CameraDragMode.None)
+        {
+            _cameraDragMode = CameraDragMode.None;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _gizmoOverlay.EndDrag();
+        _cameraDragMode = CameraDragMode.None;
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+
+        if (Math.Abs(e.Delta.Y) > 1e-5)
+        {
+            CameraZoomRequested?.Invoke((float)e.Delta.Y);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Q:
+                GizmoModeChangeRequested?.Invoke(ViewportGizmoMode.Select);
+                e.Handled = true;
+                break;
+            case Key.W:
+                GizmoModeChangeRequested?.Invoke(ViewportGizmoMode.Translate);
+                e.Handled = true;
+                break;
+            case Key.E:
+                GizmoModeChangeRequested?.Invoke(ViewportGizmoMode.Rotate);
+                e.Handled = true;
+                break;
+            case Key.R:
+                GizmoModeChangeRequested?.Invoke(ViewportGizmoMode.Scale);
+                e.Handled = true;
+                break;
+            case Key.F:
+                FocusSelectedRequested?.Invoke();
+                e.Handled = true;
+                break;
+            case Key.Delete:
+                DeleteSelectedRequested?.Invoke();
+                e.Handled = true;
+                break;
+        }
     }
 
     public override void Render(DrawingContext context)
@@ -116,6 +367,20 @@ public sealed class ViewportControl : Control
             }))
             {
                 context.DrawImage(_bitmap, srcRect, bounds);
+            }
+
+            var camera = source.LatestCameraMatrices;
+            if (camera is not null)
+            {
+                if (ShowGrid)
+                {
+                    _gizmoOverlay.RenderGrid(context, bounds, camera);
+                }
+
+                if (HasSelectedTransform && GizmoMode != ViewportGizmoMode.Select)
+                {
+                    _gizmoOverlay.RenderGizmo(context, bounds, camera, SelectedTransform, GizmoMode);
+                }
             }
         }
         else
@@ -162,15 +427,8 @@ public sealed class ViewportControl : Control
         _subscribedSource = null;
     }
 
-    private void OnSourceFrameReady()
-    {
-        QueueInvalidateVisual();
-    }
-
-    private void OnSourceStateChanged()
-    {
-        QueueInvalidateVisual();
-    }
+    private void OnSourceFrameReady() => QueueInvalidateVisual();
+    private void OnSourceStateChanged() => QueueInvalidateVisual();
 
     private void QueueInvalidateVisual()
     {

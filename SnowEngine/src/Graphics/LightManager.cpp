@@ -12,6 +12,13 @@ LightManager::LightManager()
       mSpotLights(StorageBuffer<SpotLight>::Create(1024)) {}
 
 void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
+    if (mScene) {
+        mScene->GlobalDisconnect<TransformComponent>(this);
+        mScene->GlobalDisconnect<DirectionalLightComponent>(this);
+        mScene->GlobalDisconnect<PointLightComponent>(this);
+        mScene->GlobalDisconnect<SpotLightComponent>(this);
+    }
+
     mScene = scene.get();
 
     mDirectionalLightEntities.clear();
@@ -27,6 +34,15 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
     mSpotLights->Clear();
 
     mGeneration++;
+
+    if (!scene) {
+        return;
+    }
+
+    scene->GlobalDisconnect<TransformComponent>(this);
+    scene->GlobalDisconnect<DirectionalLightComponent>(this);
+    scene->GlobalDisconnect<PointLightComponent>(this);
+    scene->GlobalDisconnect<SpotLightComponent>(this);
 
     scene->GlobalOnUpdate<TransformComponent,
                           &LightManager::OnTransformModified>(this);
@@ -52,6 +68,28 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
     scene
         ->GlobalOnRemove<SpotLightComponent, &LightManager::OnSpotLightRemoved>(
             this);
+
+    // Re-register any lights already present in the scene (e.g. when switching
+    // between scenes in a multi-scene project).
+    scene->ForEach<DirectionalLightComponent>(
+        [this](Entity entity, DirectionalLightComponent &lightComponent) {
+            lightComponent.Index = mDirectionalLights->GetCount();
+            mDirectionalLights->PushBack(&lightComponent.Light);
+            mDirectionalLightEntities[lightComponent.Index] =
+                entity.GetHandle();
+        });
+    scene->ForEach<PointLightComponent>(
+        [this](Entity entity, PointLightComponent &lightComponent) {
+            lightComponent.Index = mPointLights->GetCount();
+            mPointLights->PushBack(&lightComponent.Light);
+            mPointLightEntities[lightComponent.Index] = entity.GetHandle();
+        });
+    scene->ForEach<SpotLightComponent>(
+        [this](Entity entity, SpotLightComponent &lightComponent) {
+            lightComponent.Index = mSpotLights->GetCount();
+            mSpotLights->PushBack(&lightComponent.Light);
+            mSpotLightEntities[lightComponent.Index] = entity.GetHandle();
+        });
 }
 
 void LightManager::BindToDescriptorSet(

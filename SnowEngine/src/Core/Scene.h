@@ -15,6 +15,7 @@ public:
     void RemoveEntity(Entity entity);
 
     Entity GetEntity(entt::entity handle) { return Entity(handle, mRegistry); }
+    bool IsValid(entt::entity handle) const { return mRegistry.valid(handle); }
 
     template <typename... TComponent, typename Func> void ForEach(Func func) {
         mRegistry.view<TComponent...>().each(
@@ -43,6 +44,13 @@ public:
         mRegistry.on_destroy<TComponent>()
             .template connect<&Scene::GlobalAdapter<TReceiver, Candidate>>(
                 receiver);
+    }
+
+    template <typename TComponent, typename TReceiver>
+    void GlobalDisconnect(TReceiver *receiver) {
+        mRegistry.on_construct<TComponent>().disconnect(receiver);
+        mRegistry.on_update<TComponent>().disconnect(receiver);
+        mRegistry.on_destroy<TComponent>().disconnect(receiver);
     }
 
 private:

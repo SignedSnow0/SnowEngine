@@ -54,6 +54,7 @@ public interface IFrameSource
     string StatusMessage { get; }
     EngineMetrics Metrics { get; }
     bool IsPaused { get; }
+    CameraMatricesDto? LatestCameraMatrices { get; }
 
     bool TryAcquireFrame(out FrameLease? lease);
     void RequestResize(uint width, uint height);

@@ -1,10 +1,23 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
 
 namespace SnowEditor.ViewModels;
+
+public enum AssetFileKind
+{
+    Folder,
+    ModelManifest,
+    MaterialManifest,
+    MaterialInstance,
+    Texture,
+    SourceModel,
+    Shader,
+    Other
+}
 
 public sealed class AssetDirectoryItem
 {
@@ -31,25 +44,62 @@ public sealed class AssetEntryItem
         ".vert", ".frag", ".comp", ".mesh", ".task", ".geom", ".glsl", ".hlsl", ".spv"
     };
 
+    private static readonly HashSet<string> TextureExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".hdr", ".ktx", ".ktx2"
+    };
+
+    private static readonly HashSet<string> SourceModelExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".glb", ".gltf", ".obj", ".fbx", ".stl", ".dae", ".ply"
+    };
+
     public AssetEntryItem(string name, string fullPath, bool isDirectory)
     {
         Name = name;
         FullPath = fullPath;
         IsDirectory = isDirectory;
         Extension = isDirectory ? string.Empty : Path.GetExtension(name);
+        Kind = Classify(name, isDirectory, Extension);
     }
 
     public string Name { get; }
     public string FullPath { get; }
     public bool IsDirectory { get; }
     public string Extension { get; }
-    public bool IsShader => !IsDirectory && ShaderExtensions.Contains(Extension);
-    public bool IsOtherFile => !IsDirectory && !IsShader;
+    public AssetFileKind Kind { get; }
+
+    public bool IsModelManifest => Kind == AssetFileKind.ModelManifest;
+    public bool IsMaterial => Kind is AssetFileKind.MaterialManifest or AssetFileKind.MaterialInstance;
+    public bool IsTexture => Kind == AssetFileKind.Texture;
+    public bool IsSourceModel => Kind == AssetFileKind.SourceModel;
+    public bool IsShader => Kind == AssetFileKind.Shader;
+    public bool IsOtherFile => !IsDirectory && !IsModelManifest && !IsMaterial && !IsTexture && !IsShader;
+
+    private static AssetFileKind Classify(string name, bool isDirectory, string ext)
+    {
+        if (isDirectory) return AssetFileKind.Folder;
+        if (name.EndsWith(".model.yaml", StringComparison.OrdinalIgnoreCase)) return AssetFileKind.ModelManifest;
+        if (name.EndsWith(".material.yaml", StringComparison.OrdinalIgnoreCase)) return AssetFileKind.MaterialManifest;
+        if (name.EndsWith(".instance.yaml", StringComparison.OrdinalIgnoreCase)) return AssetFileKind.MaterialInstance;
+        if (TextureExtensions.Contains(ext)) return AssetFileKind.Texture;
+        if (SourceModelExtensions.Contains(ext)) return AssetFileKind.SourceModel;
+        if (ShaderExtensions.Contains(ext)) return AssetFileKind.Shader;
+        return AssetFileKind.Other;
+    }
 }
 
 public sealed partial class AssetsViewModel : Tool
 {
     private readonly List<AssetEntryItem> _currentDirectoryEntries = [];
+    private string _engineAssetsRoot = string.Empty;
+    private string _projectAssetsRoot = string.Empty;
+
+    [ObservableProperty]
+    private bool _showingEngineAssets;
+
+    [ObservableProperty]
+    private bool _hasProjectAssets;
 
     [ObservableProperty]
     private string _assetsRootPath = string.Empty;
@@ -58,7 +108,7 @@ public sealed partial class AssetsViewModel : Tool
     private string _currentDirectoryPath = string.Empty;
 
     [ObservableProperty]
-    private string _breadcrumbText = "assets";
+    private string _breadcrumbText = "Assets";
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -74,22 +124,26 @@ public sealed partial class AssetsViewModel : Tool
     {
     }
 
-    public AssetsViewModel(string assetsRootPath)
+    public AssetsViewModel(string engineAssetsRoot)
     {
         Id = "Assets";
         Title = "Asset Browser";
         CanClose = false;
         CanFloat = true;
 
-        AssetsRootPath = string.IsNullOrEmpty(assetsRootPath) && Design.IsDesignMode
+        _engineAssetsRoot = string.IsNullOrEmpty(engineAssetsRoot) && Design.IsDesignMode
             ? "SnowEngine/assets"
-            : assetsRootPath;
+            : engineAssetsRoot;
 
+        ShowingEngineAssets = true;
+        AssetsRootPath = _engineAssetsRoot;
         Refresh();
     }
 
     public ObservableCollection<AssetDirectoryItem> Folders { get; } = [];
     public ObservableCollection<AssetEntryItem> Entries { get; } = [];
+
+    public string ScopeToggleText => ShowingEngineAssets ? "Engine" : "Project";
 
     public bool CanNavigateUp =>
         !string.IsNullOrWhiteSpace(AssetsRootPath) &&
@@ -99,10 +153,120 @@ public sealed partial class AssetsViewModel : Tool
             Path.TrimEndingDirectorySeparator(AssetsRootPath),
             StringComparison.OrdinalIgnoreCase);
 
-    partial void OnSearchQueryChanged(string value)
+    public event Action<string>? SpawnModelRequested;
+    public event Action<string>? ReimportModelRequested;
+    public event Action<string>? ImportSourceModelRequested;
+    public event Action<string>? InspectMaterialRequested;
+    public event Action? ImportNewModelDialogRequested;
+
+    public void SetProjectAssetsRoot(string? projectAssetsPath)
     {
-        ApplyFilter();
+        _projectAssetsRoot = projectAssetsPath ?? string.Empty;
+        HasProjectAssets = !string.IsNullOrWhiteSpace(_projectAssetsRoot) && Directory.Exists(_projectAssetsRoot);
+
+        if (HasProjectAssets)
+        {
+            ShowingEngineAssets = false;
+            AssetsRootPath = _projectAssetsRoot;
+        }
+        else
+        {
+            ShowingEngineAssets = true;
+            AssetsRootPath = _engineAssetsRoot;
+        }
+
+        CurrentDirectoryPath = AssetsRootPath;
+        OnPropertyChanged(nameof(ScopeToggleText));
+        Refresh();
     }
+
+    [RelayCommand]
+    private void ToggleAssetScope()
+    {
+        if (!HasProjectAssets)
+        {
+            return;
+        }
+
+        ShowingEngineAssets = !ShowingEngineAssets;
+        AssetsRootPath = ShowingEngineAssets ? _engineAssetsRoot : _projectAssetsRoot;
+        CurrentDirectoryPath = AssetsRootPath;
+        OnPropertyChanged(nameof(ScopeToggleText));
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void ImportModel()
+    {
+        ImportNewModelDialogRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void AddSelectedToScene()
+    {
+        if (SelectedEntry is { IsModelManifest: true })
+        {
+            SpawnModelRequested?.Invoke(SelectedEntry.FullPath);
+        }
+    }
+
+    [RelayCommand]
+    private void ReimportSelectedModel()
+    {
+        if (SelectedEntry is { IsModelManifest: true })
+        {
+            ReimportModelRequested?.Invoke(SelectedEntry.FullPath);
+        }
+    }
+
+    [RelayCommand]
+    private void ImportSelectedSourceModel()
+    {
+        if (SelectedEntry is { IsSourceModel: true })
+        {
+            ImportSourceModelRequested?.Invoke(SelectedEntry.FullPath);
+        }
+    }
+
+    [RelayCommand]
+    private void InspectSelectedMaterial()
+    {
+        if (SelectedEntry is { IsMaterial: true })
+        {
+            InspectMaterialRequested?.Invoke(SelectedEntry.FullPath);
+        }
+    }
+
+    [RelayCommand]
+    private void RevealSelectedInExplorer()
+    {
+        var target = SelectedEntry?.FullPath ?? CurrentDirectoryPath;
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                if (File.Exists(target))
+                {
+                    Process.Start("explorer.exe", $"/select,\"{target}\"");
+                }
+                else if (Directory.Exists(target))
+                {
+                    Process.Start("explorer.exe", $"\"{target}\"");
+                }
+            }
+        }
+        catch
+        {
+            // Ignore shell launch errors.
+        }
+    }
+
+    partial void OnSearchQueryChanged(string value) => ApplyFilter();
 
     partial void OnSelectedFolderChanged(AssetDirectoryItem? value)
     {
@@ -128,7 +292,9 @@ public sealed partial class AssetsViewModel : Tool
         string rootFull = Path.GetFullPath(AssetsRootPath);
         BuildFolderTree(rootFull, depth: 0);
 
-        string targetDir = !string.IsNullOrWhiteSpace(CurrentDirectoryPath) && Directory.Exists(CurrentDirectoryPath)
+        string targetDir = !string.IsNullOrWhiteSpace(CurrentDirectoryPath) &&
+                           Directory.Exists(CurrentDirectoryPath) &&
+                           Path.GetFullPath(CurrentDirectoryPath).StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)
             ? CurrentDirectoryPath
             : rootFull;
 
@@ -152,14 +318,28 @@ public sealed partial class AssetsViewModel : Tool
 
     public void OpenEntry(AssetEntryItem? entry)
     {
-        if (entry is null || !entry.IsDirectory)
+        if (entry is null)
         {
             return;
         }
 
-        if (Directory.Exists(entry.FullPath))
+        if (entry.IsDirectory)
         {
-            NavigateTo(entry.FullPath);
+            if (Directory.Exists(entry.FullPath))
+            {
+                NavigateTo(entry.FullPath);
+            }
+
+            return;
+        }
+
+        if (entry.IsModelManifest)
+        {
+            SpawnModelRequested?.Invoke(entry.FullPath);
+        }
+        else if (entry.IsMaterial)
+        {
+            InspectMaterialRequested?.Invoke(entry.FullPath);
         }
     }
 
@@ -211,10 +391,10 @@ public sealed partial class AssetsViewModel : Tool
             // Ignore unreadable subdirectories.
         }
 
-        string displayName = depth == 0 ? "assets" : Path.GetFileName(path);
+        string displayName = depth == 0 ? (ShowingEngineAssets ? "engine/assets" : "Assets") : Path.GetFileName(path);
         Folders.Add(new AssetDirectoryItem(displayName, path, count, depth));
 
-        if (depth >= 3)
+        if (depth >= 4)
         {
             return;
         }
@@ -227,9 +407,10 @@ public sealed partial class AssetsViewModel : Tool
 
     private void UpdateBreadcrumb(string directoryPath)
     {
+        var rootLabel = ShowingEngineAssets ? "engine/assets" : "Assets";
         if (string.IsNullOrWhiteSpace(AssetsRootPath))
         {
-            BreadcrumbText = "assets";
+            BreadcrumbText = rootLabel;
             return;
         }
 
@@ -237,12 +418,12 @@ public sealed partial class AssetsViewModel : Tool
         string relative = Path.GetRelativePath(rootFull, directoryPath);
         if (relative == "." || string.IsNullOrWhiteSpace(relative))
         {
-            BreadcrumbText = "assets";
+            BreadcrumbText = rootLabel;
             return;
         }
 
         var segments = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-        BreadcrumbText = "assets  >  " + string.Join("  >  ", segments);
+        BreadcrumbText = rootLabel + "  >  " + string.Join("  >  ", segments);
     }
 
     private void ApplyFilter()
@@ -262,12 +443,8 @@ public sealed partial class AssetsViewModel : Tool
 
     private void PopulateFallbackPreview()
     {
-        BreadcrumbText = string.IsNullOrWhiteSpace(AssetsRootPath) ? "assets" : AssetsRootPath;
-        Folders.Add(new AssetDirectoryItem("assets", "assets", 1, 0));
-        Folders.Add(new AssetDirectoryItem("shaders", "assets/shaders", 4, 1));
-        _currentDirectoryEntries.Add(new AssetEntryItem("shaders", "assets/shaders", isDirectory: true));
-        _currentDirectoryEntries.Add(new AssetEntryItem("pbrDeferred.comp", "assets/shaders/pbrDeferred.comp", isDirectory: false));
-        _currentDirectoryEntries.Add(new AssetEntryItem("composite.comp", "assets/shaders/composite.comp", isDirectory: false));
+        BreadcrumbText = string.IsNullOrWhiteSpace(AssetsRootPath) ? "Assets" : AssetsRootPath;
+        Folders.Add(new AssetDirectoryItem("Assets", "Assets", 0, 0));
         ApplyFilter();
     }
 }

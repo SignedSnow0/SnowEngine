@@ -40,9 +40,16 @@ void RayTracing::Update() {
 
     mInstances.clear();
     mScene->ForEach<TransformComponent,
-                    ModelComponent>([&](Entity,
+                    ModelComponent>([&](Entity entity,
                                         const TransformComponent &transform,
                                         const ModelComponent &model) {
+        if (!model.Model.IsValid()) {
+            return;
+        }
+        if (entity.HasComponent<TagComponent>() &&
+            !entity.GetComponent<TagComponent>().Visible) {
+            return;
+        }
         mat4 parentTransform = transform.Model();
         auto instances = ModelVisitor::TraverseModel<
             AccelerationStructureInstance>(
@@ -78,6 +85,12 @@ void RayTracing::Update() {
     });
 
     if (mInstances.empty()) {
+        if (mTopLevelAccelerationStructure) {
+            if (Application::Get()) {
+                Application::Get()->WaitGpuIdle();
+            }
+            mTopLevelAccelerationStructure.reset();
+        }
         return;
     }
 

@@ -25,13 +25,15 @@ public sealed class OutputLogEntry
         Timestamp = DateTime.Now.ToString("HH:mm:ss");
         RawLine = rawLine;
 
-        if (rawLine.Contains("error", StringComparison.OrdinalIgnoreCase) ||
+        if (rawLine.Contains("[Error]", StringComparison.OrdinalIgnoreCase) ||
+            rawLine.Contains("error", StringComparison.OrdinalIgnoreCase) ||
             rawLine.Contains("fault", StringComparison.OrdinalIgnoreCase) ||
             rawLine.Contains("failed", StringComparison.OrdinalIgnoreCase))
         {
             Severity = LogSeverity.Error;
         }
-        else if (rawLine.Contains("warn", StringComparison.OrdinalIgnoreCase))
+        else if (rawLine.Contains("[Warning]", StringComparison.OrdinalIgnoreCase) ||
+                 rawLine.Contains("warn", StringComparison.OrdinalIgnoreCase))
         {
             Severity = LogSeverity.Warning;
         }
@@ -40,7 +42,7 @@ public sealed class OutputLogEntry
             Severity = LogSeverity.Message;
         }
 
-        Category = rawLine.Contains("Editor", StringComparison.OrdinalIgnoreCase) ? "Editor" : "Engine";
+        Category = rawLine.Contains("[Editor]", StringComparison.OrdinalIgnoreCase) ? "Editor" : "Engine";
     }
 
     public string Timestamp { get; }

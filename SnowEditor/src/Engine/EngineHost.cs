@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using SnowEditor.Engine.Interop;
 
@@ -12,6 +14,8 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     private const uint DefaultInitialHeight = 720u;
     private const uint DefaultFramesInFlight = 2u;
 
+    private readonly record struct QueuedCommand(Action<IntPtr> Action, bool RequestRedrawIfPaused);
+
     private readonly EditorPaths _paths;
     private readonly bool _enableValidation;
 
@@ -21,6 +25,10 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     private readonly ManualResetEventSlim _noActiveLeasesEvent = new(initialState: true);
     private readonly CancellationTokenSource _cts = new();
 
+    private readonly ConcurrentQueue<QueuedCommand> _commandQueue = new();
+    private readonly AutoResetEvent _commandSignal = new(initialState: false);
+
+    private SnowEngineNativeLogCallback? _nativeLogCallback;
     private Thread? _renderThread;
     private IntPtr _engineHandle;
     private bool _acceptingLeases;
@@ -35,6 +43,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     private EngineState _state = EngineState.Stopped;
     private string _statusMessage = "Not started";
     private EngineMetrics _metrics = EngineMetrics.Empty;
+    private volatile CameraMatricesDto? _latestCameraMatrices;
 
     public EngineHost(EditorPaths paths, bool? enableValidation = null)
     {
@@ -82,6 +91,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     }
 
     public bool IsPaused => _isPaused;
+    public CameraMatricesDto? LatestCameraMatrices => _latestCameraMatrices;
 
     public event Action? FrameReady;
     public event Action? StateChanged;
@@ -104,7 +114,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
 
         UpdateState(EngineState.Initializing, "Initializing SnowEngine (Vulkan)...");
-        EmitLog($"Starting SnowEngine from assets root: {_paths.EngineAssetsRoot}");
+        EmitLog($"[Editor] Starting SnowEngine from assets root: {_paths.EngineAssetsRoot}");
 
         _renderThread = new Thread(RenderThreadMain)
         {
@@ -135,6 +145,8 @@ internal sealed class EngineHost : IFrameSource, IDisposable
             _requestedHeight = clampedHeight;
             _hasPendingResize = true;
         }
+
+        _commandSignal.Set();
     }
 
     public void SetPaused(bool paused)
@@ -145,13 +157,68 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
 
         _isPaused = paused;
+        if (!paused)
+        {
+            _commandSignal.Set();
+        }
+
         if (State is EngineState.Running or EngineState.Paused)
         {
             UpdateState(
                 paused ? EngineState.Paused : EngineState.Running,
                 paused ? "Rendering paused" : "Running");
-            EmitLog(paused ? "Engine rendering paused." : "Engine rendering resumed.");
+            EmitLog(paused ? "[Editor] Engine rendering paused." : "[Editor] Engine rendering resumed.");
         }
+    }
+
+    public void PostCommand(Action<IntPtr> action, bool requestRedrawIfPaused = true)
+    {
+        if (_disposed || _cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _commandQueue.Enqueue(new QueuedCommand(action, requestRedrawIfPaused));
+        _commandSignal.Set();
+    }
+
+    public Task<T> InvokeAsync<T>(Func<IntPtr, T> func, bool requestRedrawIfPaused = false)
+    {
+        if (_disposed || _cts.IsCancellationRequested)
+        {
+            return Task.FromCanceled<T>(new CancellationToken(canceled: true));
+        }
+
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _commandQueue.Enqueue(new QueuedCommand(handle =>
+        {
+            if (handle == IntPtr.Zero)
+            {
+                tcs.TrySetException(new InvalidOperationException("SnowEngine is not initialized."));
+                return;
+            }
+
+            try
+            {
+                tcs.TrySetResult(func(handle));
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        }, requestRedrawIfPaused));
+        _commandSignal.Set();
+
+        return tcs.Task;
+    }
+
+    public Task InvokeAsync(Action<IntPtr> action, bool requestRedrawIfPaused = true)
+    {
+        return InvokeAsync(handle =>
+        {
+            action(handle);
+            return true;
+        }, requestRedrawIfPaused);
     }
 
     public unsafe bool TryAcquireFrame(out FrameLease? lease)
@@ -189,7 +256,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
         catch (Exception ex)
         {
-            EmitLog($"Failed to acquire frame: {ex.Message}");
+            EmitLog($"[Editor] Failed to acquire frame: {ex.Message}");
         }
 
         DecrementActiveLeaseCount();
@@ -208,7 +275,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
         catch (Exception ex)
         {
-            EmitLog($"Failed to release frame {view.FrameId}: {ex.Message}");
+            EmitLog($"[Editor] Failed to release frame {view.FrameId}: {ex.Message}");
         }
         finally
         {
@@ -268,26 +335,30 @@ internal sealed class EngineHost : IFrameSource, IDisposable
             if (createResult != SnowEngineResult.Ok || engineHandle == IntPtr.Zero)
             {
                 UpdateState(EngineState.Faulted, $"SnowEngine_EngineCreate failed ({createResult}).");
-                EmitLog($"Engine initialization failed with result: {createResult}");
+                EmitLog($"[Editor] Engine initialization failed with result: {createResult}");
+                DrainPendingCommandsAsFailed();
                 return;
             }
         }
         catch (DllNotFoundException ex)
         {
             UpdateState(EngineState.Faulted, $"Native library SnowEngine was not found: {ex.Message}");
-            EmitLog($"DLL load error: {ex.Message}");
+            EmitLog($"[Editor] DLL load error: {ex.Message}");
+            DrainPendingCommandsAsFailed();
             return;
         }
         catch (EntryPointNotFoundException ex)
         {
             UpdateState(EngineState.Faulted, $"SnowEngine entry point mismatch: {ex.Message}");
-            EmitLog($"Entry point error: {ex.Message}");
+            EmitLog($"[Editor] Entry point error: {ex.Message}");
+            DrainPendingCommandsAsFailed();
             return;
         }
         catch (Exception ex)
         {
             UpdateState(EngineState.Faulted, $"Engine initialization threw {ex.GetType().Name}: {ex.Message}");
-            EmitLog($"Engine init exception: {ex}");
+            EmitLog($"[Editor] Engine init exception: {ex}");
+            DrainPendingCommandsAsFailed();
             return;
         }
         finally
@@ -303,17 +374,23 @@ internal sealed class EngineHost : IFrameSource, IDisposable
             }
         }
 
+        // Hook native C++ Logger into the editor Output Log
+        _nativeLogCallback = OnNativeLog;
+        var callbackPtr = Marshal.GetFunctionPointerForDelegate(_nativeLogCallback);
+        SnowEngineApi.SetLogCallback(engineHandle, callbackPtr, IntPtr.Zero);
+
         lock (_leaseLock)
         {
             _engineHandle = engineHandle;
             _acceptingLeases = true;
         }
 
+        RefreshCameraMatricesCache(engineHandle);
         UpdateMetrics(new EngineMetrics(0.0, 0.0, 0, currentWidth, currentHeight, "Vulkan"));
         UpdateState(
             _isPaused ? EngineState.Paused : EngineState.Running,
             _isPaused ? "Rendering paused" : "Running");
-        EmitLog($"SnowEngine initialized ({currentWidth}x{currentHeight}, validation={_enableValidation}).");
+        EmitLog($"[Editor] SnowEngine initialized ({currentWidth}x{currentHeight}, validation={_enableValidation}).");
 
         var frameTimer = Stopwatch.StartNew();
         var statsTimer = Stopwatch.StartNew();
@@ -326,6 +403,8 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         {
             while (!_cts.IsCancellationRequested)
             {
+                bool commandRequestedRedraw = DrainCommands(engineHandle);
+
                 bool shouldResize = false;
                 uint targetWidth = currentWidth;
                 uint targetHeight = currentHeight;
@@ -348,23 +427,28 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                     {
                         currentWidth = targetWidth;
                         currentHeight = targetHeight;
-                        EmitLog($"Viewport resized to {currentWidth}x{currentHeight}.");
+                        commandRequestedRedraw = true;
+                        EmitLog($"[Editor] Viewport resized to {currentWidth}x{currentHeight}.");
                     }
                     else
                     {
-                        EmitLog($"SnowEngine_SetViewport({targetWidth}x{targetHeight}) failed: {resizeResult}");
+                        EmitLog($"[Editor] SnowEngine_SetViewport({targetWidth}x{targetHeight}) failed: {resizeResult}");
                     }
                 }
 
-                if (_isPaused)
+                if (_isPaused && !commandRequestedRedraw)
                 {
                     frameTimer.Restart();
-                    Thread.Sleep(16);
+                    _commandSignal.WaitOne(16);
                     continue;
                 }
 
-                var dtSeconds = (float)Math.Clamp(frameTimer.Elapsed.TotalSeconds, 0.0001, 0.1);
+                var dtSeconds = _isPaused
+                    ? 0.0f
+                    : (float)Math.Clamp(frameTimer.Elapsed.TotalSeconds, 0.0001, 0.1);
                 frameTimer.Restart();
+
+                RefreshCameraMatricesCache(engineHandle);
 
                 var stepStart = Stopwatch.GetTimestamp();
                 var stepResult = SnowEngineApi.Step(engineHandle, dtSeconds);
@@ -373,7 +457,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                 if (stepResult != SnowEngineResult.Ok)
                 {
                     UpdateState(EngineState.Faulted, $"SnowEngine_Step failed ({stepResult}).");
-                    EmitLog($"Engine step failed with result: {stepResult}");
+                    EmitLog($"[Editor] Engine step failed with result: {stepResult}");
                     break;
                 }
 
@@ -383,12 +467,15 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                     ? stepMs
                     : (smoothedFrameMs * 0.85) + (stepMs * 0.15);
 
-                if (statsTimer.ElapsedMilliseconds >= 250)
+                if (statsTimer.ElapsedMilliseconds >= 250 || commandRequestedRedraw)
                 {
                     var elapsedSec = statsTimer.Elapsed.TotalSeconds;
-                    smoothedFps = elapsedSec > 0.0 ? framesInWindow / elapsedSec : 0.0;
-                    framesInWindow = 0;
-                    statsTimer.Restart();
+                    if (statsTimer.ElapsedMilliseconds >= 250)
+                    {
+                        smoothedFps = elapsedSec > 0.0 ? framesInWindow / elapsedSec : 0.0;
+                        framesInWindow = 0;
+                        statsTimer.Restart();
+                    }
 
                     UpdateMetrics(new EngineMetrics(
                         smoothedFps,
@@ -405,12 +492,12 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         catch (Exception ex)
         {
             UpdateState(EngineState.Faulted, $"Render loop exception: {ex.Message}");
-            EmitLog($"Render loop exception: {ex}");
+            EmitLog($"[Editor] Render loop exception: {ex}");
         }
         finally
         {
-            // Stop accepting new leases and wait for every leased frame to be returned
-            // before destroying the native engine on its owner thread.
+            DrainPendingCommandsAsFailed();
+
             lock (_leaseLock)
             {
                 _acceptingLeases = false;
@@ -420,13 +507,16 @@ internal sealed class EngineHost : IFrameSource, IDisposable
 
             try
             {
+                SnowEngineApi.SetLogCallback(engineHandle, IntPtr.Zero, IntPtr.Zero);
                 SnowEngineApi.EngineDestroy(engineHandle);
-                EmitLog("SnowEngine destroyed cleanly.");
+                EmitLog("[Editor] SnowEngine destroyed cleanly.");
             }
             catch (Exception ex)
             {
-                EmitLog($"Error during SnowEngine_EngineDestroy: {ex.Message}");
+                EmitLog($"[Editor] Error during SnowEngine_EngineDestroy: {ex.Message}");
             }
+
+            _nativeLogCallback = null;
 
             lock (_leaseLock)
             {
@@ -440,6 +530,98 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
     }
 
+    private bool DrainCommands(IntPtr engineHandle)
+    {
+        bool requestedRedraw = false;
+        while (_commandQueue.TryDequeue(out var cmd))
+        {
+            try
+            {
+                cmd.Action(engineHandle);
+            }
+            catch (Exception ex)
+            {
+                EmitLog($"[Editor] Engine command error: {ex.Message}");
+            }
+
+            if (cmd.RequestRedrawIfPaused)
+            {
+                requestedRedraw = true;
+            }
+        }
+
+        if (requestedRedraw)
+        {
+            RefreshCameraMatricesCache(engineHandle);
+        }
+
+        return requestedRedraw;
+    }
+
+    private void DrainPendingCommandsAsFailed()
+    {
+        while (_commandQueue.TryDequeue(out var cmd))
+        {
+            try
+            {
+                cmd.Action(IntPtr.Zero);
+            }
+            catch
+            {
+                // Ignore errors while unwinding on shutdown.
+            }
+        }
+    }
+
+    private unsafe void RefreshCameraMatricesCache(IntPtr engineHandle)
+    {
+        if (SnowEngineApi.CameraGetMatrices(engineHandle, out var raw) != SnowEngineResult.Ok)
+        {
+            return;
+        }
+
+        var view = FromColumnMajor(raw.View);
+        var proj = FromColumnMajor(raw.Projection);
+        var pos = new Vector3(raw.Position.X, raw.Position.Y, raw.Position.Z);
+        _latestCameraMatrices = new CameraMatricesDto(view, proj, pos);
+    }
+
+    private static unsafe Matrix4x4 FromColumnMajor(float* m)
+    {
+        // GLM stores column-major (col0 = m[0..3], col1 = m[4..7], col2 = m[8..11], col3 = m[12..15]).
+        // System.Numerics.Matrix4x4 uses row-vector multiplication (v * M), so GLM's column-major
+        // layout maps directly onto System.Numerics.Matrix4x4's row-major memory layout!
+        return new Matrix4x4(
+            m[0], m[1], m[2], m[3],
+            m[4], m[5], m[6], m[7],
+            m[8], m[9], m[10], m[11],
+            m[12], m[13], m[14], m[15]);
+    }
+
+    private void OnNativeLog(uint level, IntPtr messagePtr, IntPtr userData)
+    {
+        if (messagePtr == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var message = Marshal.PtrToStringUTF8(messagePtr);
+        if (string.IsNullOrEmpty(message))
+        {
+            return;
+        }
+
+        var prefix = (SnowEngineLogLevel)level switch
+        {
+            SnowEngineLogLevel.Error => "[Engine][Error] ",
+            SnowEngineLogLevel.Warning => "[Engine][Warning] ",
+            SnowEngineLogLevel.Trace => "[Engine][Trace] ",
+            _ => "[Engine] "
+        };
+
+        LogMessage?.Invoke(prefix + message);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -449,6 +631,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
 
         _disposed = true;
         _cts.Cancel();
+        _commandSignal.Set();
 
         var thread = _renderThread;
         if (thread is not null && thread.IsAlive && Thread.CurrentThread != thread)
@@ -458,6 +641,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
 
         _renderThread = null;
         _cts.Dispose();
+        _commandSignal.Dispose();
         _noActiveLeasesEvent.Dispose();
     }
 

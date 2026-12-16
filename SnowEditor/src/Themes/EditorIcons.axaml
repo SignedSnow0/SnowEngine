@@ -45,4 +45,11 @@
   <StreamGeometry x:Key="IconFilter">M4,5.5 L20,5.5 L14,12.5 L14,18.5 L10,16.5 L10,12.5 Z</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M5.5,12.5 L10,17 L18.5,7.5</StreamGeometry>
   <StreamGeometry x:Key="IconSliders">M4,7 L20,7 M4,12 L20,12 M4,17 L20,17 M8,5 L8,9 M15,10 L15,14 M10,15 L10,19</StreamGeometry>
+  <StreamGeometry x:Key="IconSave">M5,4 L16,4 L19,7 L19,20 L5,20 Z M8,4 L8,10 L15,10 L15,4 M8,20 L8,14 L16,14 L16,20</StreamGeometry>
+  <StreamGeometry x:Key="IconPlus">M12,5 L12,19 M5,12 L19,12</StreamGeometry>
+  <StreamGeometry x:Key="IconImport">M12,4 L12,15 M8,11 L12,15 L16,11 M4,16 L4,19.5 L20,19.5 L20,16</StreamGeometry>
+  <StreamGeometry x:Key="IconMaterial">M12,4 A8,8 0 1 0 12,20 A8,8 0 1 0 12,4 Z M12,4 A4,8 0 0 1 12,20</StreamGeometry>
+  <StreamGeometry x:Key="IconImage">M4,5 L20,5 L20,19 L4,19 Z M4,16 L9,11 L13,15 L16,12 L20,16 M9,9 A1,1 0 1 0 9,9.1</StreamGeometry>
+  <StreamGeometry x:Key="IconGauge">M4,16 A8,8 0 1 1 20,16 M12,16 L16,10 M12,16 A1.5,1.5 0 1 0 12,16.1</StreamGeometry>
+  <StreamGeometry x:Key="IconTarget">M12,3 L12,7 M12,17 L12,21 M3,12 L7,12 M17,12 L21,12 M12,7 A5,5 0 1 0 12,17 A5,5 0 1 0 12,7 Z</StreamGeometry>
 </ResourceDictionary>

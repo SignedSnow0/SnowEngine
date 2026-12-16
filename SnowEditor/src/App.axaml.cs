@@ -20,7 +20,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var mainViewModel = new MainWindowViewModel();
+            var startupProjectArg = desktop.Args?.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith('-'));
+            var mainViewModel = new MainWindowViewModel(startupProjectArg);
             desktop.MainWindow = new MainWindow
             {
                 DataContext = mainViewModel

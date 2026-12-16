@@ -22,6 +22,13 @@ std::vector<GpuEntity> GpuScene::BuildEntities(
     scene->ForEach<TransformComponent, ModelComponent>(
         [&](Entity entity, const TransformComponent &transform,
             const ModelComponent &model) {
+            if (!model.Model.IsValid()) {
+                return;
+            }
+            if (entity.HasComponent<TagComponent>() &&
+                !entity.GetComponent<TagComponent>().Visible) {
+                return;
+            }
             const mat4 currentModel = transform.Model();
             const mat4 transposeInverse =
                 glm::transpose(glm::inverse(currentModel));

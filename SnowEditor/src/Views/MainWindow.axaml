@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:engine="using:SnowEditor.Engine"
         xmlns:vm="using:SnowEditor.ViewModels"
         x:Class="SnowEditor.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="SnowEditor"
+        Title="{Binding WindowTitle}"
         Width="1600"
         Height="960"
         MinWidth="900"
@@ -50,31 +51,95 @@
                   VerticalAlignment="Center" />
           </Border>
 
-          <!-- Compact Top Menu -->
+          <!-- Top Menu -->
           <Menu Grid.Column="1"
                 Classes="editor-menu">
             <MenuItem Header="_File">
+              <MenuItem Header="_New Project..."
+                        InputGesture="Ctrl+N"
+                        Command="{Binding NewProjectCommand}" />
+              <MenuItem Header="_Open Project..."
+                        InputGesture="Ctrl+O"
+                        Command="{Binding OpenProjectCommand}" />
+              <MenuItem Header="Open _Recent"
+                        ItemsSource="{Binding RecentProjects}"
+                        IsEnabled="{Binding HasRecentProjects}">
+                <MenuItem.ItemContainerTheme>
+                  <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:RecentProjectMenuItem">
+                    <Setter Property="Header" Value="{Binding Header}" />
+                    <Setter Property="Command" Value="{Binding OpenCommand}" />
+                    <Setter Property="CommandParameter" Value="{Binding Path}" />
+                  </ControlTheme>
+                </MenuItem.ItemContainerTheme>
+              </MenuItem>
+              <Separator />
+              <MenuItem Header="_Save Project"
+                        InputGesture="Ctrl+S"
+                        Command="{Binding SaveProjectCommand}"
+                        IsEnabled="{Binding HasActiveProject}" />
+              <MenuItem Header="_Close Project"
+                        Command="{Binding CloseProjectCommand}"
+                        IsEnabled="{Binding HasActiveProject}" />
+              <Separator />
+              <MenuItem Header="_Import Model..."
+                        Command="{Binding ImportModelDialogCommand}"
+                        IsEnabled="{Binding HasActiveProject}" />
               <MenuItem Header="_Refresh Assets"
                         Command="{Binding RefreshAssetsCommand}" />
               <Separator />
               <MenuItem Header="E_xit"
                         Command="{Binding ExitCommand}" />
             </MenuItem>
+
+            <MenuItem Header="_Scene">
+              <MenuItem Header="_New Scene"
+                        Command="{Binding NewSceneCommand}"
+                        IsEnabled="{Binding HasActiveProject}" />
+              <MenuItem Header="_Delete Active Scene"
+                        Command="{Binding DeleteActiveSceneCommand}"
+                        IsEnabled="{Binding CanDeleteActiveScene}" />
+              <Separator />
+              <MenuItem Header="Create Empty _Entity"
+                        Command="{Binding SceneHierarchy.CreateEmptyEntityCommand}" />
+              <MenuItem Header="Create _Model Entity..."
+                        Command="{Binding SceneHierarchy.CreateModelEntityCommand}" />
+              <Separator />
+              <MenuItem Header="Create _Directional Light"
+                        Command="{Binding SceneHierarchy.CreateDirectionalLightCommand}" />
+              <MenuItem Header="Create _Point Light"
+                        Command="{Binding SceneHierarchy.CreatePointLightCommand}" />
+              <MenuItem Header="Create _Spot Light"
+                        Command="{Binding SceneHierarchy.CreateSpotLightCommand}" />
+            </MenuItem>
+
             <MenuItem Header="_Engine">
               <MenuItem Header="{Binding PauseMenuHeader}"
                         Command="{Binding TogglePauseCommand}" />
+              <MenuItem Header="_Focus Selected / Reset Camera"
+                        Command="{Binding ViewportDocument.FocusSelectedCommand}" />
             </MenuItem>
+
             <MenuItem Header="_View">
               <MenuItem Header="_Reset Layout"
                         Command="{Binding ResetLayoutCommand}" />
               <MenuItem Header="Toggle _Stats Overlay"
                         Command="{Binding ToggleStatsOverlayCommand}" />
+              <MenuItem Header="Toggle 3D _Grid"
+                        Command="{Binding ToggleViewportGridCommand}" />
             </MenuItem>
           </Menu>
 
-          <!-- Drag Region -->
-          <Border Grid.Column="2"
-                  Background="Transparent" />
+          <!-- Drag Region + Project Name -->
+          <Grid Grid.Column="2"
+                Background="Transparent">
+            <TextBlock Text="{Binding ProjectBannerText}"
+                       FontSize="11.5"
+                       FontWeight="Medium"
+                       Foreground="{StaticResource EditorTextSecondaryBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False" />
+          </Grid>
 
           <!-- Connection / Engine State Pill -->
           <Border Grid.Column="3"
@@ -147,6 +212,37 @@
                         Orientation="Horizontal"
                         Spacing="2"
                         VerticalAlignment="Center">
+              <!-- Save Project -->
+              <Button Classes="icon-btn"
+                      Command="{Binding SaveProjectCommand}"
+                      IsEnabled="{Binding HasActiveProject}"
+                      ToolTip.Tip="Save Project (Ctrl+S)">
+                <Path Data="{StaticResource IconSave}"
+                      Stroke="{Binding $parent[Button].Foreground}"
+                      StrokeThickness="1.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Width="13"
+                      Height="13"
+                      Stretch="Uniform" />
+              </Button>
+
+              <!-- Import Model -->
+              <Button Classes="icon-btn"
+                      Command="{Binding ImportModelDialogCommand}"
+                      IsEnabled="{Binding HasActiveProject}"
+                      ToolTip.Tip="Import Model into Project...">
+                <Path Data="{StaticResource IconImport}"
+                      Stroke="{Binding $parent[Button].Foreground}"
+                      StrokeThickness="1.4"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Width="13"
+                      Height="13"
+                      Stretch="Uniform" />
+              </Button>
+
+              <!-- Refresh Assets -->
               <Button Classes="icon-btn"
                       Command="{Binding RefreshAssetsCommand}"
                       ToolTip.Tip="Reload Assets">
@@ -213,7 +309,44 @@
               </Button>
             </StackPanel>
 
-            <!-- Right Quick Layout / Status Cluster -->
+            <!-- Center Scene Selector (visible when project has scenes) -->
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="6"
+                        IsVisible="{Binding HasActiveProject}">
+              <TextBlock Text="Scene:"
+                         FontSize="11"
+                         Foreground="{StaticResource EditorTextMutedBrush}"
+                         VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding Scenes}"
+                        SelectedItem="{Binding SelectedScene, Mode=TwoWay}"
+                        MinWidth="150"
+                        Height="24"
+                        FontSize="11"
+                        VerticalAlignment="Center">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="engine:SceneSummary">
+                    <TextBlock Text="{Binding Name}" FontSize="11" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Classes="icon-btn"
+                      Width="22"
+                      Height="22"
+                      Command="{Binding NewSceneCommand}"
+                      ToolTip.Tip="Add New Scene">
+                <Path Data="{StaticResource IconPlus}"
+                      Stroke="{Binding $parent[Button].Foreground}"
+                      StrokeThickness="1.5"
+                      Width="11"
+                      Height="11"
+                      Stretch="Uniform" />
+              </Button>
+            </StackPanel>
+
+            <!-- Right Quick Status Cluster -->
             <StackPanel Grid.Column="2"
                         Orientation="Horizontal"
                         Spacing="4"
@@ -229,18 +362,6 @@
                            Foreground="{StaticResource EditorTextSecondaryBrush}"
                            VerticalAlignment="Center" />
               </Border>
-              <Button Classes="icon-btn"
-                      Command="{Binding ResetLayoutCommand}"
-                      ToolTip.Tip="Restore Default Workspace Layout">
-                <Path Data="{StaticResource IconScene}"
-                      Stroke="{Binding $parent[Button].Foreground}"
-                      StrokeThickness="1.4"
-                      StrokeLineCap="Round"
-                      StrokeJoin="Round"
-                      Width="13"
-                      Height="13"
-                      Stretch="Uniform" />
-              </Button>
             </StackPanel>
           </Grid>
         </Border>
@@ -265,7 +386,6 @@
                       Orientation="Horizontal"
                       Spacing="14"
                       VerticalAlignment="Center">
-            <!-- Live State -->
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Ellipse Width="6"
                        Height="6"
@@ -277,7 +397,6 @@
                          VerticalAlignment="Center" />
             </StackPanel>
 
-            <!-- Selected Entity -->
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <TextBlock Text="Selected:"
                          FontSize="11"
@@ -289,21 +408,18 @@
                          VerticalAlignment="Center" />
             </StackPanel>
 
-            <!-- Resolution -->
             <TextBlock Text="{Binding ResolutionText}"
                        FontSize="11"
                        FontFamily="{StaticResource EditorMonoFont}"
                        Foreground="{StaticResource EditorTextSecondaryBrush}"
                        VerticalAlignment="Center" />
 
-            <!-- FPS -->
             <TextBlock Text="{Binding FpsText}"
                        FontSize="11"
                        FontFamily="{StaticResource EditorMonoFont}"
                        Foreground="{StaticResource EditorTextSecondaryBrush}"
                        VerticalAlignment="Center" />
 
-            <!-- Backend Badge -->
             <Border BorderBrush="{StaticResource EditorBorderBrush}"
                     BorderThickness="1,0,0,0"
                     Padding="10,0,0,0">

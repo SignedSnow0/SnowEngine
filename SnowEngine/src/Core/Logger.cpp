@@ -7,15 +7,24 @@
 
 namespace SnowEngine {
 std::ofstream Logger::sLogFile;
+std::mutex Logger::sMutex;
+Logger::LogCallback Logger::sCallback;
 
 void Logger::Init(const std::string &logFilePath) {
+    std::lock_guard<std::mutex> lock(sMutex);
     sLogFile.open(logFilePath, std::ios_base::out);
 }
 
 void Logger::Shutdown() {
+    std::lock_guard<std::mutex> lock(sMutex);
     if (sLogFile.is_open()) {
         sLogFile.close();
     }
+}
+
+void Logger::SetCallback(LogCallback callback) {
+    std::lock_guard<std::mutex> lock(sMutex);
+    sCallback = std::move(callback);
 }
 
 void Logger::LogTrace(const std::string &message) {
@@ -38,14 +47,24 @@ void Logger::Log(const std::string &message, LogLevel level) {
     std::string logMessage = "[" + GetTimestamp() + "] [" +
                              GetLogLevelString(level) + "] " + message;
 
-    if (level == LogLevel::Error) {
-        std::cerr << logMessage << std::endl;
-    } else {
-        std::cout << logMessage << std::endl;
+    LogCallback callbackCopy;
+    {
+        std::lock_guard<std::mutex> lock(sMutex);
+        if (level == LogLevel::Error) {
+            std::cerr << logMessage << std::endl;
+        } else {
+            std::cout << logMessage << std::endl;
+        }
+
+        if (sLogFile.is_open()) {
+            sLogFile << logMessage << std::endl;
+        }
+
+        callbackCopy = sCallback;
     }
 
-    if (sLogFile.is_open()) {
-        sLogFile << logMessage << std::endl;
+    if (callbackCopy) {
+        callbackCopy(level, logMessage);
     }
 }
 
