@@ -1,46 +1,37 @@
 #pragma once
 
+#include <functional>
 #include <memory>
-#include <string>
 #include <vector>
 
 #include "Core/IEvent.hpp"
+#include "Core/ISystem.h"
 #include "Core/Types.h"
 
 namespace SnowEngine {
 class CommandBuffer;
+class IRenderDevice;
+class JobSystem;
 class Scene;
-class Graphics;
-class ILayer;
-
-namespace Vulkan {
-class VkCore;
-} // namespace Vulkan
-
-struct ApplicationSettings {
-    std::string WindowTitle{"SnowEngine App"};
-    u32 WindowWidth{1280};
-    u32 WindowHeight{720};
-    b8 WindowResizable{true};
-    b8 WindowFullscreen{false};
-    b8 WindowDecorated{true};
-    b8 UseDepth{false};
-};
-
+class TransformPropagationSystem;
 class Application;
 
 class SceneChangedEvent
     : public IEvent<Application, const std::shared_ptr<Scene> &> {};
 
 /**
- *@brief Represents the engine runtime. In the editor the application is
- * headless: it owns the Vulkan device, a fixed set of command buffers and the
- * registered layers, and renders one offscreen frame per Step() call instead
- * of running a window event loop.
+ * @brief Modular engine runtime.
+ *
+ * Owns the render device, command buffers, active scene, runtime mode
+ * (`Edit` / `Play` / `Paused`), fixed-timestep accumulator, and ordered
+ * `ISystem` pipeline (`PreUpdate -> FixedUpdate -> Update -> PostUpdate ->
+ * Extract -> Render`). Subsystems such as Rendering, Physics, Audio, Animation,
+ * and Scripting register as `ISystem` modules without Core depending on them.
  */
 class Application {
 public:
-    virtual ~Application() = default;
+    Application();
+    virtual ~Application();
 
     SceneChangedEvent &GetSceneChangedEvent() { return mSceneChangedEvent; }
 
@@ -50,31 +41,55 @@ public:
     u32 GetFrameCount() const { return mImageCount; }
     uvec2 GetViewportExtent() const { return mExtent; }
     const std::shared_ptr<Scene> &GetActiveScene() const { return mScene; }
-    const std::shared_ptr<Vulkan::VkCore> &GetGraphicsCore() const {
-        return mVulkan;
+    const std::shared_ptr<IRenderDevice> &GetRenderDevice() const {
+        return mRenderDevice;
     }
-    Graphics *GetGraphicsLayer() const { return mGraphicsLayer; }
+    JobSystem *GetJobSystem() const { return mJobSystem.get(); }
+
+    EngineMode GetMode() const { return mMode; }
+    f32 GetFixedDeltaTime() const { return mFixedDeltaTime; }
+    void SetFixedDeltaTime(f32 fixedDt);
+
+    /** Transitions from Edit -> Play by cloning the active scene so runtime
+     *  simulation never corrupts authored Edit-mode state. */
+    b8 EnterPlayMode();
+    void PausePlayMode();
+    void ResumePlayMode();
+    /** Transitions Play/Paused -> Edit, restoring the pre-Play scene snapshot. */
+    void ExitPlayMode();
 
     void SetActiveScene(const std::shared_ptr<Scene> &scene);
     void SetViewportExtent(uvec2 extent) { mExtent = extent; }
 
+    /** Registers a subsystem (takes ownership; detached and deleted on
+     *  Shutdown in reverse registration order). */
+    void AddSystem(ISystem *system);
+    void RemoveSystem(ISystem *system);
+
+    /** Registers a cleanup hook invoked during Shutdown after all systems are
+     *  destroyed but while IRenderDevice is still alive (e.g. singleton GPU
+     *  manager teardown). */
+    void AddShutdownHook(std::function<void()> hook);
+
     /**
      * @brief Initializes a headless application with an offscreen viewport.
-     *
-     * There is no swapchain or window: rendering targets are provided by the
-     * layer render graph and read back through the C ABI. Returns false when
-     * the Vulkan device could not be created.
      */
     b8 InitHeadless(u32 width, u32 height, u32 imageCount,
                     b8 enableValidation = false);
 
-    /** Renders a single frame into the layer render graph. */
-    void Step(u32 frameIndex, f32 dt);
+    /** Waits for the GPU fence of @p frameIndex and flushes its deferred
+     * deletions before recording the next frame into that slot. */
+    void WaitForFrame(u32 frameIndex);
 
-    /**
-     * @brief Blocks CPU execution until the GPU has finished executing all
-     * submitted commands.
-     */
+    /** Executes one full phase-driven frame (`PreUpdate -> FixedUpdate* ->
+     *  Update -> PostUpdate -> Extract -> Render`) and submits it using
+     *  @p frameIndex's fence. */
+    void Step(u32 frameIndex, f32 dt,
+              std::function<void(const std::shared_ptr<CommandBuffer> &)>
+                  postRenderRecord = nullptr,
+              b8 waitBeforeBegin = true);
+
+    /** Blocks CPU execution until the GPU finishes all submitted commands. */
     void WaitGpuIdle();
 
     void Shutdown();
@@ -82,27 +97,33 @@ public:
     static Application *Get() { return sInstance; }
 
 protected:
-    virtual void OnUpdate(f32 dt) {};
-    virtual void OnRender(f32 dt) {};
+    virtual void OnUpdate([[maybe_unused]] f32 dt) {}
+    virtual void OnRender([[maybe_unused]] f32 dt) {}
 
-    virtual void OnInit() {};
-    virtual void OnShutdown() {};
+    virtual void OnInit() {}
+    virtual void OnShutdown() {}
 
-    void AddGraphicsLayer(Graphics *graphicsLayer);
-
-    void AddLayer(ILayer *layer);
-    void RemoveLayer(ILayer *layer);
+    void AddLayer(ISystem *layer) { AddSystem(layer); }
+    void RemoveLayer(ISystem *layer) { RemoveSystem(layer); }
 
 private:
     b8 Initialize(uvec2 extent, u32 imageCount, b8 enableValidation);
 
-    std::shared_ptr<Vulkan::VkCore> mVulkan;
+    std::shared_ptr<IRenderDevice> mRenderDevice;
     std::shared_ptr<CommandBuffer> mCommandBuffer;
+    std::unique_ptr<JobSystem> mJobSystem;
 
     std::shared_ptr<Scene> mScene;
+    std::shared_ptr<Scene> mEditSceneSnapshot;
 
-    std::vector<ILayer *> mLayers;
-    Graphics *mGraphicsLayer{nullptr};
+    std::unique_ptr<TransformPropagationSystem> mTransformSystem;
+    std::vector<ISystem *> mSystems;
+    std::vector<std::function<void()>> mShutdownHooks;
+
+    EngineMode mMode{EngineMode::Edit};
+    f32 mFixedDeltaTime{1.0f / 60.0f};
+    f32 mFixedAccumulator{0.0f};
+    u32 mMaxFixedStepsPerFrame{4};
 
     uvec2 mExtent{1280, 720};
     u32 mImageCount{2};
@@ -111,11 +132,4 @@ private:
 
     static Application *sInstance;
 };
-
-/**
- * @brief Create an Application object. This function must be implemented by a
- * standalone entry point in order to create a custom application class that
- * inherits from Application.
- */
-Application *CreateApplication();
 } // namespace SnowEngine

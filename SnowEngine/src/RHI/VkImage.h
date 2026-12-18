@@ -12,6 +12,7 @@
 #include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine::Vulkan {
+class VkBuffer;
 class VkCore;
 class VkMemoryPool;
 
@@ -38,6 +39,7 @@ public:
     inline VmaAllocation GetAllocation() const { return mAllocation; }
     /** Memory type index of the underlying allocation, for bind compat checks. */
     inline uint32_t GetMemoryType() const { return mMemoryType; }
+    inline u64 GetAlignment() const { return mAlignment; }
 
 private:
     VkImageHeap(std::shared_ptr<VkCore> core, VkDeviceSize size,
@@ -47,6 +49,7 @@ private:
     std::shared_ptr<VkMemoryPool> mPool;
     VmaAllocation mAllocation{VK_NULL_HANDLE};
     u64 mSize{0};
+    u64 mAlignment{65536};
     uint32_t mMemoryType{0};
 };
 
@@ -112,6 +115,10 @@ public:
                const ClearColorValue &color, ImageLayout layout) override;
 
     b8 Readback(std::vector<u8> &outData, u32 mipLevel = 0) override;
+    b8 RecordReadback(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                      u32 mipLevel = 0) override;
+    b8 FetchReadback(std::vector<u8> &outData,
+                     u32 frameIndex = 0) const override;
 
     void TrackLayout(VkImageLayout layout, u32 baseMipLevel = 0,
                      u32 mipLevelCount = 0, u32 baseArrayLayer = 0,
@@ -135,6 +142,7 @@ public:
     inline u32 GetArrayLayers() const { return mArrayLayers; }
 
     u64 GetRequiredMemorySize() const override { return mRequiredSize; }
+    u64 GetRequiredAlignment() const override { return mRequiredAlignment; }
     u32 GetRequiredMemoryTypeBits() const override {
         return mRequiredTypeBits;
     }
@@ -183,6 +191,7 @@ private:
     // Real memory requirements of the image, queried from the driver when
     // the VkImage is created. Only meaningful for unbound images.
     u64 mRequiredSize{0};
+    u64 mRequiredAlignment{1};
     u32 mRequiredTypeBits{0};
     // Layout the image was created for; the initial transition into it is
     // deferred until the image is bound to memory.
@@ -192,5 +201,14 @@ private:
     VkImageUsageFlags mPendingUsage{0};
     b8 mPendingSeparateViews{false};
     std::string mPendingDebugName;
+
+    // Per-frame-in-flight host-cached readback buffer ring so concurrent
+    // frames never overwrite an in-flight readback transfer.
+    struct ReadbackSlot {
+        std::unique_ptr<VkBuffer> Buffer;
+        u64 Capacity{0};
+        u64 Size{0};
+    };
+    std::vector<ReadbackSlot> mReadbackSlots;
 };
 } // namespace SnowEngine::Vulkan

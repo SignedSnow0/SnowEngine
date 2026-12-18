@@ -9,6 +9,8 @@
 #include <vector>
 #include <yaml-cpp/yaml.h>
 
+#include "Core/EnginePaths.h"
+
 namespace SnowEngine {
 std::string_view ToString(ShaderStage s) {
     switch (s) {
@@ -259,6 +261,10 @@ std::string_view ToString(ImageFormat f) {
     switch (f) {
     case ImageFormat::Undefined:
         return "Undefined";
+    case ImageFormat::R8_UNORM:
+        return "R8_UNORM";
+    case ImageFormat::R8_UINT:
+        return "R8_UINT";
     case ImageFormat::R8G8B8A8_UNORM:
         return "R8G8B8A8_UNORM";
     case ImageFormat::R8G8B8A8_SRGB:
@@ -267,20 +273,44 @@ std::string_view ToString(ImageFormat f) {
         return "B8G8R8A8_UNORM";
     case ImageFormat::B8G8R8A8_SRGB:
         return "B8G8R8A8_SRGB";
+    case ImageFormat::R16_SFLOAT:
+        return "R16_SFLOAT";
+    case ImageFormat::R16G16_SFLOAT:
+        return "R16G16_SFLOAT";
+    case ImageFormat::R16G16B16_SFLOAT:
+        return "R16G16B16_SFLOAT";
     case ImageFormat::R16G16B16A16_UNORM:
         return "R16G16B16A16_UNORM";
     case ImageFormat::R16G16B16A16_SFLOAT:
         return "R16G16B16A16_SFLOAT";
-    case ImageFormat::R16G16B16_SFLOAT:
-        return "R16G16B16_SFLOAT";
-    case ImageFormat::R16_SFLOAT:
-        return "R16_SFLOAT";
-    case ImageFormat::R8_UINT:
-        return "R8_UINT";
+    case ImageFormat::R16G16B16A16_UINT:
+        return "R16G16B16A16_UINT";
     case ImageFormat::R32_UINT:
         return "R32_UINT";
+    case ImageFormat::R32_SINT:
+        return "R32_SINT";
     case ImageFormat::R32_SFLOAT:
         return "R32_SFLOAT";
+    case ImageFormat::R32G32_UINT:
+        return "R32G32_UINT";
+    case ImageFormat::R32G32_SINT:
+        return "R32G32_SINT";
+    case ImageFormat::R32G32_SFLOAT:
+        return "R32G32_SFLOAT";
+    case ImageFormat::R32G32B32_UINT:
+        return "R32G32B32_UINT";
+    case ImageFormat::R32G32B32_SINT:
+        return "R32G32B32_SINT";
+    case ImageFormat::R32G32B32_SFLOAT:
+        return "R32G32B32_SFLOAT";
+    case ImageFormat::R32G32B32A32_UINT:
+        return "R32G32B32A32_UINT";
+    case ImageFormat::R32G32B32A32_SINT:
+        return "R32G32B32A32_SINT";
+    case ImageFormat::R32G32B32A32_SFLOAT:
+        return "R32G32B32A32_SFLOAT";
+    case ImageFormat::R11G11B10_UFLOAT:
+        return "R11G11B10_UFLOAT";
     case ImageFormat::D32_SFLOAT:
         return "D32_SFLOAT";
     case ImageFormat::D24_UNORM_S8_UINT:
@@ -291,6 +321,10 @@ std::string_view ToString(ImageFormat f) {
 }
 
 ImageFormat ParseImageFormat(std::string_view str) {
+    if (str == "R8_UNORM")
+        return ImageFormat::R8_UNORM;
+    if (str == "R8_UINT")
+        return ImageFormat::R8_UINT;
     if (str == "R8G8B8A8_UNORM")
         return ImageFormat::R8G8B8A8_UNORM;
     if (str == "R8G8B8A8_SRGB")
@@ -299,20 +333,44 @@ ImageFormat ParseImageFormat(std::string_view str) {
         return ImageFormat::B8G8R8A8_UNORM;
     if (str == "B8G8R8A8_SRGB")
         return ImageFormat::B8G8R8A8_SRGB;
+    if (str == "R16_SFLOAT")
+        return ImageFormat::R16_SFLOAT;
+    if (str == "R16G16_SFLOAT")
+        return ImageFormat::R16G16_SFLOAT;
+    if (str == "R16G16B16_SFLOAT")
+        return ImageFormat::R16G16B16_SFLOAT;
     if (str == "R16G16B16A16_UNORM")
         return ImageFormat::R16G16B16A16_UNORM;
     if (str == "R16G16B16A16_SFLOAT")
         return ImageFormat::R16G16B16A16_SFLOAT;
-    if (str == "R16G16B16_SFLOAT")
-        return ImageFormat::R16G16B16_SFLOAT;
-    if (str == "R16_SFLOAT")
-        return ImageFormat::R16_SFLOAT;
-    if (str == "R8_UINT")
-        return ImageFormat::R8_UINT;
+    if (str == "R16G16B16A16_UINT")
+        return ImageFormat::R16G16B16A16_UINT;
     if (str == "R32_UINT")
         return ImageFormat::R32_UINT;
+    if (str == "R32_SINT")
+        return ImageFormat::R32_SINT;
     if (str == "R32_SFLOAT")
         return ImageFormat::R32_SFLOAT;
+    if (str == "R32G32_UINT")
+        return ImageFormat::R32G32_UINT;
+    if (str == "R32G32_SINT")
+        return ImageFormat::R32G32_SINT;
+    if (str == "R32G32_SFLOAT")
+        return ImageFormat::R32G32_SFLOAT;
+    if (str == "R32G32B32_UINT")
+        return ImageFormat::R32G32B32_UINT;
+    if (str == "R32G32B32_SINT")
+        return ImageFormat::R32G32B32_SINT;
+    if (str == "R32G32B32_SFLOAT")
+        return ImageFormat::R32G32B32_SFLOAT;
+    if (str == "R32G32B32A32_UINT")
+        return ImageFormat::R32G32B32A32_UINT;
+    if (str == "R32G32B32A32_SINT")
+        return ImageFormat::R32G32B32A32_SINT;
+    if (str == "R32G32B32A32_SFLOAT")
+        return ImageFormat::R32G32B32A32_SFLOAT;
+    if (str == "R11G11B10_UFLOAT")
+        return ImageFormat::R11G11B10_UFLOAT;
     if (str == "D32_SFLOAT")
         return ImageFormat::D32_SFLOAT;
     if (str == "D24_UNORM_S8_UINT")
@@ -571,7 +629,7 @@ GetShaderCacheBasePath(const std::filesystem::path &shaderPath) {
         }
     }
 
-    return std::filesystem::path(".snow") / "cache" / "shaders" / relative;
+    return EnginePaths::Resolve("cache://shaders") / relative;
 }
 
 b8 IsShaderCacheUpToDate(const std::filesystem::path &shaderPath,

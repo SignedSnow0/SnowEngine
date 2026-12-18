@@ -150,7 +150,7 @@ private:
         std::vector<std::unique_ptr<IndirectBuffer<u32>>> drawCounts;
         std::vector<std::unique_ptr<UniformBuffer<GpuCullCameraData>>>
             cameraBuffers;
-        std::vector<std::shared_ptr<DescriptorSet>> descriptorSets;
+        std::shared_ptr<DescriptorSet> descriptorSet;
         /** Per image slot: counters written and not read back yet. */
         std::vector<b8> statsPending;
     };

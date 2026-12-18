@@ -31,6 +31,12 @@ public:
         return mCurrentCommandBufferIndex;
     }
 
+    void WaitForFrame(u32 frameIndex = 0) override;
+    b8 IsFrameComplete(u32 frameIndex = 0) const override;
+    inline VkFence GetFence(u32 frameIndex) const {
+        return mInFlightFences[frameIndex];
+    }
+
     void Begin(u32 frameIndex = 0) override;
     void End() override;
 
@@ -92,5 +98,6 @@ private:
     u32 mCurrentCommandBufferIndex{0};
     VkCommandPool mCommandPool;
     std::vector<::VkCommandBuffer> mCommandBuffers;
+    std::vector<VkFence> mInFlightFences;
 };
 } // namespace SnowEngine::Vulkan

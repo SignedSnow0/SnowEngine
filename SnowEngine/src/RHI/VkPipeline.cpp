@@ -4,7 +4,6 @@
 #include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkDescriptorSet.h"
-#include "RHI/VkRenderPass.h"
 #include "RHI/VkShader.h"
 #include "RHI/VkUtils.h"
 
@@ -79,23 +78,6 @@ VkBool32 ConvertDepthWrite(DepthWrite depthWrite) {
 
 VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
                        const std::vector<const VkShader *> &shaders,
-                       VkExtent2D extent, const VkRenderPass *renderPass,
-                       const PipelineSettings &settings,
-                       const std::string &debugName)
-    : mVkCore(vkCore) {
-    MergeDescriptorSetLayoutBindings(shaders);
-    CreateDescriptorSetLayouts();
-
-    MergeBindingMaps(shaders);
-    MergePushConstantRanges(shaders);
-
-    CreatePipelineLayout();
-    CreateGraphicsPipeline(shaders, extent, renderPass, {}, settings);
-    SetDebugName(vkCore, VK_OBJECT_TYPE_PIPELINE, (u64)mPipeline, debugName);
-}
-
-VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
-                       const std::vector<const VkShader *> &shaders,
                        VkExtent2D extent, const DynamicRenderingInfo &formats,
                        const PipelineSettings &settings,
                        const std::string &debugName)
@@ -107,7 +89,7 @@ VkPipeline::VkPipeline(std::shared_ptr<VkCore> vkCore,
     MergePushConstantRanges(shaders);
 
     CreatePipelineLayout();
-    CreateGraphicsPipeline(shaders, extent, nullptr, formats, settings);
+    CreateGraphicsPipeline(shaders, extent, formats, settings);
     SetDebugName(vkCore, VK_OBJECT_TYPE_PIPELINE, (u64)mPipeline, debugName);
 }
 
@@ -133,7 +115,7 @@ void VkPipeline::Bind(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
     VkViewport viewport{
         .x = static_cast<f32>(offset.x),
-        .y = static_cast<f32>(extent.y - offset.y),
+        .y = static_cast<f32>(offset.y + extent.y),
         .width = static_cast<f32>(extent.x),
         .height = -static_cast<f32>(extent.y),
         .minDepth = 0.0f,
@@ -158,6 +140,9 @@ void VkPipeline::BindDescriptorSet(
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     const auto &vkDescriptorSet =
         std::dynamic_pointer_cast<VkDescriptorSet>(descriptorSet);
+    if (!vkCommandBuffer || !vkDescriptorSet) {
+        return;
+    }
 
     ::VkDescriptorSet descriptorSetHandle =
         vkDescriptorSet->GetDescriptorSet(frameIndex);
@@ -263,14 +248,12 @@ void VkPipeline::CreatePipelineLayout() {
 
 void VkPipeline::CreateGraphicsPipeline(
     const std::vector<const VkShader *> &shaders, VkExtent2D extent,
-    const VkRenderPass *renderPass, const DynamicRenderingInfo &formats,
-    const PipelineSettings &settings) {
+    const DynamicRenderingInfo &formats, const PipelineSettings &settings) {
     std::vector<VkPipelineShaderStageCreateInfo> shaderStages;
     b8 hasMeshShader = VK_FALSE;
     for (const auto &shader : shaders) {
-        const auto *vkShader = reinterpret_cast<const VkShader *>(shader);
-        shaderStages.push_back(vkShader->GetPipelineShaderStageCreateInfo());
-        if (vkShader->GetStage() == VK_SHADER_STAGE_MESH_BIT_NV) {
+        shaderStages.push_back(shader->GetPipelineShaderStageCreateInfo());
+        if (shader->GetStage() == VK_SHADER_STAGE_MESH_BIT_EXT) {
             hasMeshShader = VK_TRUE;
         }
     }
@@ -314,7 +297,7 @@ void VkPipeline::CreateGraphicsPipeline(
         .x = 0.0f,
         .y = 0.0f,
         .width = static_cast<f32>(extent.width),
-        .height = static_cast<f32>(-extent.height),
+        .height = -static_cast<f32>(extent.height),
         .minDepth = 0.0f,
         .maxDepth = 1.0f,
     };
@@ -332,17 +315,19 @@ void VkPipeline::CreateGraphicsPipeline(
         .pScissors = &scissor,
     };
 
+    const b8 hasDepthBias = settings.DepthBiasConstant != 0.0f ||
+                            settings.DepthBiasSlope != 0.0f;
     VkPipelineRasterizationStateCreateInfo rasterizer{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-        .depthClampEnable = VK_FALSE,
+        .depthClampEnable = settings.DepthClampEnable ? VK_TRUE : VK_FALSE,
         .rasterizerDiscardEnable = VK_FALSE,
         .polygonMode = VK_POLYGON_MODE_FILL,
         .cullMode = ConvertCullMode(settings.CullMode),
         .frontFace = ConvertFrontFace(settings.FrontFace),
-        .depthBiasEnable = VK_FALSE,
-        .depthBiasConstantFactor = 0.0f,
+        .depthBiasEnable = hasDepthBias ? VK_TRUE : VK_FALSE,
+        .depthBiasConstantFactor = settings.DepthBiasConstant,
         .depthBiasClamp = 0.0f,
-        .depthBiasSlopeFactor = 0.0f,
+        .depthBiasSlopeFactor = settings.DepthBiasSlope,
         .lineWidth = 1.0f,
     };
 
@@ -357,7 +342,7 @@ void VkPipeline::CreateGraphicsPipeline(
     };
 
     VkPipelineColorBlendAttachmentState colorBlendAttachment{
-        .blendEnable = VK_TRUE,
+        .blendEnable = settings.BlendEnable ? VK_TRUE : VK_FALSE,
         .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
         .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         .colorBlendOp = VK_BLEND_OP_ADD,
@@ -368,8 +353,8 @@ void VkPipeline::CreateGraphicsPipeline(
                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
 
-    u32 blendAttachmentCount =
-        renderPass ? 1u : static_cast<u32>(formats.ColorFormats.size());
+    const u32 blendAttachmentCount =
+        static_cast<u32>(formats.ColorFormats.size());
     std::vector<VkPipelineColorBlendAttachmentState> colorBlendAttachments(
         blendAttachmentCount, colorBlendAttachment);
 
@@ -382,19 +367,18 @@ void VkPipeline::CreateGraphicsPipeline(
         .blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
     };
 
-    VkPipelineRenderingCreateInfo renderingInfo{};
-    if (!renderPass) {
-        renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-        renderingInfo.colorAttachmentCount =
-            static_cast<u32>(formats.ColorFormats.size());
-        renderingInfo.pColorAttachmentFormats = formats.ColorFormats.data();
-        renderingInfo.depthAttachmentFormat = formats.DepthFormat;
-        renderingInfo.stencilAttachmentFormat = formats.StencilFormat;
-    }
+    VkPipelineRenderingCreateInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+        .colorAttachmentCount = static_cast<u32>(formats.ColorFormats.size()),
+        .pColorAttachmentFormats = formats.ColorFormats.data(),
+        .depthAttachmentFormat = formats.DepthFormat,
+        .stencilAttachmentFormat = formats.StencilFormat,
+    };
 
     VkPipelineDepthStencilStateCreateInfo depthStencil{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-        .depthTestEnable = VK_TRUE,
+        .depthTestEnable =
+            settings.DepthTest != DepthTest::None ? VK_TRUE : VK_FALSE,
         .depthWriteEnable = ConvertDepthWrite(settings.DepthWrite),
         .depthCompareOp = ConvertDepthTest(settings.DepthTest),
         .depthBoundsTestEnable = VK_FALSE,
@@ -403,11 +387,10 @@ void VkPipeline::CreateGraphicsPipeline(
         .maxDepthBounds = 1.0f,
     };
 
-    b8 hadDepthAttachment = formats.DepthFormat != VK_FORMAT_UNDEFINED ||
-                            (renderPass && renderPass->HasDepthAttachment());
+    const b8 hasDepthAttachment = formats.DepthFormat != VK_FORMAT_UNDEFINED;
     VkGraphicsPipelineCreateInfo pipelineInfo{
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .pNext = !renderPass ? &renderingInfo : nullptr,
+        .pNext = &renderingInfo,
         .stageCount = static_cast<u32>(shaderStages.size()),
         .pStages = shaderStages.data(),
         .pVertexInputState = hasMeshShader ? VK_NULL_HANDLE : &vertexInputInfo,
@@ -415,17 +398,18 @@ void VkPipeline::CreateGraphicsPipeline(
         .pViewportState = &viewportState,
         .pRasterizationState = &rasterizer,
         .pMultisampleState = &multisampling,
-        .pDepthStencilState = hadDepthAttachment ? &depthStencil : nullptr,
+        .pDepthStencilState = hasDepthAttachment ? &depthStencil : nullptr,
         .pColorBlendState = &colorBlending,
         .pDynamicState = &dynamicState,
         .layout = mPipelineLayout,
-        .renderPass = renderPass ? renderPass->GetRenderPass() : VK_NULL_HANDLE,
+        .renderPass = VK_NULL_HANDLE,
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
         .basePipelineIndex = -1,
     };
 
-    VK_CHECK(vkCreateGraphicsPipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
+    VK_CHECK(vkCreateGraphicsPipelines(mVkCore->GetDevice(),
+                                       mVkCore->GetPipelineCache(), 1,
                                        &pipelineInfo, nullptr, &mPipeline));
 }
 
@@ -610,6 +594,7 @@ VkComputePipeline::VkComputePipeline(std::shared_ptr<VkCore> vkCore,
                                      const VkShader *shader,
                                      const std::string &debugName)
     : VkPipeline(vkCore, shader->GetDescriptorSetLayoutBindings(),
+                 shader->GetDescriptorSetBindingFlags(),
                  shader->GetBindingMap()) {
     CreateDescriptorSetLayouts();
 
@@ -640,6 +625,9 @@ void VkComputePipeline::BindDescriptorSet(
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     const auto &vkDescriptorSet =
         std::dynamic_pointer_cast<VkDescriptorSet>(descriptorSet);
+    if (!vkCommandBuffer || !vkDescriptorSet) {
+        return;
+    }
 
     ::VkDescriptorSet descriptorSetHandle = vkDescriptorSet->GetDescriptorSet(
         vkCommandBuffer->GetCurrentCommandBufferIndex());
@@ -672,7 +660,8 @@ void VkComputePipeline::CreateComputePipeline(const VkShader *shader) {
         .layout = mPipelineLayout,
     };
 
-    VK_CHECK(vkCreateComputePipelines(mVkCore->GetDevice(), VK_NULL_HANDLE, 1,
+    VK_CHECK(vkCreateComputePipelines(mVkCore->GetDevice(),
+                                      mVkCore->GetPipelineCache(), 1,
                                       &pipelineInfo, nullptr, &mPipeline));
 }
 
@@ -680,7 +669,7 @@ VkRayTracingPipeline::VkRayTracingPipeline(
     std::shared_ptr<VkCore> vkCore,
     const std::vector<const VkShader *> &shaders, u32 maxRecursionDepth,
     const std::string &debugName)
-    : VkPipeline(vkCore, {}, {}) {
+    : VkPipeline(vkCore) {
     MergeDescriptorSetLayoutBindings(shaders);
     MergeBindingMaps(shaders);
     MergePushConstantRanges(shaders);
@@ -712,6 +701,9 @@ void VkRayTracingPipeline::BindDescriptorSet(
         std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
     const auto &vkDescriptorSet =
         std::dynamic_pointer_cast<VkDescriptorSet>(descriptorSet);
+    if (!vkCommandBuffer || !vkDescriptorSet) {
+        return;
+    }
 
     ::VkDescriptorSet descriptorSetHandle = vkDescriptorSet->GetDescriptorSet(
         vkCommandBuffer->GetCurrentCommandBufferIndex());
@@ -822,8 +814,8 @@ void VkRayTracingPipeline::CreateRayTracingPipeline(
     };
 
     VK_CHECK(vkCreateRayTracingPipelinesKHR(
-        mVkCore->GetDevice(), VK_NULL_HANDLE, VK_NULL_HANDLE, 1, &pipelineInfo,
-        nullptr, &mPipeline));
+        mVkCore->GetDevice(), VK_NULL_HANDLE, mVkCore->GetPipelineCache(), 1,
+        &pipelineInfo, nullptr, &mPipeline));
 
     CreateShaderBindingTable(groups, raygenGroups.size(), missGroups.size(),
                              hitGroups.size(), callableGroups.size());

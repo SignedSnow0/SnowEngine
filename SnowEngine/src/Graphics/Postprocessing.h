@@ -23,6 +23,7 @@ public:
     void Setup(const std::vector<std::shared_ptr<Texture>> &sceneTextures,
                const std::vector<std::shared_ptr<Texture>> &bloomTextures,
                uvec2 size);
+    u32 ComputeMipLevelsForExtent(uvec2 extent) const;
     u32 GetMipLevels() const { return mBloomMipLevels; }
     BloomSettings GetBloomSettings() const { return mBloomSettings; }
     void SetBloomSettings(const BloomSettings &bloomSettings) {
@@ -33,16 +34,15 @@ public:
 
 private:
     BloomSettings mBloomSettings;
+    u32 mMaxBloomMipLevels;
     u32 mBloomMipLevels;
     uvec2 mSize;
 
     std::shared_ptr<ComputePipeline> mBloomDownsamplePipeline;
     std::shared_ptr<ComputePipeline> mBloomUpsamplePipeline;
 
-    std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
-        mBloomDownsampleDescriptorSets;
-    std::vector<std::vector<std::shared_ptr<DescriptorSet>>>
-        mBloomUpsampleDescriptorSets;
+    std::vector<std::shared_ptr<DescriptorSet>> mBloomDownsampleDescriptorSets;
+    std::vector<std::shared_ptr<DescriptorSet>> mBloomUpsampleDescriptorSets;
 
     std::vector<std::shared_ptr<Texture>> mSceneTextures;
     std::vector<std::shared_ptr<Texture>> mBloomTextures;

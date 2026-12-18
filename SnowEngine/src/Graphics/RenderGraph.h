@@ -467,6 +467,7 @@ private:
         u32 FirstUse{0};
         u32 LastUse{0};
         ImageLayout FirstLayout{ImageLayout::Undefined};
+        ImageUsage Usage{ImageUsage::None};
         b8 Live{false};
     };
 
@@ -486,6 +487,7 @@ private:
         b8 IsBuffer{false};
         b8 Imported{false};
         u64 SizeBytes{0};
+        u64 Alignment{1};
         u32 MemoryType{static_cast<u32>(-1)};
         u32 AvailableAfter{0};
         std::vector<std::shared_ptr<ImageHeap>> Heaps;

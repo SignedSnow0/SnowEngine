@@ -130,8 +130,32 @@ std::filesystem::path MakeUniquePath(const std::filesystem::path &desiredPath) {
     }
 
     const std::filesystem::path parent = desiredPath.parent_path();
-    const std::string stem = desiredPath.stem().string();
-    const std::string extension = desiredPath.extension().string();
+    const std::string fileName = desiredPath.filename().string();
+    const std::string lowerFileName = ToLower(fileName);
+
+    std::string stem;
+    std::string extension;
+    static constexpr const char *kCompoundSuffixes[] = {
+        ".model.yaml",
+        ".material.yaml",
+        ".instance.yaml",
+    };
+    b8 matchedCompound = false;
+    for (const char *suffix : kCompoundSuffixes) {
+        const std::string suffixStr(suffix);
+        if (EndsWith(lowerFileName, suffixStr) &&
+            fileName.size() > suffixStr.size()) {
+            const size_t split = fileName.size() - suffixStr.size();
+            stem = fileName.substr(0, split);
+            extension = fileName.substr(split);
+            matchedCompound = true;
+            break;
+        }
+    }
+    if (!matchedCompound) {
+        stem = desiredPath.stem().string();
+        extension = desiredPath.extension().string();
+    }
 
     for (u32 index = 1; index < 10000; ++index) {
         std::filesystem::path candidate =

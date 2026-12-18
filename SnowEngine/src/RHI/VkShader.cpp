@@ -7,6 +7,7 @@
 
 #include <shaderc/shaderc.hpp>
 
+#include "Core/EnginePaths.h"
 #include "RHI/VkCore.h"
 #include "RHI/VkShaderManifest.h"
 
@@ -155,29 +156,45 @@ VkShader *VkShader::Create(std::shared_ptr<VkCore> vkCore,
                            const std::string &filePath,
                            VkShaderStageFlagBits stage,
                            const std::string &entryPoint) {
-    const std::string sourceCode = readFile(filePath);
+    const std::filesystem::path resolvedPath = EnginePaths::Resolve(filePath);
+    const std::string resolvedStr = resolvedPath.string();
+    const std::string sourceCode = readFile(resolvedStr);
     if (sourceCode.empty()) {
         return nullptr;
     }
 
-    const std::filesystem::path cacheBase = GetShaderCacheBasePath(filePath);
+    const std::filesystem::path cacheBase = GetShaderCacheBasePath(resolvedPath);
     const u64 sourceHash = HashSource(sourceCode);
 
     std::optional<ShaderManifest> manifest;
-    if (IsShaderCacheUpToDate(filePath, cacheBase)) {
+    if (IsShaderCacheUpToDate(resolvedPath, cacheBase)) {
         manifest = LoadShaderArtifacts(cacheBase, sourceHash);
     }
 
     if (!manifest.has_value()) {
-        const std::vector<u32> bytecode =
-            CompileShader(filePath, sourceCode, stage, entryPoint);
-        if (bytecode.empty()) {
+        // Compile unoptimized SPIR-V for SPIRV-Cross reflection because
+        // shaderc's performance optimizer strips OpName debug symbols, then
+        // swap in the optimized SPIR-V bytecode for GPU execution & caching.
+        const std::vector<u32> reflectionBytecode =
+            CompileShader(resolvedStr, sourceCode, stage, entryPoint, false);
+        if (reflectionBytecode.empty()) {
             return nullptr;
         }
 
-        manifest = VkShaderManifest::Create(filePath, sourceHash, bytecode);
+        const std::vector<u32> optimizedBytecode =
+            CompileShader(resolvedStr, sourceCode, stage, entryPoint, true);
+        if (optimizedBytecode.empty()) {
+            return nullptr;
+        }
+
+        manifest = VkShaderManifest::Create(resolvedStr, sourceHash,
+                                            reflectionBytecode);
         if (manifest->EntryPoints.empty()) {
             return nullptr;
+        }
+
+        for (ShaderEntryPoint &ep : manifest->EntryPoints) {
+            ep.Bytecode = optimizedBytecode;
         }
 
         LOG_TRACE("Compiled shader into cache: {}", cacheBase.string());
@@ -233,12 +250,16 @@ VkShader::GetPipelineShaderStageCreateInfo() const {
 std::vector<u32> VkShader::CompileShader(const std::string &filePath,
                                          const std::string &sourceCode,
                                          VkShaderStageFlagBits stage,
-                                         const std::string &entryPoint) {
-    shaderc::Compiler compiler;
+                                         const std::string &entryPoint,
+                                         b8 optimize) {
+    static thread_local shaderc::Compiler compiler;
 
     shaderc::CompileOptions options;
     options.SetTargetEnvironment(shaderc_target_env_vulkan,
                                  shaderc_env_version_vulkan_1_4);
+    options.SetOptimizationLevel(optimize
+                                     ? shaderc_optimization_level_performance
+                                     : shaderc_optimization_level_zero);
 
     shaderc::CompilationResult result = compiler.CompileGlslToSpv(
         sourceCode, GetShadercShaderKind(stage), filePath.c_str(),
@@ -294,7 +315,8 @@ void VkShader::CreateDescriptorSetLayoutBindings() {
             descriptorCount = MaxBindlessDescriptorCount;
             mDescriptorBindingFlags[resource.Set][resource.Binding] =
                 VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-                VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+                VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT |
+                VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
         }
 
         VkDescriptorSetLayoutBinding layoutBinding{};

@@ -84,28 +84,58 @@ VkFormat ConvertImageFormat(ImageFormat format) {
     switch (format) {
     case ImageFormat::Undefined:
         return VK_FORMAT_UNDEFINED;
-    case ImageFormat::R8G8B8A8_UNORM:
-        return VK_FORMAT_R8G8B8A8_UNORM;
-    case ImageFormat::R16G16B16A16_UNORM:
-        return VK_FORMAT_R16G16B16A16_UNORM;
-    case ImageFormat::R16G16B16_SFLOAT:
-        return VK_FORMAT_R16G16B16_SFLOAT;
-    case ImageFormat::R16_SFLOAT:
-        return VK_FORMAT_R16_SFLOAT;
-    case ImageFormat::R16G16B16A16_SFLOAT:
-        return VK_FORMAT_R16G16B16A16_SFLOAT;
+    case ImageFormat::R8_UNORM:
+        return VK_FORMAT_R8_UNORM;
     case ImageFormat::R8_UINT:
         return VK_FORMAT_R8_UINT;
-    case ImageFormat::R32_UINT:
-        return VK_FORMAT_R32_UINT;
-    case ImageFormat::R32_SFLOAT:
-        return VK_FORMAT_R32_SFLOAT;
+    case ImageFormat::R8G8B8A8_UNORM:
+        return VK_FORMAT_R8G8B8A8_UNORM;
     case ImageFormat::R8G8B8A8_SRGB:
         return VK_FORMAT_R8G8B8A8_SRGB;
     case ImageFormat::B8G8R8A8_UNORM:
         return VK_FORMAT_B8G8R8A8_UNORM;
     case ImageFormat::B8G8R8A8_SRGB:
         return VK_FORMAT_B8G8R8A8_SRGB;
+    case ImageFormat::R16_SFLOAT:
+        return VK_FORMAT_R16_SFLOAT;
+    case ImageFormat::R16G16_SFLOAT:
+        return VK_FORMAT_R16G16_SFLOAT;
+    case ImageFormat::R16G16B16_SFLOAT:
+        return VK_FORMAT_R16G16B16_SFLOAT;
+    case ImageFormat::R16G16B16A16_UNORM:
+        return VK_FORMAT_R16G16B16A16_UNORM;
+    case ImageFormat::R16G16B16A16_SFLOAT:
+        return VK_FORMAT_R16G16B16A16_SFLOAT;
+    case ImageFormat::R16G16B16A16_UINT:
+        return VK_FORMAT_R16G16B16A16_UINT;
+    case ImageFormat::R32_UINT:
+        return VK_FORMAT_R32_UINT;
+    case ImageFormat::R32_SINT:
+        return VK_FORMAT_R32_SINT;
+    case ImageFormat::R32_SFLOAT:
+        return VK_FORMAT_R32_SFLOAT;
+    case ImageFormat::R32G32_UINT:
+        return VK_FORMAT_R32G32_UINT;
+    case ImageFormat::R32G32_SINT:
+        return VK_FORMAT_R32G32_SINT;
+    case ImageFormat::R32G32_SFLOAT:
+        return VK_FORMAT_R32G32_SFLOAT;
+    case ImageFormat::R32G32B32_UINT:
+        return VK_FORMAT_R32G32B32_UINT;
+    case ImageFormat::R32G32B32_SINT:
+        return VK_FORMAT_R32G32B32_SINT;
+    case ImageFormat::R32G32B32_SFLOAT:
+        return VK_FORMAT_R32G32B32_SFLOAT;
+    case ImageFormat::R32G32B32A32_UINT:
+        return VK_FORMAT_R32G32B32A32_UINT;
+    case ImageFormat::R32G32B32A32_SINT:
+        return VK_FORMAT_R32G32B32A32_SINT;
+    case ImageFormat::R32G32B32A32_SFLOAT:
+        return VK_FORMAT_R32G32B32A32_SFLOAT;
+    case ImageFormat::R11G11B10_UFLOAT:
+        return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    case ImageFormat::D16_UNORM:
+        return VK_FORMAT_D16_UNORM;
     case ImageFormat::D32_SFLOAT:
         return VK_FORMAT_D32_SFLOAT;
     case ImageFormat::D24_UNORM_S8_UINT:
@@ -140,18 +170,24 @@ std::pair<VkPipelineStageFlags2, VkAccessFlags2>
 GetBarrierFlagsForLayout(VkImageLayout layout) {
     switch (layout) {
     case VK_IMAGE_LAYOUT_UNDEFINED:
-        return {VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0};
+        return {VK_PIPELINE_STAGE_2_NONE, 0};
     case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
         return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
                     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT};
     case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
         return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
-                    VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+                    VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT |
+                    VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR,
                 VK_ACCESS_2_SHADER_READ_BIT};
     case VK_IMAGE_LAYOUT_GENERAL:
-        return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT};
+        return {VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                    VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT |
+                    VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
+                    VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
+                    VK_ACCESS_2_TRANSFER_READ_BIT |
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT};
     case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
         return {VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_READ_BIT};
@@ -651,15 +687,33 @@ VkDeviceSize GetImageSize(u32 width, u32 height, u32 arrayLayers,
     case VK_FORMAT_R8G8B8A8_SRGB:
     case VK_FORMAT_B8G8R8A8_UNORM:
     case VK_FORMAT_B8G8R8A8_SRGB:
+    case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
     case VK_FORMAT_R16G16_SFLOAT:
+    case VK_FORMAT_R32_UINT:
+    case VK_FORMAT_R32_SINT:
     case VK_FORMAT_R32_SFLOAT:
+    case VK_FORMAT_D32_SFLOAT:
+    case VK_FORMAT_D24_UNORM_S8_UINT:
         return static_cast<VkDeviceSize>(width) * height * 4 * arrayLayers;
+
+    case VK_FORMAT_R16G16B16_SFLOAT:
+        return static_cast<VkDeviceSize>(width) * height * 6 * arrayLayers;
 
     case VK_FORMAT_R16G16B16A16_SFLOAT:
     case VK_FORMAT_R16G16B16A16_UNORM:
+    case VK_FORMAT_R16G16B16A16_UINT:
+    case VK_FORMAT_R32G32_UINT:
+    case VK_FORMAT_R32G32_SINT:
     case VK_FORMAT_R32G32_SFLOAT:
         return static_cast<VkDeviceSize>(width) * height * 8 * arrayLayers;
 
+    case VK_FORMAT_R32G32B32_UINT:
+    case VK_FORMAT_R32G32B32_SINT:
+    case VK_FORMAT_R32G32B32_SFLOAT:
+        return static_cast<VkDeviceSize>(width) * height * 12 * arrayLayers;
+
+    case VK_FORMAT_R32G32B32A32_UINT:
+    case VK_FORMAT_R32G32B32A32_SINT:
     case VK_FORMAT_R32G32B32A32_SFLOAT:
         return static_cast<VkDeviceSize>(width) * height * 16 * arrayLayers;
 

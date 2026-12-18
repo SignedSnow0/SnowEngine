@@ -20,7 +20,7 @@ template <typename TAsset> class Asset {
 public:
     explicit Asset() : mId(0), mAsset(nullptr) {}
 
-    b8 IsValid() const { return mId != 0; }
+    b8 IsValid() const { return mAsset != nullptr; }
     TAsset *Get() { return mAsset.get(); }
     const TAsset *Get() const { return mAsset.get(); }
     u64 GetId() const { return mId; }
@@ -30,7 +30,7 @@ public:
             return false;
         }
 
-        return mId == other.mId;
+        return mAsset == other.mAsset;
     }
 
     TAsset *operator->() { return mAsset.get(); }
@@ -89,10 +89,19 @@ public:
     }
 
     Asset<TAsset> Add(const std::string &key, std::shared_ptr<TAsset> asset) {
+        if (!asset) {
+            return Asset<TAsset>();
+        }
+
         std::lock_guard<std::mutex> lock(mMutex);
 
         mAssets[key] = asset;
-        return Asset<TAsset>(std::hash<std::string>{}(key), asset);
+        return Asset<TAsset>(std::hash<std::string>{}(key), std::move(asset));
+    }
+
+    void Clear() {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mAssets.clear();
     }
 
 private:

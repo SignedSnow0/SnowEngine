@@ -34,7 +34,7 @@ void GpuCulling::Initialize(u32 imageCount) {
         mDummyHzbTexture = std::make_shared<Texture>(
             mDummyHzbImage,
             ImageSampler::Create(AddressMode::ClampToEdge, FilterMode::Nearest,
-                                 BorderColor::OpaqueBlack, CompareOp::Always));
+                                 BorderColor::OpaqueBlack, CompareOp::Never));
     }
 
     // Per-view buffers and descriptor sets are created lazily; dropping the
@@ -116,7 +116,7 @@ void GpuCulling::Record(const std::shared_ptr<CommandBuffer> &commandBuffer,
     mPipeline->Bind(commandBuffer);
 
     const std::shared_ptr<DescriptorSet> &descriptorSet =
-        viewSlot.descriptorSets[frameIndex];
+        viewSlot.descriptorSet;
     descriptorSet->BindStorageBuffer(0, entities, frameIndex);
     descriptorSet->BindStorageBuffer(1, instances, frameIndex);
     descriptorSet->BindIndirectBuffer(2, commands, frameIndex);
@@ -152,7 +152,6 @@ void GpuCulling::EnsureCapacity(View &view, u32 frameIndex,
         view.drawCommands.resize(mImageCount);
         view.drawCounts.resize(mImageCount);
         view.cameraBuffers.resize(mImageCount);
-        view.descriptorSets.resize(mImageCount);
         view.statsPending.resize(mImageCount, false);
     }
     if (frameIndex >= mImageCount) {
@@ -192,10 +191,10 @@ void GpuCulling::EnsureCapacity(View &view, u32 frameIndex,
         view.drawCommands[frameIndex]->Resize(capacity);
     }
 
-    // Descriptor sets reference the buffers, so create them once the buffers
-    // for this frame exist.
-    if (!view.descriptorSets[frameIndex]) {
-        view.descriptorSets[frameIndex] = std::shared_ptr<DescriptorSet>(
+    // Descriptor set references the buffers, so create it once per view with
+    // one slot per frame-in-flight.
+    if (!view.descriptorSet) {
+        view.descriptorSet = std::shared_ptr<DescriptorSet>(
             DescriptorSet::Create(mPipeline.get(), 0, mImageCount));
     }
 }

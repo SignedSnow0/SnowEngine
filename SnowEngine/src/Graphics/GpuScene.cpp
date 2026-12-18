@@ -11,9 +11,8 @@
 #include "Graphics/Model.h"
 
 namespace SnowEngine {
-std::vector<GpuEntity> GpuScene::BuildEntities(
-    const std::shared_ptr<Scene> &scene,
-    const std::unordered_map<u32, mat4> &prevModels) {
+std::vector<GpuEntity>
+GpuScene::BuildEntities(const std::shared_ptr<Scene> &scene) {
     std::vector<GpuEntity> entities;
     if (!scene) {
         return entities;
@@ -29,39 +28,75 @@ std::vector<GpuEntity> GpuScene::BuildEntities(
                 !entity.GetComponent<TagComponent>().Visible) {
                 return;
             }
-            const mat4 currentModel = transform.Model();
-            const mat4 transposeInverse =
-                glm::transpose(glm::inverse(currentModel));
-            mat4 prevModel = currentModel;
-            auto prevIt = prevModels.find(static_cast<u32>(entity.GetHandle()));
-            if (prevIt != prevModels.end()) {
-                prevModel = prevIt->second;
+
+            mat4 currentRootModel;
+            mat4 prevRootModel;
+            mat4 rootInverseTranspose(1.0f);
+            b8 hasWorld = entity.HasComponent<WorldTransformComponent>();
+            if (hasWorld) {
+                const auto &wtf = entity.GetComponent<WorldTransformComponent>();
+                currentRootModel = wtf.Current;
+                prevRootModel = wtf.Previous;
+                rootInverseTranspose = wtf.InverseTranspose;
+            } else {
+                currentRootModel = transform.LocalMatrix();
+                prevRootModel = currentRootModel;
+                const f32 det = glm::determinant(mat3(currentRootModel));
+                rootInverseTranspose =
+                    std::abs(det) > 1e-12f
+                        ? glm::transpose(glm::inverse(currentRootModel))
+                        : mat4(1.0f);
             }
 
-            auto modelEntities = ModelVisitor::TraverseModel<GpuEntity>(
-                model.Model, [&](const Asset<Model> &model) {
-                    std::vector<GpuEntity> result;
-                    for (u32 i{0}; i < model->Meshes().size(); i++) {
-                        const auto &mesh = model->Meshes()[i];
-                        const auto &material = model->Materials()[i];
+            // Walk the model tree accumulating each node's local transform so
+            // multi-node glTF/FBX/OBJ models preserve child offsets/rotations.
+            ModelVisitor::ForEachNodeWithTransform(
+                model.Model, mat4(1.0f),
+                [&](const Asset<Model> &node, const mat4 &nodeLocalToRoot) {
+                    const auto &meshes = node->Meshes();
+                    const auto &materials = node->Materials();
+                    const u32 count = static_cast<u32>(
+                        std::min(meshes.size(), materials.size()));
+                    if (count == 0) {
+                        return;
+                    }
 
-                        GpuEntity data{
-                            .Model = currentModel,
+                    const b8 isIdentityNode = (nodeLocalToRoot == mat4(1.0f));
+                    const mat4 nodeCurrentModel =
+                        isIdentityNode ? currentRootModel
+                                       : (currentRootModel * nodeLocalToRoot);
+                    const mat4 nodePrevModel =
+                        isIdentityNode ? prevRootModel
+                                       : (prevRootModel * nodeLocalToRoot);
+                    mat4 transposeInverse = rootInverseTranspose;
+                    if (!isIdentityNode) {
+                        const f32 det =
+                            glm::determinant(mat3(nodeCurrentModel));
+                        transposeInverse =
+                            std::abs(det) > 1e-12f
+                                ? glm::transpose(glm::inverse(nodeCurrentModel))
+                                : mat4(1.0f);
+                    }
+
+                    for (u32 i = 0; i < count; ++i) {
+                        const auto &mesh = meshes[i];
+                        const auto &material = materials[i];
+                        if (!mesh.IsValid() || !material.IsValid()) {
+                            continue;
+                        }
+
+                        entities.push_back(GpuEntity{
+                            .Model = nodeCurrentModel,
                             .TransposeInverseModel = transposeInverse,
-                            .PrevModel = prevModel,
+                            .PrevModel = nodePrevModel,
                             .Bounds = mesh->GetBounds(),
                             .MeshletCount = mesh->GetMeshletCount(),
                             .MaterialIndex = material->GetMaterialIndex(),
                             .MeshIndex = mesh->GetMeshIndex(),
                             .Flags = 0,
-                        };
-                        result.push_back(data);
+                        });
                     }
-                    return result;
                 });
-
-            entities.insert(entities.end(), modelEntities.begin(),
-                            modelEntities.end());
         });
 
     return entities;

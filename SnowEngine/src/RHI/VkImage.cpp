@@ -49,12 +49,12 @@ VkBorderColor ConvertBorderColor(BorderColor borderColor) {
     case BorderColor::TransparentBlack:
         return VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
     case BorderColor::OpaqueBlack:
-        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+        return VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
     case BorderColor::OpaqueWhite:
-        return VK_BORDER_COLOR_INT_OPAQUE_WHITE;
+        return VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
     default:
         LOG_ERROR("Unsupported border color!");
-        return VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+        return VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
     }
 }
 
@@ -92,30 +92,16 @@ VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore,
 }
 
 VkImageSampler::~VkImageSampler() {
-    vkDestroySampler(mVkCore->GetDevice(), mSampler, nullptr);
+    // Samplers are cached and owned by VkCore; destroyed on device shutdown.
+    mSampler = VK_NULL_HANDLE;
 }
 
 void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
                                    VkFilter filterMode,
                                    VkBorderColor borderColor,
                                    VkCompareOp compareOp) {
-    VkSamplerCreateInfo samplerInfo{
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = filterMode,
-        .minFilter = filterMode,
-        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
-        .addressModeU = addressMode,
-        .addressModeV = addressMode,
-        .addressModeW = addressMode,
-        .anisotropyEnable = VK_FALSE,
-        .compareEnable = compareOp == VK_COMPARE_OP_NEVER ? VK_FALSE : VK_TRUE,
-        .compareOp = compareOp,
-        .borderColor = borderColor,
-        .unnormalizedCoordinates = VK_FALSE,
-    };
-
-    VK_CHECK(vkCreateSampler(mVkCore->GetDevice(), &samplerInfo, nullptr,
-                             &mSampler));
+    mSampler = mVkCore->GetOrCreateSampler(addressMode, filterMode, borderColor,
+                                           compareOp);
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
@@ -183,11 +169,14 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
         usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     }
     mPendingLayout = layout;
-    mImageLayouts =
-        std::vector<VkImageLayout>(mMipLevels * mArrayLayers, layout);
+    // Unbound transient images start in VK_IMAGE_LAYOUT_UNDEFINED; the render
+    // graph transitions them inline on first use without blocking stalls.
+    mImageLayouts = std::vector<VkImageLayout>(mMipLevels * mArrayLayers,
+                                               VK_IMAGE_LAYOUT_UNDEFINED);
 
     VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .flags = VK_IMAGE_CREATE_ALIAS_BIT,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = mFormat,
         .extent = {mExtent.width, mExtent.height, 1},
@@ -210,6 +199,7 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
         VkMemoryRequirements req{};
         vkGetImageMemoryRequirements(mCore->GetDevice(), mImage, &req);
         mRequiredSize = static_cast<u64>(req.size);
+        mRequiredAlignment = static_cast<u64>(req.alignment);
         mRequiredTypeBits = req.memoryTypeBits;
     }
 
@@ -221,7 +211,8 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
 }
 
 b8 VkImage::BindToHeap(const std::shared_ptr<ImageHeap> &heap) {
-    if (mAllocation != VK_NULL_HANDLE || mImage == VK_NULL_HANDLE) {
+    if (mAllocation != VK_NULL_HANDLE || mAliasedHeap != nullptr ||
+        mImage == VK_NULL_HANDLE) {
         return false;
     }
 
@@ -230,6 +221,7 @@ b8 VkImage::BindToHeap(const std::shared_ptr<ImageHeap> &heap) {
         return false;
     }
     if (mRequiredSize > vkHeap->GetSize() ||
+        mRequiredAlignment > vkHeap->GetAlignment() ||
         (mRequiredTypeBits & (1u << vkHeap->GetMemoryType())) == 0) {
         return false;
     }
@@ -242,23 +234,11 @@ b8 VkImage::BindToHeap(const std::shared_ptr<ImageHeap> &heap) {
     }
     mAliasedHeap = heap;
 
-    // The image has memory now: run the transitions that were deferred at
-    // creation, mirroring what a bound image does in its constructor.
-    if (mMipLevels > 1 && !IsBlockCompressedFormat(mFormat)) {
-        TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-                              mMipLevels, mArrayLayers);
-        mImageLayouts.assign(mMipLevels * mArrayLayers,
-                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-
-        GenerateMipmaps(mCore, mImage, mFormat, mExtent.width, mExtent.height,
-                        mMipLevels, mArrayLayers, mImageLayouts[0],
-                        mPendingLayout);
-    } else {
-        TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
-                              mPendingLayout, 0, mMipLevels, mArrayLayers);
-    }
-    mImageLayouts.assign(mMipLevels * mArrayLayers, mPendingLayout);
+    // Transient placed images start in VK_IMAGE_LAYOUT_UNDEFINED and are
+    // transitioned inline on the frame command buffer by RenderGraph::Execute.
+    // Avoid synchronous SubmitInstantCommand / vkQueueWaitIdle stalls and
+    // uninitialized mipmap blits during graph compilation / window resizes.
+    mImageLayouts.assign(mMipLevels * mArrayLayers, VK_IMAGE_LAYOUT_UNDEFINED);
 
     CreateImageView(mPendingUsage, mPendingSeparateViews);
 
@@ -528,13 +508,12 @@ b8 VkImage::Readback(std::vector<u8> &outData, u32 mipLevel) {
         return false;
     }
 
-    // Host-visible staging buffer that receives the image copy.
+    // Host-visible cached staging buffer that receives the image copy.
     VkBuffer staging(mCore, imageSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                      VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
                          VMA_ALLOCATION_CREATE_MAPPED_BIT,
-                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                     0, nullptr, "ReadbackStaging");
+                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, 0, nullptr,
+                     "ReadbackStaging");
     if (staging.GetMappedData() == nullptr) {
         return false;
     }
@@ -543,8 +522,7 @@ b8 VkImage::Readback(std::vector<u8> &outData, u32 mipLevel) {
     // GENERAL). Transition through TRANSFER_SRC_OPTIMAL and restore it so the
     // next frame's graph still observes the layout it expects.
     const VkImageLayout previousLayout = GetLayout(mip, 0);
-    const VkImageLayout readbackLayout =
-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    const VkImageLayout readbackLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 
     mCore->SubmitInstantCommand([&](::VkCommandBuffer cmd) {
         if (previousLayout != readbackLayout) {
@@ -557,18 +535,108 @@ b8 VkImage::Readback(std::vector<u8> &outData, u32 mipLevel) {
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, mip, 0, 1};
         region.imageOffset = {0, 0, 0};
         region.imageExtent = {width, height, 1};
-        vkCmdCopyImageToBuffer(cmd, mImage, readbackLayout,
-                               staging.GetBuffer(), 1, &region);
+        vkCmdCopyImageToBuffer(cmd, mImage, readbackLayout, staging.GetBuffer(),
+                               1, &region);
 
-        if (previousLayout != readbackLayout) {
+        if (previousLayout != readbackLayout &&
+            previousLayout != VK_IMAGE_LAYOUT_UNDEFINED) {
             TransitionImageLayout(cmd, mImage, mFormat, readbackLayout,
                                   previousLayout, mip, 1, 1);
         }
     });
 
+    vmaInvalidateAllocation(mCore->GetAllocator(), staging.GetAllocation(), 0,
+                            imageSize);
     outData.resize(static_cast<size_t>(imageSize));
     std::memcpy(outData.data(), staging.GetMappedData(),
                 static_cast<size_t>(imageSize));
+    return true;
+}
+
+b8 VkImage::RecordReadback(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                           u32 mipLevel) {
+    if (mImage == VK_NULL_HANDLE || !mCore || !commandBuffer) {
+        return false;
+    }
+
+    auto vkCommandBuffer =
+        std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    if (!vkCommandBuffer) {
+        return false;
+    }
+
+    const u32 mip = mMipLevels > 0 ? std::min(mipLevel, mMipLevels - 1) : 0;
+    const u32 width = std::max(1u, mExtent.width >> mip);
+    const u32 height = std::max(1u, mExtent.height >> mip);
+    const VkDeviceSize imageSize = GetImageSize(width, height, 1, mFormat);
+    if (imageSize == 0) {
+        return false;
+    }
+
+    const u32 frameIndex = vkCommandBuffer->GetCurrentFrameIndex();
+    if (mReadbackSlots.size() <= frameIndex) {
+        mReadbackSlots.resize(frameIndex + 1);
+    }
+    ReadbackSlot &slot = mReadbackSlots[frameIndex];
+
+    if (!slot.Buffer || slot.Capacity < static_cast<u64>(imageSize)) {
+        slot.Buffer = std::make_unique<VkBuffer>(
+            mCore, imageSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
+                VMA_ALLOCATION_CREATE_MAPPED_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, 0, nullptr,
+            "ReadbackRingBuffer_" + std::to_string(frameIndex));
+        if (!slot.Buffer || slot.Buffer->GetMappedData() == nullptr) {
+            slot.Buffer.reset();
+            slot.Capacity = 0;
+            slot.Size = 0;
+            return false;
+        }
+        slot.Capacity = static_cast<u64>(imageSize);
+    }
+    slot.Size = static_cast<u64>(imageSize);
+
+    ::VkCommandBuffer cmd = vkCommandBuffer->GetCommandBuffer();
+    const VkImageLayout previousLayout = GetLayout(mip, 0);
+    const VkImageLayout readbackLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+
+    if (previousLayout != readbackLayout) {
+        TransitionImageLayout(cmd, mImage, mFormat, previousLayout,
+                              readbackLayout, mip, 1, 1);
+    }
+
+    VkBufferImageCopy region{};
+    region.bufferOffset = 0;
+    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, mip, 0, 1};
+    region.imageOffset = {0, 0, 0};
+    region.imageExtent = {width, height, 1};
+    vkCmdCopyImageToBuffer(cmd, mImage, readbackLayout,
+                           slot.Buffer->GetBuffer(), 1, &region);
+
+    if (previousLayout != readbackLayout &&
+        previousLayout != VK_IMAGE_LAYOUT_UNDEFINED) {
+        TransitionImageLayout(cmd, mImage, mFormat, readbackLayout,
+                              previousLayout, mip, 1, 1);
+    }
+
+    return true;
+}
+
+b8 VkImage::FetchReadback(std::vector<u8> &outData, u32 frameIndex) const {
+    if (!mCore || frameIndex >= mReadbackSlots.size()) {
+        return false;
+    }
+    const ReadbackSlot &slot = mReadbackSlots[frameIndex];
+    if (!slot.Buffer || slot.Buffer->GetMappedData() == nullptr ||
+        slot.Size == 0) {
+        return false;
+    }
+
+    vmaInvalidateAllocation(mCore->GetAllocator(), slot.Buffer->GetAllocation(),
+                            0, slot.Size);
+    outData.resize(static_cast<size_t>(slot.Size));
+    std::memcpy(outData.data(), slot.Buffer->GetMappedData(),
+                static_cast<size_t>(slot.Size));
     return true;
 }
 

@@ -10,6 +10,8 @@
 #include "Core/Application.h"
 #include "Core/AssetLoader.h"
 #include "Core/Components.h"
+#include "Core/EnginePaths.h"
+#include "Core/TransformPropagationSystem.h"
 #include "Core/FileUtils.h"
 #include "Core/Logger.h"
 #include "Core/Scene.h"
@@ -51,9 +53,13 @@ std::string ToProjectRelativePosix(const std::filesystem::path &projectRoot,
     if (targetPath.empty()) {
         return {};
     }
+    const std::filesystem::path resolvedTarget =
+        targetPath.is_absolute()
+            ? targetPath.lexically_normal()
+            : (projectRoot / targetPath).lexically_normal();
     std::error_code ec;
     std::filesystem::path rel =
-        std::filesystem::relative(targetPath, projectRoot, ec);
+        std::filesystem::relative(resolvedTarget, projectRoot, ec);
     if (ec || rel.empty()) {
         return targetPath.generic_string();
     }
@@ -298,6 +304,7 @@ std::unique_ptr<Project> Project::Create(const std::filesystem::path &path,
         return nullptr;
     }
 
+    EnginePaths::SetProjectRoot(project->mRootPath);
     LOG_INFO("Created SnowEngine project '{}' at {}", project->mName,
              project->mRootPath.string());
     return project;
@@ -346,6 +353,53 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
 
     const YAML::Node scenesNode = config["scenes"];
     if (scenesNode && scenesNode.IsSequence() && scenesNode.size() > 0) {
+        // Pre-scan all scenes to collect every model manifest and material
+        // override path so Assimp parsing, meshoptimizer meshlet clustering,
+        // and stb_image decoding fan out in parallel across the JobSystem.
+        std::vector<std::string> modelPathsToPreload;
+        std::vector<std::string> overrideMaterialsToPreload;
+        for (const auto &sceneNode : scenesNode) {
+            const YAML::Node entitiesNode = sceneNode["entities"];
+            if (!entitiesNode || !entitiesNode.IsSequence()) {
+                continue;
+            }
+            for (const auto &entityNode : entitiesNode) {
+                if (!entityNode.IsMap()) {
+                    continue;
+                }
+                const YAML::Node modelNode = entityNode["model"];
+                if (!modelNode || !modelNode.IsMap() || !modelNode["manifest"]) {
+                    continue;
+                }
+                const std::string manifestRel =
+                    modelNode["manifest"].as<std::string>("");
+                if (!manifestRel.empty()) {
+                    modelPathsToPreload.push_back(
+                        ResolveProjectPath(root, manifestRel).string());
+                }
+                const YAML::Node overrides = modelNode["overrides"];
+                if (overrides && overrides.IsSequence()) {
+                    for (const auto &ovNode : overrides) {
+                        if (!ovNode.IsMap()) {
+                            continue;
+                        }
+                        const std::string matRel =
+                            ovNode["material"].as<std::string>("");
+                        if (!matRel.empty()) {
+                            overrideMaterialsToPreload.push_back(
+                                ResolveProjectPath(root, matRel).string());
+                        }
+                    }
+                }
+            }
+        }
+        const std::vector<Asset<Model>> preloadedModels =
+            AssetLoader::PreloadModels(modelPathsToPreload);
+        const std::vector<Asset<Material>> preloadedMaterials =
+            AssetLoader::PreloadMaterials(overrideMaterialsToPreload);
+        (void)preloadedModels;
+        (void)preloadedMaterials;
+
         u32 sceneIdx = 0;
         b8 foundActive = false;
 
@@ -361,12 +415,20 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
 
             if (const YAML::Node entitiesNode = sceneNode["entities"];
                 entitiesNode && entitiesNode.IsSequence()) {
+                std::vector<std::pair<entt::entity, u64>> pendingParents;
                 for (const auto &entityNode : entitiesNode) {
                     if (!entityNode.IsMap()) {
                         continue;
                     }
 
-                    Entity entity = entry.ScenePtr->CreateEntity();
+                    const u64 uuid = entityNode["uuid"].as<u64>(0);
+                    Entity entity = entry.ScenePtr->CreateEntityWithUUID(uuid);
+                    if (const u64 parentUuid = entityNode["parent"].as<u64>(0);
+                        parentUuid != 0) {
+                        pendingParents.emplace_back(entity.GetHandle(),
+                                                    parentUuid);
+                    }
+
                     TagComponent &tag = entity.AddComponent<TagComponent>();
                     tag.Tag = entityNode["tag"].as<std::string>("Entity");
                     tag.Visible = entityNode["visible"].as<b8>(true);
@@ -376,7 +438,18 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
                         auto &transform =
                             entity.AddComponent<TransformComponent>();
                         ReadVec3(tf["position"], transform.Position);
-                        ReadVec3(tf["rotation"], transform.Rotation);
+                        vec3 eulerDeg(0.0f);
+                        if (ReadVec3(tf["rotation"], eulerDeg)) {
+                            transform.SetEulerDegrees(eulerDeg);
+                        }
+                        if (const YAML::Node rq = tf["rotationQuat"];
+                            rq && rq.IsSequence() && rq.size() >= 4) {
+                            quat q(rq[0].as<f32>(1.0f), rq[1].as<f32>(0.0f),
+                                   rq[2].as<f32>(0.0f), rq[3].as<f32>(0.0f));
+                            if (glm::length(q) > 1e-6f) {
+                                transform.Rotation = glm::normalize(q);
+                            }
+                        }
                         ReadVec3(tf["scale"], transform.Scale);
                     }
 
@@ -473,6 +546,17 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
                         }
                     }
                 }
+
+                for (const auto &[childHandle, parentUuid] : pendingParents) {
+                    const entt::entity parentHandle =
+                        entry.ScenePtr->FindEntityByUUID(parentUuid);
+                    if (parentHandle != entt::null) {
+                        entry.ScenePtr->SetParent(
+                            entry.ScenePtr->GetEntity(childHandle),
+                            entry.ScenePtr->GetEntity(parentHandle));
+                    }
+                }
+                TransformPropagationSystem::Propagate(*entry.ScenePtr);
             }
 
             if (sceneNode["active"] && sceneNode["active"].as<b8>(false) &&
@@ -494,6 +578,7 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
         project->mActiveSceneIndex = 0;
     }
 
+    EnginePaths::SetProjectRoot(project->mRootPath);
     LOG_INFO("Loaded SnowEngine project '{}' ({} scene(s)) from {}",
              project->mName, project->mScenes.size(),
              project->mRootPath.string());
@@ -576,6 +661,25 @@ b8 Project::Save(const Graphics *graphics, const EditorCameraState &camera,
             entry.ScenePtr->ForEach<TagComponent>(
                 [&](Entity entity, TagComponent &tag) {
                     out << YAML::BeginMap;
+                    if (entity.HasComponent<UUIDComponent>()) {
+                        out << YAML::Key << "uuid" << YAML::Value
+                            << entity.GetComponent<UUIDComponent>().Id;
+                    }
+                    if (entity.HasComponent<RelationshipComponent>()) {
+                        const entt::entity parentHandle =
+                            entity.GetComponent<RelationshipComponent>().Parent;
+                        if (parentHandle != entt::null &&
+                            entry.ScenePtr->IsValid(parentHandle)) {
+                            Entity parentEntity =
+                                entry.ScenePtr->GetEntity(parentHandle);
+                            if (parentEntity.HasComponent<UUIDComponent>()) {
+                                out << YAML::Key << "parent" << YAML::Value
+                                    << parentEntity
+                                           .GetComponent<UUIDComponent>()
+                                           .Id;
+                            }
+                        }
+                    }
                     out << YAML::Key << "tag" << YAML::Value << tag.Tag;
                     if (!tag.Visible) {
                         out << YAML::Key << "visible" << YAML::Value << false;
@@ -589,7 +693,7 @@ b8 Project::Save(const Graphics *graphics, const EditorCameraState &camera,
                         out << YAML::Key << "position" << YAML::Value;
                         EmitVec3(out, tf.Position);
                         out << YAML::Key << "rotation" << YAML::Value;
-                        EmitVec3(out, tf.Rotation);
+                        EmitVec3(out, tf.GetEulerDegrees());
                         out << YAML::Key << "scale" << YAML::Value;
                         EmitVec3(out, tf.Scale);
                         out << YAML::EndMap;
@@ -728,7 +832,7 @@ b8 Project::SetActiveScene(u32 index, Graphics *graphics,
     if (index >= mScenes.size()) {
         return false;
     }
-    if (index == mActiveSceneIndex &&
+    if (index == mActiveSceneIndex && Application::Get() &&
         Application::Get()->GetActiveScene() == mScenes[index].ScenePtr) {
         return true;
     }
@@ -754,6 +858,10 @@ b8 Project::DeleteScene(u32 index, Graphics *graphics,
     const b8 deletingActive = (index == mActiveSceneIndex);
     if (!deletingActive) {
         CaptureActiveSceneState(graphics, camera);
+    } else if (Application::Get()) {
+        // Wait for in-flight GPU work before destroying the active scene's
+        // meshes, materials, and textures.
+        Application::Get()->WaitGpuIdle();
     }
 
     mScenes.erase(mScenes.begin() + static_cast<std::ptrdiff_t>(index));
@@ -762,7 +870,6 @@ b8 Project::DeleteScene(u32 index, Graphics *graphics,
         mActiveSceneIndex =
             std::min(index, static_cast<u32>(mScenes.size() - 1));
         if (Application::Get()) {
-            Application::Get()->WaitGpuIdle();
             Application::Get()->SetActiveScene(
                 mScenes[mActiveSceneIndex].ScenePtr);
         }

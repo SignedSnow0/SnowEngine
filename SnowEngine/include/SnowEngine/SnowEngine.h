@@ -3,13 +3,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(_WIN32)
-#define SNOWENGINE_API extern "C" __declspec(dllexport)
+#ifdef __cplusplus
+#define SNOWENGINE_EXTERN_C extern "C"
 #else
-#define SNOWENGINE_API extern "C" __attribute__((visibility("default")))
+#define SNOWENGINE_EXTERN_C
 #endif
 
-#define SNOWENGINE_API_VERSION 2u
+#if defined(_WIN32)
+#define SNOWENGINE_CALL __cdecl
+#if defined(SNOWENGINE_EXPORTS)
+#define SNOWENGINE_API SNOWENGINE_EXTERN_C __declspec(dllexport)
+#else
+#define SNOWENGINE_API SNOWENGINE_EXTERN_C __declspec(dllimport)
+#endif
+#else
+#define SNOWENGINE_CALL
+#define SNOWENGINE_API SNOWENGINE_EXTERN_C __attribute__((visibility("default")))
+#endif
+
+#define SNOWENGINE_API_VERSION 3u
 
 typedef enum SnowEngine_Result {
     SE_OK = 0,
@@ -22,7 +34,8 @@ typedef enum SnowEngine_Result {
     SE_ERROR_DEVICE = 7,
     SE_ERROR_INTERNAL = 8,
     SE_ERROR_NOT_FOUND = 9,
-    SE_ERROR_IO = 10
+    SE_ERROR_IO = 10,
+    SE_ERROR_BUFFER_TOO_SMALL = 11
 } SnowEngine_Result;
 
 typedef enum SnowEngine_Backend {
@@ -41,7 +54,27 @@ typedef enum SnowEngine_LogLevel {
     SE_LOG_ERROR = 3
 } SnowEngine_LogLevel;
 
-typedef enum SnowEngine_ComponentFlags {
+typedef enum SnowEngine_EngineFlags {
+    SE_ENGINE_FLAG_NONE = 0,
+    SE_ENGINE_FLAG_VALIDATION = 1u << 0
+} SnowEngine_EngineFlags;
+
+typedef enum SnowEngine_WriteFlags {
+    SE_WRITE_NONE = 0,
+    SE_WRITE_SAVE_TO_DISK = 1u << 0
+} SnowEngine_WriteFlags;
+
+typedef enum SnowEngine_SceneFlags {
+    SE_SCENE_NO_ACTIVATE = 0,
+    SE_SCENE_ACTIVATE = 1u << 0
+} SnowEngine_SceneFlags;
+
+typedef enum SnowEngine_Visibility {
+    SE_HIDDEN = 0,
+    SE_VISIBLE = 1
+} SnowEngine_Visibility;
+
+typedef enum SnowEngine_Component {
     SE_COMP_NONE = 0,
     SE_COMP_TAG = 1u << 0,
     SE_COMP_TRANSFORM = 1u << 1,
@@ -49,15 +82,7 @@ typedef enum SnowEngine_ComponentFlags {
     SE_COMP_DIRECTIONAL_LIGHT = 1u << 3,
     SE_COMP_POINT_LIGHT = 1u << 4,
     SE_COMP_SPOT_LIGHT = 1u << 5
-} SnowEngine_ComponentFlags;
-
-typedef enum SnowEngine_ComponentType {
-    SE_COMPONENT_TRANSFORM = 1,
-    SE_COMPONENT_MODEL = 2,
-    SE_COMPONENT_DIRECTIONAL_LIGHT = 3,
-    SE_COMPONENT_POINT_LIGHT = 4,
-    SE_COMPONENT_SPOT_LIGHT = 5
-} SnowEngine_ComponentType;
+} SnowEngine_Component;
 
 typedef struct SnowEngine_Engine SnowEngine_Engine;
 
@@ -71,16 +96,13 @@ typedef struct SnowEngine_Vec3 {
 } SnowEngine_Vec3;
 
 typedef struct SnowEngine_EngineConfig {
-    uint32_t StructSize;
     uint32_t ApiVersion;
     const char *EngineAssetsRoot;
-    const char *CacheRoot;
     uint32_t Backend;        /* SnowEngine_Backend */
     uint32_t FramesInFlight; /* 0 selects the engine default */
     uint32_t InitialWidth;
     uint32_t InitialHeight;
-    uint32_t Flags; /* SE_ENGINE_FLAG_* */
-    uint32_t Reserved[8];
+    uint32_t Flags; /* SnowEngine_EngineFlags */
 } SnowEngine_EngineConfig;
 
 typedef struct SnowEngine_FrameView {
@@ -92,7 +114,6 @@ typedef struct SnowEngine_FrameView {
     uint64_t DataSize;
     uint64_t LeaseId;
     const uint8_t *Data;
-    uint64_t Reserved[4];
 } SnowEngine_FrameView;
 
 typedef struct SnowEngine_ProjectInfo {
@@ -115,8 +136,8 @@ typedef struct SnowEngine_SceneInfo {
 
 typedef struct SnowEngine_EntityInfo {
     uint32_t Id;
-    uint32_t ComponentMask; /* SnowEngine_ComponentFlags */
-    uint32_t Visible;       /* 0 or 1 */
+    uint32_t ComponentMask; /* SnowEngine_Component */
+    uint32_t Visible;       /* SnowEngine_Visibility */
     uint32_t Reserved;
     char Tag[128];
 } SnowEngine_EntityInfo;
@@ -145,28 +166,12 @@ typedef struct SnowEngine_MaterialSlotInfo {
     char Name[128];
     char ManifestPath[512];
     char BaseManifestPath[512];
-    char AlbedoTexture[512];
-    char NormalTexture[512];
-    char MetallicRoughnessTexture[512];
-    char AmbientOcclusionTexture[512];
-    char EmissionTexture[512];
+    /* Texture paths are queried on demand with
+       SnowEngine_EntityGetMaterialTexturePath / SnowEngine_MaterialGetManifestTexturePath. */
 } SnowEngine_MaterialSlotInfo;
 
-typedef struct SnowEngine_DirectionalLightData {
-    SnowEngine_Vec3 Direction;
-    SnowEngine_Vec3 Color;
-    float Intensity;
-} SnowEngine_DirectionalLightData;
-
-typedef struct SnowEngine_PointLightData {
-    SnowEngine_Vec3 Position;
-    SnowEngine_Vec3 Color;
-    float Radius;
-    float Intensity;
-    float Falloff;
-} SnowEngine_PointLightData;
-
-typedef struct SnowEngine_SpotLightData {
+typedef struct SnowEngine_LightData {
+    uint32_t Type; /* SnowEngine_Component */
     SnowEngine_Vec3 Position;
     SnowEngine_Vec3 Direction;
     SnowEngine_Vec3 Color;
@@ -175,7 +180,7 @@ typedef struct SnowEngine_SpotLightData {
     float Intensity;
     float Radius;
     float Falloff;
-} SnowEngine_SpotLightData;
+} SnowEngine_LightData;
 
 typedef struct SnowEngine_CameraState {
     SnowEngine_Vec3 Target;
@@ -241,209 +246,211 @@ typedef struct SnowEngine_PerformanceStats {
 
 /* ── Lifecycle & Frame Readback ─────────────────────────────────────────── */
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EngineCreate(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EngineCreate(
     const SnowEngine_EngineConfig *config, SnowEngine_Engine **outEngine);
 
-SNOWENGINE_API void SnowEngine_EngineDestroy(SnowEngine_Engine *engine);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_EngineDestroy(SnowEngine_Engine *engine);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SetViewport(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_SetViewport(
     SnowEngine_Engine *engine, uint32_t width, uint32_t height);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_Step(SnowEngine_Engine *engine,
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_Step(SnowEngine_Engine *engine,
                                                  float dt);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_TryAcquireFrame(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_TryAcquireFrame(
     SnowEngine_Engine *engine, SnowEngine_FrameView *outFrame);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_ReleaseFrame(
-    SnowEngine_Engine *engine, const SnowEngine_FrameView *frame);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_ReleaseFrame(SnowEngine_Engine *engine, uint64_t leaseId);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SetLogCallback(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_SetLogCallback(
     SnowEngine_Engine *engine, SnowEngine_LogCallback callback, void *userData);
+
+/* Writes the message for the last failed call on engine. Pass buffer == NULL
+   to query the required size in *inOutSize. */
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_GetLastError(
+    SnowEngine_Engine *engine, char *buffer, uint32_t *inOutSize);
 
 /* ── Project & Multi-Scene Management ───────────────────────────────────── */
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectCreate(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_ProjectCreate(
     SnowEngine_Engine *engine, const char *directoryPath, const char *name);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectLoad(
-    SnowEngine_Engine *engine, const char *directoryPath);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_ProjectLoad(SnowEngine_Engine *engine, const char *directoryPath);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectSave(
-    SnowEngine_Engine *engine);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_ProjectSave(SnowEngine_Engine *engine);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectClose(
-    SnowEngine_Engine *engine);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_ProjectClose(SnowEngine_Engine *engine);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectGetInfo(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_ProjectGetInfo(
     SnowEngine_Engine *engine, SnowEngine_ProjectInfo *outInfo);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneGetCount(
-    SnowEngine_Engine *engine, uint32_t *outCount);
-
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneGetInfo(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_SceneGetInfo(
     SnowEngine_Engine *engine, uint32_t index, SnowEngine_SceneInfo *outInfo);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneCreate(
-    SnowEngine_Engine *engine, const char *name, uint32_t activate,
-    uint32_t *outIndex);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_SceneCreate(SnowEngine_Engine *engine, const char *name,
+                       uint32_t flags /* SnowEngine_SceneFlags */,
+                       uint32_t *outIndex);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneSetActive(
-    SnowEngine_Engine *engine, uint32_t index);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_SceneSetActive(SnowEngine_Engine *engine, uint32_t index);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneRename(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_SceneRename(
     SnowEngine_Engine *engine, uint32_t index, const char *name);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneDelete(
-    SnowEngine_Engine *engine, uint32_t index);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_SceneDelete(SnowEngine_Engine *engine, uint32_t index);
 
 /* ── Editor Camera ──────────────────────────────────────────────────────── */
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraGetState(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_CameraGetState(
     SnowEngine_Engine *engine, SnowEngine_CameraState *outState);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraSetState(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_CameraSetState(
     SnowEngine_Engine *engine, const SnowEngine_CameraState *state);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraOrbit(
-    SnowEngine_Engine *engine, float deltaX, float deltaY);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_CameraOrbit(SnowEngine_Engine *engine, float deltaX, float deltaY);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraPan(
-    SnowEngine_Engine *engine, float deltaX, float deltaY);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_CameraPan(SnowEngine_Engine *engine,
+                                                      float deltaX,
+                                                      float deltaY);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraZoom(
-    SnowEngine_Engine *engine, float delta);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_CameraZoom(SnowEngine_Engine *engine, float delta);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraFocus(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_CameraFocus(
     SnowEngine_Engine *engine, SnowEngine_Vec3 target, float distance);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_CameraGetMatrices(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_CameraGetMatrices(
     SnowEngine_Engine *engine, SnowEngine_CameraMatrices *outMatrices);
 
 /* ── Scene Entities & Components ────────────────────────────────────────── */
 
 /* Pass outEntities == NULL to query the required count in *inOutCount. */
-SNOWENGINE_API SnowEngine_Result SnowEngine_SceneGetEntities(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_SceneGetEntities(
     SnowEngine_Engine *engine, SnowEngine_EntityInfo *outEntities,
     uint32_t *inOutCount);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityCreate(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityCreate(
     SnowEngine_Engine *engine, const char *tag, uint32_t *outEntityId);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityDestroy(
-    SnowEngine_Engine *engine, uint32_t entityId);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_EntityDestroy(SnowEngine_Engine *engine, uint32_t entityId);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityDuplicate(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityDuplicate(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t *outNewEntityId);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetTag(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetTag(
     SnowEngine_Engine *engine, uint32_t entityId, const char *tag);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetVisible(
-    SnowEngine_Engine *engine, uint32_t entityId, uint32_t visible);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetVisible(
+    SnowEngine_Engine *engine, uint32_t entityId, uint32_t visibility);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityAddComponent(
-    SnowEngine_Engine *engine, uint32_t entityId, uint32_t componentType);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityAddComponent(
+    SnowEngine_Engine *engine, uint32_t entityId, uint32_t component);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityRemoveComponent(
-    SnowEngine_Engine *engine, uint32_t entityId, uint32_t componentType);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityRemoveComponent(
+    SnowEngine_Engine *engine, uint32_t entityId, uint32_t component);
 
 /* Transform */
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetTransform(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    SnowEngine_Transform *outTransform);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_EntityGetTransform(SnowEngine_Engine *engine, uint32_t entityId,
+                              SnowEngine_Transform *outTransform);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetTransform(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    const SnowEngine_Transform *transform);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_EntitySetTransform(SnowEngine_Engine *engine, uint32_t entityId,
+                              const SnowEngine_Transform *transform);
 
 /* Model & Materials */
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetModelPath(
-    SnowEngine_Engine *engine, uint32_t entityId, char *outBuffer,
-    uint32_t bufferSize);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetModel(
+/* Pass buffer == NULL to query the required size in *inOutSize. */
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL
+SnowEngine_EntityGetModelPath(SnowEngine_Engine *engine, uint32_t entityId,
+                              char *buffer, uint32_t *inOutSize);
+
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetModel(
     SnowEngine_Engine *engine, uint32_t entityId, const char *manifestPath);
 
 /* Pass outSlots == NULL to query count in *inOutCount. */
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetMaterialSlots(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityGetMaterialSlots(
     SnowEngine_Engine *engine, uint32_t entityId,
     SnowEngine_MaterialSlotInfo *outSlots, uint32_t *inOutCount);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetMaterialSettings(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityGetMaterialTexturePath(
+    SnowEngine_Engine *engine, uint32_t entityId, const char *nodePath,
+    uint32_t slotIndex, const char *bindingName, char *buffer,
+    uint32_t *inOutSize);
+
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetMaterialSettings(
     SnowEngine_Engine *engine, uint32_t entityId, const char *nodePath,
     uint32_t slotIndex, const SnowEngine_MaterialSettings *settings,
-    uint32_t saveToDisk);
+    uint32_t writeFlags /* SnowEngine_WriteFlags */);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetMaterialTexture(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetMaterialTexture(
     SnowEngine_Engine *engine, uint32_t entityId, const char *nodePath,
     uint32_t slotIndex, const char *bindingName, const char *texturePath,
-    uint32_t saveToDisk);
+    uint32_t writeFlags /* SnowEngine_WriteFlags */);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityCreateMaterialInstance(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityCreateMaterialInstance(
     SnowEngine_Engine *engine, uint32_t entityId, const char *nodePath,
-    uint32_t slotIndex, const char *suggestedName, char *outManifestPath,
-    uint32_t outManifestPathSize);
+    uint32_t slotIndex, const char *suggestedName, char *buffer,
+    uint32_t *inOutSize);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityAssignMaterial(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityAssignMaterial(
     SnowEngine_Engine *engine, uint32_t entityId, const char *nodePath,
     uint32_t slotIndex, const char *materialManifestPath);
 
 /* Standalone Material Manifest Editing (Asset Browser) */
-SNOWENGINE_API SnowEngine_Result SnowEngine_MaterialGetManifestInfo(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_MaterialGetManifestInfo(
     SnowEngine_Engine *engine, const char *manifestPath,
     SnowEngine_MaterialSlotInfo *outInfo);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_MaterialSetManifestSettings(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_MaterialGetManifestTexturePath(
     SnowEngine_Engine *engine, const char *manifestPath,
-    const SnowEngine_MaterialSettings *settings, uint32_t saveToDisk);
+    const char *bindingName, char *buffer, uint32_t *inOutSize);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_MaterialSetManifestTexture(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_MaterialSetManifestSettings(
     SnowEngine_Engine *engine, const char *manifestPath,
-    const char *bindingName, const char *texturePath, uint32_t saveToDisk);
+    const SnowEngine_MaterialSettings *settings,
+    uint32_t writeFlags /* SnowEngine_WriteFlags */);
+
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_MaterialSetManifestTexture(
+    SnowEngine_Engine *engine, const char *manifestPath,
+    const char *bindingName, const char *texturePath,
+    uint32_t writeFlags /* SnowEngine_WriteFlags */);
 
 /* Lights */
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetDirectionalLight(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    SnowEngine_DirectionalLightData *outData);
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityGetLight(
+    SnowEngine_Engine *engine, uint32_t entityId, uint32_t type,
+    SnowEngine_LightData *outData);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetDirectionalLight(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetLight(
     SnowEngine_Engine *engine, uint32_t entityId,
-    const SnowEngine_DirectionalLightData *data);
-
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetPointLight(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    SnowEngine_PointLightData *outData);
-
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetPointLight(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    const SnowEngine_PointLightData *data);
-
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetSpotLight(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    SnowEngine_SpotLightData *outData);
-
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetSpotLight(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    const SnowEngine_SpotLightData *data);
+    const SnowEngine_LightData *data);
 
 /* ── Assets ─────────────────────────────────────────────────────────────── */
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_AssetImportModel(
-    SnowEngine_Engine *engine, const char *sourcePath,
-    const char *optionalName, char *outManifestPath,
-    uint32_t outManifestPathSize);
+/* Pass buffer == NULL to query the required size in *inOutSize. */
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_AssetImportModel(
+    SnowEngine_Engine *engine, const char *sourcePath, const char *optionalName,
+    char *buffer, uint32_t *inOutSize);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_AssetReimportModel(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_AssetReimportModel(
     SnowEngine_Engine *engine, const char *manifestPath);
 
 /* ── Graphics Settings & Telemetry ──────────────────────────────────────── */
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsGetSettings(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_GraphicsGetSettings(
     SnowEngine_Engine *engine, SnowEngine_RenderSettings *outSettings);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsSetSettings(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_GraphicsSetSettings(
     SnowEngine_Engine *engine, const SnowEngine_RenderSettings *settings);
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsGetPerformanceStats(
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_GraphicsGetPerformanceStats(
     SnowEngine_Engine *engine, SnowEngine_PerformanceStats *outStats);

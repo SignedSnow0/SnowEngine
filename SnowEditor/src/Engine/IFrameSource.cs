@@ -38,7 +38,7 @@ public sealed class FrameLease : IDisposable
     public uint Stride => _view.Stride;
     public ulong FrameId => _view.FrameId;
     public ulong DataSize => _view.DataSize;
-    public bool IsRgba8 => _view.Format == SnowEnginePixelFormat.Rgba8Unorm;
+    public bool IsRgba8 => _view.Format == (uint)SnowEnginePixelFormat.Rgba8Unorm;
     public unsafe IntPtr Data => (IntPtr)_view.Data;
 
     public void Dispose()

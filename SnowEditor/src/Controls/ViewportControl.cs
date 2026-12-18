@@ -135,6 +135,8 @@ public sealed class ViewportControl : Control
         _isAttached = false;
         UnsubscribeSource();
         Interlocked.Exchange(ref _renderQueued, 0);
+        _bitmap?.Dispose();
+        _bitmap = null;
         base.OnDetachedFromVisualTree(e);
     }
 

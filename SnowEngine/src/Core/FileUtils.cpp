@@ -2,6 +2,13 @@
 
 #include <fstream>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace SnowEngine {
 b8 WriteFileAtomic(const std::filesystem::path &path, const void *data,
                    size_t byteSize) {
@@ -20,19 +27,29 @@ b8 WriteFileAtomic(const std::filesystem::path &path, const void *data,
         }
         file.write(reinterpret_cast<const char *>(data),
                    static_cast<std::streamsize>(byteSize));
+        file.flush();
+        file.close();
         if (!file.good()) {
+            std::filesystem::remove(tmpPath, ec);
             return false;
         }
     }
 
+#ifdef _WIN32
+    if (!MoveFileExW(tmpPath.c_str(), path.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::filesystem::remove(tmpPath, ec);
+        return false;
+    }
+    return true;
+#else
     std::filesystem::rename(tmpPath, path, ec);
     if (ec) {
-        // On Windows rename does not replace an existing file.
-        std::filesystem::remove(path, ec);
-        ec.clear();
-        std::filesystem::rename(tmpPath, path, ec);
+        std::filesystem::remove(tmpPath, ec);
+        return false;
     }
-    return !ec;
+    return true;
+#endif
 }
 
 b8 WriteTextFileAtomic(const std::filesystem::path &path,

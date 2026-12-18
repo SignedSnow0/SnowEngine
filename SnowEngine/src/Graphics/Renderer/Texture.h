@@ -17,7 +17,7 @@ public:
     Create(AddressMode addressMode = AddressMode::Repeat,
            FilterMode filterMode = FilterMode::Linear,
            BorderColor borderColor = BorderColor::OpaqueBlack,
-           CompareOp compareOp = CompareOp::Always);
+           CompareOp compareOp = CompareOp::Never);
     virtual ~ImageSampler() = default;
 
 protected:
@@ -67,10 +67,13 @@ public:
                                 ImageLayout layout, u32 layerCount = 1,
                                 u32 mipLevels = 1, bool separateViews = false,
                                 u32 sampleCount = 1,
+                                ImageUsage usage = ImageUsage::None,
                                 const std::string &debugName = "");
 
     /** Real memory requirement in bytes, as reported by the driver. */
     virtual u64 GetRequiredMemorySize() const = 0;
+    /** Real memory alignment in bytes, as reported by the driver. */
+    virtual u64 GetRequiredAlignment() const = 0;
     /** Bitmask of the memory types the image can be bound into. */
     virtual u32 GetRequiredMemoryTypeBits() const = 0;
 
@@ -114,6 +117,29 @@ public:
         return false;
     }
 
+    /**
+     * @brief Records an asynchronous GPU copy into a persistent host-cached
+     * readback buffer inside @p commandBuffer.
+     */
+    virtual b8 RecordReadback(
+        const std::shared_ptr<CommandBuffer> &commandBuffer, u32 mipLevel = 0) {
+        (void)commandBuffer;
+        (void)mipLevel;
+        return false;
+    }
+
+    /**
+     * @brief Copies the bytes written by the last completed RecordReadback()
+     * for @p frameIndex into @p outData. Caller must ensure that frame's GPU
+     * fence has completed first.
+     */
+    virtual b8 FetchReadback(std::vector<u8> &outData,
+                             u32 frameIndex = 0) const {
+        (void)outData;
+        (void)frameIndex;
+        return false;
+    }
+
 protected:
     Image() = default;
 };
@@ -121,10 +147,14 @@ protected:
 class Texture {
 public:
     Texture(const std::string &filePath, const std::string &debugName = "");
+    Texture(const std::string &filePath, ImageFormat format,
+            const std::string &debugName = "");
     Texture(const void *data, u32 width, u32 height, ImageFormat format,
             u32 mipLevels = 1, const std::string &debugName = "");
     Texture(const std::shared_ptr<Image> &image,
             ImageSampler *sampler = nullptr);
+    Texture(const std::shared_ptr<Image> &image,
+            std::shared_ptr<ImageSampler> sampler);
 
     Image *GetImage() { return mImage.get(); }
     const Image *GetImage() const { return mImage.get(); }
@@ -132,6 +162,6 @@ public:
 
 private:
     std::shared_ptr<Image> mImage;
-    std::unique_ptr<ImageSampler> mSampler;
+    std::shared_ptr<ImageSampler> mSampler;
 };
 } // namespace SnowEngine

@@ -88,11 +88,11 @@
           </MenuItem>
           <Separator />
           <MenuItem Header="Add Component">
-            <MenuItem Header="Transform" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.Transform}" />
-            <MenuItem Header="Model..." Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.Model}" />
-            <MenuItem Header="Directional Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.DirectionalLight}" />
-            <MenuItem Header="Point Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.PointLight}" />
-            <MenuItem Header="Spot Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.SpotLight}" />
+            <MenuItem Header="Transform" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Transform}" />
+            <MenuItem Header="Model..." Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Model}" />
+            <MenuItem Header="Directional Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.DirectionalLight}" />
+            <MenuItem Header="Point Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.PointLight}" />
+            <MenuItem Header="Spot Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.SpotLight}" />
           </MenuItem>
           <MenuItem Header="Duplicate Entity" Command="{Binding DuplicateSelectedEntityCommand}" />
           <Separator />

@@ -38,6 +38,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.F12)
+        {
+            vm.RequestRenderDocCapture();
+            e.Handled = true;
+            return;
+        }
+
         if (e.KeyModifiers == KeyModifiers.Control)
         {
             switch (e.Key)

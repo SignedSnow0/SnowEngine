@@ -54,7 +54,7 @@ void VkDescriptorSet::BindTexture(u32 binding, u32 arrayElement,
 
     VkWriteDescriptorSet descriptorWrite{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = mDescriptorSets[frameIndex],
+        .dstSet = GetDescriptorSet(frameIndex),
         .dstBinding = binding,
         .dstArrayElement = arrayElement,
         .descriptorCount = 1,
@@ -125,7 +125,7 @@ void VkDescriptorSet::BindImage(u32 binding, u32 arrayElement, Image *image,
 
     VkWriteDescriptorSet descriptorWrite{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = mDescriptorSets[frameIndex],
+        .dstSet = GetDescriptorSet(frameIndex),
         .dstBinding = binding,
         .dstArrayElement = arrayElement,
         .descriptorCount = 1,
@@ -223,7 +223,7 @@ void VkDescriptorSet::BindAccelerationStructure(
     VkWriteDescriptorSet descriptorWrite{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .pNext = &accelerationStructureInfo,
-        .dstSet = mDescriptorSets[frameIndex],
+        .dstSet = GetDescriptorSet(frameIndex),
         .dstBinding = binding,
         .dstArrayElement = arrayElement,
         .descriptorCount = 1,
@@ -262,7 +262,7 @@ void VkDescriptorSet::BindUniformBuffer(u32 binding,
 
     VkWriteDescriptorSet descriptorWrite{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = mDescriptorSets[frameIndex],
+        .dstSet = GetDescriptorSet(frameIndex),
         .dstBinding = binding,
         .dstArrayElement = 0,
         .descriptorCount = 1,
@@ -325,7 +325,7 @@ void VkDescriptorSet::BindStorageBuffer(u32 binding, u32 descriptorIndex,
 
     VkWriteDescriptorSet descriptorWrite{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = mDescriptorSets[frameIndex],
+        .dstSet = GetDescriptorSet(frameIndex),
         .dstBinding = binding,
         .dstArrayElement = descriptorIndex,
         .descriptorCount = 1,
@@ -364,7 +364,7 @@ void VkDescriptorSet::BindIndirectBuffer(u32 binding,
 
     VkWriteDescriptorSet descriptorWrite{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = mDescriptorSets[frameIndex],
+        .dstSet = GetDescriptorSet(frameIndex),
         .dstBinding = binding,
         .dstArrayElement = 0,
         .descriptorCount = 1,
@@ -385,9 +385,16 @@ void VkDescriptorSet::CreateDescriptorPool(u32 count) {
     std::vector<VkDescriptorPoolSize> poolSizes;
     poolSizes.reserve(descriptorSetLayoutBindings.size());
     for (const auto &[binding, layoutBinding] : descriptorSetLayoutBindings) {
+        u32 descriptorCount = layoutBinding.descriptorCount;
+        if (mIsVariableDescriptorCount && mMaxVariableDescriptorCount > 0 &&
+            binding == descriptorSetLayoutBindings.rbegin()->first) {
+            descriptorCount =
+                std::min(descriptorCount, mMaxVariableDescriptorCount);
+        }
+
         VkDescriptorPoolSize poolSize{
             .type = layoutBinding.descriptorType,
-            .descriptorCount = layoutBinding.descriptorCount * count,
+            .descriptorCount = descriptorCount * count,
         };
 
         poolSizes.push_back(poolSize);
@@ -415,9 +422,17 @@ void VkDescriptorSet::CreateDescriptorSets(u32 count) {
     }
 
     u32 variableDescriptorCount = mMaxVariableDescriptorCount;
-    if (mIsVariableDescriptorCount && variableDescriptorCount == 0) {
-        variableDescriptorCount =
+    if (mIsVariableDescriptorCount) {
+        const u32 maxAllowed =
             mPipeline->GetMaxVariableDescriptorCount(mSetIndex);
+        if (variableDescriptorCount == 0) {
+            variableDescriptorCount = maxAllowed;
+        } else if (maxAllowed > 0 && variableDescriptorCount > maxAllowed) {
+            LOG_WARNING("Requested variable descriptor count {} exceeds "
+                        "layout limit {}; clamping.",
+                        variableDescriptorCount, maxAllowed);
+            variableDescriptorCount = maxAllowed;
+        }
     }
 
     std::vector<u32> descriptorCounts(count, variableDescriptorCount);

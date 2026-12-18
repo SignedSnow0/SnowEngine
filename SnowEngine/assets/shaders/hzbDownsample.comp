@@ -20,14 +20,18 @@ void main() {
 
     ivec2 srcSize = textureSize(uSource, 0);
     ivec2 base = dst * 2;
+    int width = (srcSize.x > 1 && (srcSize.x & 1) != 0) ? 3 : 2;
+    int height = (srcSize.y > 1 && (srcSize.y & 1) != 0) ? 3 : 2;
 
-    float maxDepth = 0.0;
-    for (int y = 0; y < 2; ++y) {
-        for (int x = 0; x < 2; ++x) {
+    // Reversed-Z (1 = near, 0 = far): storing the minimum depth keeps the
+    // hierarchy conservative (farthest occluder in the covered region).
+    float minDepth = 1.0;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
             ivec2 src = min(base + ivec2(x, y), srcSize - 1);
-            maxDepth = max(maxDepth, texelFetch(uSource, src, 0).r);
+            minDepth = min(minDepth, texelFetch(uSource, src, 0).r);
         }
     }
 
-    imageStore(uDest, dst, vec4(maxDepth));
+    imageStore(uDest, dst, vec4(minDepth));
 }

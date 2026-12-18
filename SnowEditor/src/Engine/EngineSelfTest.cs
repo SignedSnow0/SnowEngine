@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using SnowEditor.Engine.Interop;
 
@@ -5,9 +6,9 @@ namespace SnowEditor.Engine;
 
 internal static class EngineSelfTest
 {
-    public static int Run(string? sourceProjectToCopy, string? sourceModelToImport)
+    public static int Run(string? sourceProjectToCopy, string? sourceModelToImport, bool enableValidation = false)
     {
-        Console.WriteLine("=== SnowEditor Headless Integration Self-Test ===");
+        Console.WriteLine($"=== SnowEditor Headless Integration Self-Test (validation={enableValidation}) ===");
 
         var tempRoot = Path.Combine(Path.GetTempPath(), "SnowEditorSelfTest_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(tempRoot);
@@ -15,15 +16,23 @@ internal static class EngineSelfTest
         try
         {
             var paths = EditorPaths.Resolve();
-            using var host = new EngineHost(paths, enableValidation: false);
+            using var host = new EngineHost(paths, enableValidation: enableValidation);
             var service = new EditorEngineService(host);
 
             int nativeLogsReceived = 0;
+            int validationErrors = 0;
             host.LogMessage += msg =>
             {
                 if (msg.Contains("[Engine]", StringComparison.Ordinal))
                 {
                     Interlocked.Increment(ref nativeLogsReceived);
+                }
+
+                if (msg.Contains("[Validation Layer]:", StringComparison.Ordinal) &&
+                    !msg.Contains("loader_get_json", StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref validationErrors);
+                    Console.Error.WriteLine($"[VALIDATION ERROR] {msg}");
                 }
             };
 
@@ -66,16 +75,26 @@ internal static class EngineSelfTest
                 Assert(details!.MaterialSlots.Count > 0, $"Sword has material slots (count={details.MaterialSlots.Count})");
                 Console.WriteLine($"[PASS] Sword model has {details.MaterialSlots.Count} material slot(s), first='{details.MaterialSlots[0].Name}', albedoTex='{Path.GetFileName(details.MaterialSlots[0].AlbedoTexture)}'");
 
+                var sponza = entities.FirstOrDefault(e => e.Tag == "Sponza");
+                if (sponza is not null)
+                {
+                    var sw = Stopwatch.StartNew();
+                    var sponzaDetails = service.GetEntityDetailsAsync(sponza.Id).GetAwaiter().GetResult();
+                    sw.Stop();
+                    Assert(sponzaDetails is not null && sponzaDetails.MaterialSlots.Count > 0, "Sponza has material slots");
+                    Console.WriteLine($"[PASS] Sponza GetEntityDetailsAsync returned {sponzaDetails!.MaterialSlots.Count} material slot(s) in {sw.Elapsed.TotalMilliseconds:F2}ms");
+                }
+
                 // Mutate transform, visibility, add point light & spot light, tweak render settings, camera
                 var newTransform = new TransformDto(new Vector3(1.5f, 2.5f, -3.5f), new Vector3(15f, 45f, 0f), new Vector3(2f, 2f, 2f));
                 service.SetTransform(sword.Id, newTransform);
                 service.SetEntityVisible(sword.Id, false);
 
-                var pointId = service.CreateEntityAsync("TestPointLight", SnowEngineComponentType.PointLight).GetAwaiter().GetResult();
+                var pointId = service.CreateEntityAsync("TestPointLight", SnowEngineComponent.PointLight).GetAwaiter().GetResult();
                 Assert(pointId.HasValue, "Create PointLight entity");
                 service.SetPointLight(pointId!.Value, new PointLightDto(new Vector3(0, 5, 0), new Vector3(1f, 0.5f, 0.25f), 12f, 4.5f, 1.5f));
 
-                var spotId = service.CreateEntityAsync("TestSpotLight", SnowEngineComponentType.SpotLight).GetAwaiter().GetResult();
+                var spotId = service.CreateEntityAsync("TestSpotLight", SnowEngineComponent.SpotLight).GetAwaiter().GetResult();
                 Assert(spotId.HasValue, "Create SpotLight entity");
                 service.SetSpotLight(spotId!.Value, new SpotLightDto(new Vector3(0, 8, 2), new Vector3(0, -1, 0), new Vector3(0.2f, 0.8f, 1f), 20f, 35f, 6f, 20f, 1.2f));
 
@@ -99,8 +118,9 @@ internal static class EngineSelfTest
                 Console.WriteLine($"[PASS] Performance stats polled: GPU wait={perf.GpuWaitMs:F2}ms, GlobalRender={perf.GlobalRenderMs:F2}ms, MainViewValid={perf.MainView.Valid}");
 
                 // Multi-scene test
+                var initialSceneCount = projInfo.SceneCount;
                 var scene2Idx = service.CreateSceneAsync("Second Scene", activate: true).GetAwaiter().GetResult();
-                Assert(scene2Idx.HasValue && scene2Idx.Value == 1, "Create second scene");
+                Assert(scene2Idx.HasValue && scene2Idx.Value == initialSceneCount, $"Create new scene at index {initialSceneCount}");
                 Assert(service.SetActiveSceneAsync(0).GetAwaiter().GetResult(), "Switch back to scene 0");
 
                 // Save and reload round-trip verification
@@ -116,7 +136,7 @@ internal static class EngineSelfTest
 
                 var reloadedSettings = service.GetRenderSettingsAsync().GetAwaiter().GetResult();
                 Assert(Math.Abs(reloadedSettings.Exposure - 1.75f) < 0.01f && reloadedSettings.DebugView == 2, "RenderSettings persisted");
-                Assert(service.GetScenesAsync().GetAwaiter().GetResult().Count == 2, "Multi-scene count persisted");
+                Assert(service.GetScenesAsync().GetAwaiter().GetResult().Count == initialSceneCount + 1, "Multi-scene count persisted");
                 Console.WriteLine("[PASS] Full Save/Reload round-trip verified!");
             }
 
@@ -152,7 +172,8 @@ internal static class EngineSelfTest
                 }
             }
             Assert(gotFrame, "Acquired live RGBA8 frame from Vulkan readback");
-            Console.WriteLine($"[PASS] Live Vulkan frame readback verified (native engine logs captured: {nativeLogsReceived})");
+            Assert(validationErrors == 0, $"Expected 0 Vulkan validation errors, got {validationErrors}");
+            Console.WriteLine($"[PASS] Live Vulkan frame readback verified (native engine logs captured: {nativeLogsReceived}, validation errors: {validationErrors})");
 
             Console.WriteLine("=== ALL SELF-TESTS PASSED ===");
             return 0;

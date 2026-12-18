@@ -127,7 +127,8 @@ public:
         auto impl =
             StorageBufferImpl::Create(capacity * sizeof(T), pool, debugName);
 
-        return new StorageBuffer<T>(std::move(impl), 0, capacity);
+        return new StorageBuffer<T>(std::move(impl), 0, capacity, pool,
+                                    debugName);
     }
     static StorageBuffer<T> *Create(const T *data, u32 count,
                                     MemoryPool *pool = nullptr,
@@ -135,7 +136,8 @@ public:
         auto impl =
             StorageBufferImpl::Create(data, count * sizeof(T), pool, debugName);
 
-        return new StorageBuffer<T>(std::move(impl), count, count);
+        return new StorageBuffer<T>(std::move(impl), count, count, pool,
+                                    debugName);
     }
 
     virtual ~StorageBuffer() = default;
@@ -151,9 +153,8 @@ public:
             return;
         }
 
-        // TODO: Track debug name and pass it to the new buffer
         auto newImpl = std::unique_ptr<StorageBufferImpl>(
-            StorageBufferImpl::Create(capacity * sizeof(T), mPool, ""));
+            StorageBufferImpl::Create(capacity * sizeof(T), mPool, mDebugName));
         auto newCount = mCount < capacity ? mCount : capacity;
 
         if (newCount > 0) {
@@ -227,8 +228,15 @@ public:
         }
 
         if (index < mCount - 1) {
-            mImpl->CopyTo(mImpl.get(), (mCount - 1) * sizeof(T),
-                          index * sizeof(T), sizeof(T));
+            if (const void *mapped = mImpl->GetDataPointer()) {
+                const u8 *lastElem = static_cast<const u8 *>(mapped) +
+                                     static_cast<u64>(mCount - 1) * sizeof(T);
+                mImpl->Update(lastElem, static_cast<u64>(index) * sizeof(T),
+                              sizeof(T));
+            } else {
+                mImpl->CopyTo(mImpl.get(), (mCount - 1) * sizeof(T),
+                              index * sizeof(T), sizeof(T));
+            }
         }
 
         mCount--;
@@ -259,13 +267,14 @@ private:
                            u32 capacity, MemoryPool *pool = nullptr,
                            const std::string &debugName = "")
         : mImpl(std::move(impl)), mCount(count), mCapacity(capacity),
-          mPool(pool) {}
+          mPool(pool), mDebugName(debugName) {}
 
     std::unique_ptr<StorageBufferImpl> mImpl;
 
     u32 mCount;
     u32 mCapacity;
     MemoryPool *mPool{nullptr};
+    std::string mDebugName;
 
     friend class DescriptorSet;
     friend class BottomLevelAccelerationStructure;
@@ -278,7 +287,8 @@ public:
         auto impl =
             IndirectBufferImpl::Create(capacity * sizeof(T), pool, debugName);
 
-        return new IndirectBuffer<T>(std::move(impl), 0, capacity);
+        return new IndirectBuffer<T>(std::move(impl), 0, capacity, pool,
+                                     debugName);
     }
     static IndirectBuffer<T> *Create(const T *data, u32 count,
                                      MemoryPool *pool = nullptr,
@@ -286,7 +296,8 @@ public:
         auto impl = IndirectBufferImpl::Create(data, count * sizeof(T), pool,
                                                debugName);
 
-        return new IndirectBuffer<T>(std::move(impl), count, count);
+        return new IndirectBuffer<T>(std::move(impl), count, count, pool,
+                                     debugName);
     }
 
     virtual ~IndirectBuffer() = default;
@@ -296,8 +307,9 @@ public:
             return;
         }
 
-        auto newImpl = std::unique_ptr<IndirectBufferImpl>(
-            IndirectBufferImpl::Create(capacity * sizeof(T), mPool, ""));
+        auto newImpl =
+            std::unique_ptr<IndirectBufferImpl>(IndirectBufferImpl::Create(
+                capacity * sizeof(T), mPool, mDebugName));
         mImpl = std::move(newImpl);
         mCount = mCount < capacity ? mCount : capacity;
         mCapacity = capacity;
@@ -329,13 +341,14 @@ private:
                             u32 capacity, MemoryPool *pool = nullptr,
                             const std::string &debugName = "")
         : mImpl(std::move(impl)), mCount(count), mCapacity(capacity),
-          mPool(pool) {}
+          mPool(pool), mDebugName(debugName) {}
 
     std::unique_ptr<IndirectBufferImpl> mImpl;
 
     u32 mCount;
     u32 mCapacity;
     MemoryPool *mPool{nullptr};
+    std::string mDebugName;
 
     friend class CommandBuffer;
     friend class DescriptorSet;

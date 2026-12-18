@@ -14,7 +14,6 @@ namespace SnowEngine::Vulkan {
 class VkBuffer;
 class VkCore;
 class VkDescriptorSet;
-class VkRenderPass;
 class VkShader;
 
 struct DynamicRenderingInfo {
@@ -25,11 +24,6 @@ struct DynamicRenderingInfo {
 
 class VkPipeline : public Pipeline {
 public:
-    VkPipeline(std::shared_ptr<VkCore> vkCore,
-               const std::vector<const VkShader *> &shaders, VkExtent2D extent,
-               const VkRenderPass *renderPass,
-               const PipelineSettings &settings = PipelineSettings(),
-               const std::string &debugName = "");
     VkPipeline(std::shared_ptr<VkCore> vkCore,
                const std::vector<const VkShader *> &shaders, VkExtent2D extent,
                const DynamicRenderingInfo &formats,
@@ -46,6 +40,10 @@ public:
     void PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
                       const std::string &name, const void *data,
                       u32 size) const override;
+
+    b8 HasDescriptorSet(u32 setIndex) const override {
+        return mDescriptorSetLayoutBindings.contains(setIndex);
+    }
 
     inline ::VkPipeline GetPipeline() const { return mPipeline; }
     inline VkPipelineLayout GetLayout() const { return mPipelineLayout; }
@@ -69,13 +67,18 @@ public:
     }
 
 protected:
+    explicit VkPipeline(std::shared_ptr<VkCore> vkCore)
+        : mVkCore(std::move(vkCore)) {}
     VkPipeline(std::shared_ptr<VkCore> vkCore,
                std::map<u32, std::map<u32, VkDescriptorSetLayoutBinding>>
                    descriptorSetLayoutBindings,
+               std::map<u32, std::map<u32, VkDescriptorBindingFlags>>
+                   descriptorSetBindingFlags,
                std::map<std::string, std::pair<u32, u32>> bindingMap)
         : mVkCore(vkCore),
-          mDescriptorSetLayoutBindings(descriptorSetLayoutBindings),
-          mBindingMap(bindingMap) {}
+          mDescriptorSetLayoutBindings(std::move(descriptorSetLayoutBindings)),
+          mDescriptorSetBindingFlags(std::move(descriptorSetBindingFlags)),
+          mBindingMap(std::move(bindingMap)) {}
 
     void CreateDescriptorSetLayouts();
     void CreatePipelineLayout();
@@ -102,7 +105,6 @@ protected:
 private:
     void CreateGraphicsPipeline(const std::vector<const VkShader *> &shaders,
                                 VkExtent2D extent,
-                                const VkRenderPass *renderPass,
                                 const DynamicRenderingInfo &formats,
                                 const PipelineSettings &settings);
 };
@@ -124,6 +126,9 @@ public:
                       u32 size) const override {
         VkPipeline::PushConstant(commandBuffer, name, data, size);
     };
+    b8 HasDescriptorSet(u32 setIndex) const override {
+        return VkPipeline::HasDescriptorSet(setIndex);
+    }
 
 private:
     void CreateComputePipeline(const VkShader *shader);
@@ -146,6 +151,9 @@ public:
                       const std::string &name, const void *data,
                       u32 size) const override {
         VkPipeline::PushConstant(commandBuffer, name, data, size);
+    }
+    b8 HasDescriptorSet(u32 setIndex) const override {
+        return VkPipeline::HasDescriptorSet(setIndex);
     }
 
     void TraceRays(const std::shared_ptr<CommandBuffer> &commandBuffer,

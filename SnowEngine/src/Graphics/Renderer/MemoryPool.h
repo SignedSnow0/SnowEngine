@@ -67,12 +67,15 @@ public:
      */
     static std::shared_ptr<ImageHeap>
     Create(u64 size, const std::shared_ptr<MemoryPool> &pool = nullptr,
-           u32 memoryTypeBits = 0);
+           u32 memoryTypeBits = ~0u);
 
     virtual ~ImageHeap() = default;
 
     /** @brief Real capacity of the heap in bytes. */
     virtual u64 GetSize() const = 0;
+
+    /** @brief Memory alignment of the underlying allocation in bytes. */
+    virtual u64 GetAlignment() const = 0;
 
     /** @brief Memory type index of the underlying allocation. */
     virtual u32 GetMemoryType() const = 0;
@@ -103,6 +106,13 @@ public:
         u64 Size{0};
     };
 
+    struct UploadRegion {
+        Slice Target{};
+        const void *Data{nullptr};
+        u64 Size{0};
+        u64 DstOffset{0};
+    };
+
     static std::shared_ptr<VirtualBuffer>
     Create(const std::shared_ptr<MemoryPool> &pool, u64 capacity,
            const std::string &debugName = "");
@@ -125,6 +135,12 @@ public:
      */
     virtual void Upload(const Slice &slice, const void *data, u64 size,
                         u64 offset = 0) = 0;
+
+    /**
+     * @brief Uploads multiple slices in a single staging transfer + command
+     * submission, avoiding per-slice GPU stalls.
+     */
+    virtual void UploadBatch(const UploadRegion *regions, u32 regionCount) = 0;
 
     /** @brief Device address of the buffer, optionally shifted by an offset. */
     virtual u64 GetDeviceAddress(u64 offset = 0) const = 0;

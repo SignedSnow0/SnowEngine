@@ -1,0 +1,154 @@
+#version 460
+
+// Clustered (froxel) light culling: divides the view frustum into
+// 16 x 9 x 24 = 3,456 logarithmic depth froxels and builds per-cluster
+// PointLight and SpotLight index lists so deferred lighting only evaluates
+// lights overlapping each pixel's froxel.
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+const uint CLUSTER_X = 16u;
+const uint CLUSTER_Y = 9u;
+const uint CLUSTER_Z = 24u;
+const uint CLUSTER_COUNT = CLUSTER_X * CLUSTER_Y * CLUSTER_Z;
+const uint MAX_LIGHTS_PER_CLUSTER = 64u;
+
+struct PointLight {
+    vec3 Position;
+    vec3 Color;
+    float Radius;
+    float Intensity;
+    float Falloff;
+};
+
+struct SpotLight {
+    vec3 Position;
+    vec3 Direction;
+    vec3 Color;
+    float InnerCutoff;
+    float OuterCutoff;
+    float Intensity;
+    float Radius;
+    float Falloff;
+};
+
+layout(set = 0, binding = 0) uniform ClusterCamera {
+    mat4 View;
+    mat4 InvProj;
+    vec4 NearFar; // x = near, y = far
+} uClusterCam;
+
+layout(set = 0, binding = 1) uniform LightCounts {
+    uint NumDirectionalLights;
+    uint NumPointLights;
+    uint NumSpotLights;
+} uLightCounts;
+
+layout(std430, set = 0, binding = 2) readonly buffer PointLights {
+    PointLight pointLights[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer SpotLights {
+    SpotLight spotLights[];
+};
+
+layout(std430, set = 0, binding = 4) writeonly buffer ClusterCounts {
+    uvec2 clusterCounts[]; // x = pointCount, y = spotCount
+};
+
+layout(std430, set = 0, binding = 5) writeonly buffer ClusterPointIndices {
+    uint pointLightIndices[];
+};
+
+layout(std430, set = 0, binding = 6) writeonly buffer ClusterSpotIndices {
+    uint spotLightIndices[];
+};
+
+vec3 UnprojectToViewRay(float ndcX, float ndcY) {
+    vec4 p = uClusterCam.InvProj * vec4(ndcX, ndcY, 0.5, 1.0);
+    return p.xyz / p.w;
+}
+
+bool SphereIntersectsAABB(vec3 center, float radius, vec3 aabbMin, vec3 aabbMax) {
+    vec3 closest = clamp(center, aabbMin, aabbMax);
+    vec3 diff = center - closest;
+    return dot(diff, diff) <= radius * radius;
+}
+
+void main() {
+    uint clusterIdx = gl_GlobalInvocationID.x;
+    if (clusterIdx >= CLUSTER_COUNT) {
+        return;
+    }
+
+    uint sliceZ = clusterIdx / (CLUSTER_X * CLUSTER_Y);
+    uint rem = clusterIdx - sliceZ * (CLUSTER_X * CLUSTER_Y);
+    uint tileY = rem / CLUSTER_X;
+    uint tileX = rem - tileY * CLUSTER_X;
+
+    float zNear = max(uClusterCam.NearFar.x, 1e-4);
+    float zFar = max(uClusterCam.NearFar.y, zNear + 1e-3);
+    float zRatio = zFar / zNear;
+
+    float dNear = zNear * pow(zRatio, float(sliceZ) / float(CLUSTER_Z));
+    float dFar = zNear * pow(zRatio, float(sliceZ + 1u) / float(CLUSTER_Z));
+
+    vec2 uvMin = vec2(float(tileX), float(tileY)) / vec2(float(CLUSTER_X), float(CLUSTER_Y));
+    vec2 uvMax = vec2(float(tileX + 1u), float(tileY + 1u)) / vec2(float(CLUSTER_X), float(CLUSTER_Y));
+
+    float ndcX0 = uvMin.x * 2.0 - 1.0;
+    float ndcX1 = uvMax.x * 2.0 - 1.0;
+    // Top-down UVs -> NDC y points up.
+    float ndcY0 = 1.0 - uvMax.y * 2.0;
+    float ndcY1 = 1.0 - uvMin.y * 2.0;
+
+    vec3 ray00 = UnprojectToViewRay(ndcX0, ndcY0);
+    vec3 ray10 = UnprojectToViewRay(ndcX1, ndcY0);
+    vec3 ray01 = UnprojectToViewRay(ndcX0, ndcY1);
+    vec3 ray11 = UnprojectToViewRay(ndcX1, ndcY1);
+
+    vec3 c00n = ray00 * (-dNear / ray00.z);
+    vec3 c10n = ray10 * (-dNear / ray10.z);
+    vec3 c01n = ray01 * (-dNear / ray01.z);
+    vec3 c11n = ray11 * (-dNear / ray11.z);
+
+    vec3 c00f = ray00 * (-dFar / ray00.z);
+    vec3 c10f = ray10 * (-dFar / ray10.z);
+    vec3 c01f = ray01 * (-dFar / ray01.z);
+    vec3 c11f = ray11 * (-dFar / ray11.z);
+
+    vec3 aabbMin = min(min(min(c00n, c10n), min(c01n, c11n)),
+                       min(min(c00f, c10f), min(c01f, c11f)));
+    vec3 aabbMax = max(max(max(c00n, c10n), max(c01n, c11n)),
+                       max(max(c00f, c10f), max(c01f, c11f)));
+
+    uint baseOffset = clusterIdx * MAX_LIGHTS_PER_CLUSTER;
+
+    uint pointCount = 0u;
+    for (uint i = 0u; i < uLightCounts.NumPointLights && pointCount < MAX_LIGHTS_PER_CLUSTER; ++i) {
+        PointLight light = pointLights[i];
+        if (light.Intensity <= 0.0 || light.Radius <= 1e-6) {
+            continue;
+        }
+        vec3 centerVS = (uClusterCam.View * vec4(light.Position, 1.0)).xyz;
+        if (SphereIntersectsAABB(centerVS, light.Radius, aabbMin, aabbMax)) {
+            pointLightIndices[baseOffset + pointCount] = i;
+            pointCount++;
+        }
+    }
+
+    uint spotCount = 0u;
+    for (uint i = 0u; i < uLightCounts.NumSpotLights && spotCount < MAX_LIGHTS_PER_CLUSTER; ++i) {
+        SpotLight light = spotLights[i];
+        if (light.Intensity <= 0.0 || light.Radius <= 1e-6) {
+            continue;
+        }
+        vec3 centerVS = (uClusterCam.View * vec4(light.Position, 1.0)).xyz;
+        if (SphereIntersectsAABB(centerVS, light.Radius, aabbMin, aabbMax)) {
+            spotLightIndices[baseOffset + spotCount] = i;
+            spotCount++;
+        }
+    }
+
+    clusterCounts[clusterIdx] = uvec2(pointCount, spotCount);
+}

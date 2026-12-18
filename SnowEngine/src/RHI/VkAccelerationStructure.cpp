@@ -5,6 +5,7 @@
 
 #include "Core/Logger.h"
 #include "Graphics/Renderer/Vertex.h"
+#include "RHI/VkCommandBuffer.h"
 #include "RHI/VkCore.h"
 
 namespace SnowEngine::Vulkan {
@@ -57,29 +58,35 @@ InsertAccelerationStructureBuildBarrier(::VkCommandBuffer commandBuffer) {
 VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
     std::shared_ptr<VkCore> core, const BLASInput &input)
     : mCore(core) {
+    VkDeviceAddress vertexAddress = input.VertexDeviceAddress;
     const VkBuffer *vertexBuffer = nullptr;
-    if (input.VertexBuffer) {
-        vertexBuffer =
-            reinterpret_cast<const VkVertexBuffer *>(input.VertexBuffer);
-    } else if (input.VertexStorageBuffer) {
-        vertexBuffer = reinterpret_cast<const VkStorageBuffer *>(
-            input.VertexStorageBuffer);
+    if (vertexAddress == 0) {
+        if (input.VertexBuffer) {
+            vertexBuffer =
+                static_cast<const VkVertexBuffer *>(input.VertexBuffer);
+        } else if (input.VertexStorageBuffer) {
+            vertexBuffer = static_cast<const VkStorageBuffer *>(
+                input.VertexStorageBuffer);
+        }
+        if (vertexBuffer) {
+            vertexAddress = vertexBuffer->GetDeviceAddress();
+        }
     }
 
-    if (!vertexBuffer) {
-        LOG_ERROR(
-            "BLAS input requires a vertex buffer or a vertex storage buffer");
+    if (vertexAddress == 0) {
+        LOG_ERROR("BLAS input requires a vertex buffer, vertex storage buffer, "
+                  "or non-zero vertex device address");
         return;
     }
 
     u32 vertexCount = input.VertexCount;
     if (vertexCount == 0) {
-        if (input.VertexBuffer) {
-            vertexCount = reinterpret_cast<const VkVertexBuffer *>(vertexBuffer)
+        if (input.VertexBuffer && vertexBuffer) {
+            vertexCount = static_cast<const VkVertexBuffer *>(vertexBuffer)
                               ->GetCount();
         } else {
             LOG_ERROR("BLAS input requires a vertex count when using a storage "
-                      "buffer");
+                      "buffer or device address");
             return;
         }
     }
@@ -88,27 +95,31 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
                            ? input.VertexStride
                            : GetVertexAttributeTypeSize(input.VertexFormat);
 
+    VkDeviceAddress indexAddress = input.IndexDeviceAddress;
     const VkBuffer *indexBuffer = nullptr;
-    if (input.IndexBuffer) {
-        indexBuffer =
-            reinterpret_cast<const VkIndexBuffer *>(input.IndexBuffer);
-    } else if (input.IndexStorageBuffer) {
-        indexBuffer =
-            reinterpret_cast<const VkStorageBuffer *>(input.IndexStorageBuffer);
+    if (indexAddress == 0) {
+        if (input.IndexBuffer) {
+            indexBuffer =
+                static_cast<const VkIndexBuffer *>(input.IndexBuffer);
+        } else if (input.IndexStorageBuffer) {
+            indexBuffer =
+                static_cast<const VkStorageBuffer *>(input.IndexStorageBuffer);
+        }
+        if (indexBuffer) {
+            indexAddress = indexBuffer->GetDeviceAddress();
+        }
     }
 
+    const b8 hasIndices = indexAddress != 0;
     u32 indexCount = input.IndexCount;
-    if (indexBuffer) {
-        if (indexCount == 0) {
-            if (input.IndexBuffer) {
-                indexCount =
-                    reinterpret_cast<const VkIndexBuffer *>(indexBuffer)
-                        ->GetCount();
-            } else {
-                LOG_ERROR("BLAS input requires an index count when using a "
-                          "storage buffer");
-                return;
-            }
+    if (hasIndices && indexCount == 0) {
+        if (input.IndexBuffer && indexBuffer) {
+            indexCount =
+                static_cast<const VkIndexBuffer *>(indexBuffer)->GetCount();
+        } else {
+            LOG_ERROR("BLAS input requires an index count when using a storage "
+                      "buffer or device address");
+            return;
         }
     }
 
@@ -116,15 +127,14 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
         .sType =
             VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR,
         .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT,
-        .vertexData = {.deviceAddress = vertexBuffer->GetDeviceAddress()},
+        .vertexData = {.deviceAddress = vertexAddress},
         .vertexStride = vertexStride,
         .maxVertex = std::max(vertexCount, 1u) - 1,
     };
 
-    if (indexBuffer) {
+    if (hasIndices) {
         triangles.indexType = VK_INDEX_TYPE_UINT32;
-        triangles.indexData = {.deviceAddress =
-                                   indexBuffer->GetDeviceAddress()};
+        triangles.indexData = {.deviceAddress = indexAddress};
     } else {
         triangles.indexType = VK_INDEX_TYPE_NONE_KHR;
     }
@@ -147,7 +157,7 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
         .pGeometries = &geometry,
     };
 
-    u32 primitiveCount = indexBuffer ? indexCount / 3 : vertexCount / 3;
+    u32 primitiveCount = hasIndices ? indexCount / 3 : vertexCount / 3;
 
     VkAccelerationStructureBuildSizesInfoKHR sizeInfo =
         CreateAccelerationStructure(buildInfo, primitiveCount);
@@ -211,7 +221,7 @@ void VkBottomLevelAccelerationStructure::BuildAccelerationStructure(
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
     buildInfo.scratchData.deviceAddress = scratchBuffer.GetDeviceAddress();
 
-    mCore->SubmitInstantCommand([&](VkCommandBuffer commandBuffer) {
+    mCore->SubmitInstantCommand([&](::VkCommandBuffer commandBuffer) {
         VkAccelerationStructureBuildRangeInfoKHR buildRangeInfo{
             .primitiveCount = primitiveCount,
             .primitiveOffset = 0,
@@ -228,7 +238,8 @@ void VkBottomLevelAccelerationStructure::BuildAccelerationStructure(
             .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
             .dstStageMask =
                 VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-            .dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR,
+            .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
+                             VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR,
         };
 
         VkDependencyInfo inputDependency{
@@ -248,16 +259,8 @@ void VkBottomLevelAccelerationStructure::BuildAccelerationStructure(
 
 VkTopLevelAccelerationStructure::VkTopLevelAccelerationStructure(
     std::shared_ptr<VkCore> core, u32 instanceCount)
-    : mCore(core), mInstanceCount(instanceCount) {
-    mInstanceBuffer = std::make_unique<VkBuffer>(
-        mCore, sizeof(VkAccelerationStructureInstanceKHR) * instanceCount,
-        VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-            VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        16, nullptr, "VkTopLevelAccelerationStructure_instanceBuffer");
+    : mCore(core), mInstanceCount(std::max(1u, instanceCount)) {
+    EnsureInstanceBuffer(0);
 
     VkAccelerationStructureGeometryInstancesDataKHR instancesData{
         .sType =
@@ -265,7 +268,7 @@ VkTopLevelAccelerationStructure::VkTopLevelAccelerationStructure(
         .arrayOfPointers = VK_FALSE,
         .data =
             {
-                .deviceAddress = mInstanceBuffer->GetDeviceAddress(),
+                .deviceAddress = mInstanceBuffers[0]->GetDeviceAddress(),
             },
     };
 
@@ -280,13 +283,24 @@ VkTopLevelAccelerationStructure::VkTopLevelAccelerationStructure(
         .sType =
             VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR,
+        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR |
+                 VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR,
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
         .geometryCount = 1,
         .pGeometries = &mGeometry,
     };
 
-    mSizeInfo = CreateAccelerationStructure(mBuildInfo, instanceCount);
+    mSizeInfo = CreateAccelerationStructure(mBuildInfo, mInstanceCount);
+
+    const VkDeviceSize scratchSize =
+        std::max<VkDeviceSize>(1, std::max(mSizeInfo.buildScratchSize,
+                                           mSizeInfo.updateScratchSize));
+    mScratchBuffer = std::make_unique<VkBuffer>(
+        mCore, scratchSize,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+        0, 0, GetMinScratchOffsetAlignment(mCore), nullptr,
+        "VkTopLevelAccelerationStructure_scratch");
 }
 
 VkTopLevelAccelerationStructure::~VkTopLevelAccelerationStructure() {
@@ -294,15 +308,36 @@ VkTopLevelAccelerationStructure::~VkTopLevelAccelerationStructure() {
                                       mAccelerationStructure, nullptr);
 }
 
-void VkTopLevelAccelerationStructure::UpdateInstances(
-    const AccelerationStructureInstance *instances, u32 count) {
+void VkTopLevelAccelerationStructure::EnsureInstanceBuffer(u32 frameIndex) {
+    if (mInstanceBuffers.size() <= frameIndex) {
+        mInstanceBuffers.resize(frameIndex + 1);
+    }
+    if (!mInstanceBuffers[frameIndex]) {
+        mInstanceBuffers[frameIndex] = std::make_unique<VkBuffer>(
+            mCore, sizeof(VkAccelerationStructureInstanceKHR) * mInstanceCount,
+            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                VMA_ALLOCATION_CREATE_MAPPED_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            16, nullptr,
+            "VkTopLevelAccelerationStructure_instanceBuffer_" +
+                std::to_string(frameIndex));
+    }
+}
+
+u32 VkTopLevelAccelerationStructure::WriteInstances(
+    const AccelerationStructureInstance *instances, u32 count, u32 frameIndex) {
     if (count > mInstanceCount) {
         LOG_WARNING("Instance count exceeds reserved TLAS capacity");
     }
 
-    if (!mInstanceBuffer->GetMappedData()) {
+    EnsureInstanceBuffer(frameIndex);
+    VkBuffer *instanceBuffer = mInstanceBuffers[frameIndex].get();
+    if (!instanceBuffer || !instanceBuffer->GetMappedData()) {
         LOG_ERROR("TLAS instance buffer is not mapped");
-        return;
+        return 0;
     }
 
     u32 clampedCount = std::min(count, mInstanceCount);
@@ -334,14 +369,99 @@ void VkTopLevelAccelerationStructure::UpdateInstances(
         }
     }
 
-    memcpy(mInstanceBuffer->GetMappedData(), vkInstances.data(),
-           sizeof(VkAccelerationStructureInstanceKHR) * clampedCount);
+    if (clampedCount > 0) {
+        memcpy(instanceBuffer->GetMappedData(), vkInstances.data(),
+               sizeof(VkAccelerationStructureInstanceKHR) * clampedCount);
+    }
+    return clampedCount;
+}
 
+void VkTopLevelAccelerationStructure::RecordBuildCommands(
+    ::VkCommandBuffer commandBuffer, u32 instanceCount, u32 frameIndex) {
+    VkAccelerationStructureGeometryKHR geometry = mGeometry;
+    geometry.geometry.instances.data.deviceAddress =
+        mInstanceBuffers[frameIndex]->GetDeviceAddress();
+
+    VkAccelerationStructureBuildGeometryInfoKHR buildInfo = mBuildInfo;
+    const b8 canUpdate = mBuiltOnce && instanceCount == mLastBuiltCount;
+    buildInfo.mode = canUpdate
+                         ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
+                         : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    buildInfo.srcAccelerationStructure =
+        canUpdate ? mAccelerationStructure : VK_NULL_HANDLE;
+    buildInfo.dstAccelerationStructure = mAccelerationStructure;
+    buildInfo.pGeometries = &geometry;
+    buildInfo.scratchData.deviceAddress = mScratchBuffer->GetDeviceAddress();
+
+    VkAccelerationStructureBuildRangeInfoKHR buildRangeInfo{
+        .primitiveCount = instanceCount,
+        .primitiveOffset = 0,
+        .firstVertex = 0,
+        .transformOffset = 0,
+    };
+    const VkAccelerationStructureBuildRangeInfoKHR *pBuildRangeInfos =
+        &buildRangeInfo;
+
+    // Ensure prior RT/shader reads of the TLAS complete before in-place refit
+    // and host writes to the instance buffer are visible to the AS builder.
+    VkMemoryBarrier2 inputBarrier{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_HOST_BIT |
+                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                        VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
+                        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+        .srcAccessMask = VK_ACCESS_2_HOST_WRITE_BIT |
+                         VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+                         VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+        .dstStageMask =
+            VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+        .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
+                         VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+                         VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+    };
+
+    VkDependencyInfo inputDependency{
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .memoryBarrierCount = 1,
+        .pMemoryBarriers = &inputBarrier,
+    };
+
+    vkCmdPipelineBarrier2(commandBuffer, &inputDependency);
+    vkCmdBuildAccelerationStructuresKHR(commandBuffer, 1, &buildInfo,
+                                        &pBuildRangeInfos);
+    InsertAccelerationStructureBuildBarrier(commandBuffer);
+
+    mBuiltOnce = true;
+    mLastBuiltCount = instanceCount;
+}
+
+void VkTopLevelAccelerationStructure::UpdateInstances(
+    const AccelerationStructureInstance *instances, u32 count) {
+    const u32 clampedCount = WriteInstances(instances, count, 0);
     if (clampedCount == 0) {
         return;
     }
 
-    BuildAccelerationStructure(mSizeInfo, mBuildInfo, clampedCount);
+    mCore->SubmitInstantCommand([&](::VkCommandBuffer commandBuffer) {
+        RecordBuildCommands(commandBuffer, clampedCount, 0);
+    });
+}
+
+void VkTopLevelAccelerationStructure::RecordUpdateInstances(
+    const std::shared_ptr<CommandBuffer> &commandBuffer,
+    const AccelerationStructureInstance *instances, u32 count, u32 frameIndex) {
+    auto vkCmd = std::dynamic_pointer_cast<VkCommandBuffer>(commandBuffer);
+    if (!vkCmd) {
+        UpdateInstances(instances, count);
+        return;
+    }
+
+    const u32 clampedCount = WriteInstances(instances, count, frameIndex);
+    if (clampedCount == 0) {
+        return;
+    }
+
+    RecordBuildCommands(vkCmd->GetCommandBuffer(), clampedCount, frameIndex);
 }
 
 VkAccelerationStructureBuildSizesInfoKHR
@@ -378,16 +498,18 @@ VkTopLevelAccelerationStructure::CreateAccelerationStructure(
 void VkTopLevelAccelerationStructure::BuildAccelerationStructure(
     const VkAccelerationStructureBuildSizesInfoKHR &sizeInfo,
     VkAccelerationStructureBuildGeometryInfoKHR buildInfo, u32 instanceCount) {
-    VkBuffer scratchBuffer(mCore, sizeInfo.buildScratchSize,
-                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                               VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-                           0, 0, GetMinScratchOffsetAlignment(mCore), nullptr,
-                           "VkTopLevelAccelerationStructure_scratch");
-
+    (void)sizeInfo;
+    const b8 canUpdate = mBuiltOnce && instanceCount == mLastBuiltCount;
+    buildInfo.mode = canUpdate
+                         ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
+                         : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    buildInfo.srcAccelerationStructure =
+        canUpdate ? mAccelerationStructure : VK_NULL_HANDLE;
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
-    buildInfo.scratchData.deviceAddress = scratchBuffer.GetDeviceAddress();
+    buildInfo.pGeometries = &mGeometry;
+    buildInfo.scratchData.deviceAddress = mScratchBuffer->GetDeviceAddress();
 
-    mCore->SubmitInstantCommand([&](VkCommandBuffer commandBuffer) {
+    mCore->SubmitInstantCommand([&](::VkCommandBuffer commandBuffer) {
         VkAccelerationStructureBuildRangeInfoKHR buildRangeInfo{
             .primitiveCount = instanceCount,
             .primitiveOffset = 0,
@@ -404,7 +526,8 @@ void VkTopLevelAccelerationStructure::BuildAccelerationStructure(
             .srcAccessMask = VK_ACCESS_2_HOST_WRITE_BIT,
             .dstStageMask =
                 VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-            .dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR,
+            .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
+                             VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR,
         };
 
         VkDependencyInfo inputDependency{
@@ -420,5 +543,8 @@ void VkTopLevelAccelerationStructure::BuildAccelerationStructure(
 
         InsertAccelerationStructureBuildBarrier(commandBuffer);
     });
+
+    mBuiltOnce = true;
+    mLastBuiltCount = instanceCount;
 }
 } // namespace SnowEngine::Vulkan

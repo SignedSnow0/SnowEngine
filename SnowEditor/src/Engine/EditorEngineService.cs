@@ -134,7 +134,7 @@ internal sealed class EditorEngineService
     {
         var (res, idx) = await _host.InvokeAsync(h =>
         {
-            var r = SnowEngineApi.SceneCreate(h, name, activate ? 1u : 0u, out var outIdx);
+            var r = SnowEngineApi.SceneCreate(h, name, activate ? SnowEngineSceneFlags.Activate : SnowEngineSceneFlags.NoActivate, out var outIdx);
             return (r, outIdx);
         }, requestRedrawIfPaused: activate);
 
@@ -214,14 +214,14 @@ internal sealed class EditorEngineService
     public Task<EntityDetailsDto?> GetEntityDetailsAsync(uint entityId) =>
         _host.InvokeAsync(h => ReadEntityDetails(h, entityId));
 
-    public async Task<uint?> CreateEntityAsync(string tag, SnowEngineComponentType? initialComponent = null)
+    public async Task<uint?> CreateEntityAsync(string tag, SnowEngineComponent? initialComponent = null)
     {
         var (res, id) = await _host.InvokeAsync(h =>
         {
             var r = SnowEngineApi.EntityCreate(h, tag, out var outId);
             if (r == SnowEngineResult.Ok && initialComponent.HasValue)
             {
-                SnowEngineApi.EntityAddComponent(h, outId, (uint)initialComponent.Value);
+                SnowEngineApi.EntityAddComponent(h, outId, initialComponent.Value);
             }
 
             return (r, outId);
@@ -314,14 +314,14 @@ internal sealed class EditorEngineService
 
     public void SetEntityVisible(uint entityId, bool visible)
     {
-        _host.PostCommand(h => SnowEngineApi.EntitySetVisible(h, entityId, visible ? 1u : 0u), requestRedrawIfPaused: true);
+        _host.PostCommand(h => SnowEngineApi.EntitySetVisible(h, entityId, visible ? SnowEngineVisibility.Visible : SnowEngineVisibility.Hidden), requestRedrawIfPaused: true);
         MarkDirty();
     }
 
-    public async Task<bool> AddComponentAsync(uint entityId, SnowEngineComponentType componentType)
+    public async Task<bool> AddComponentAsync(uint entityId, SnowEngineComponent componentType)
     {
         var res = await _host.InvokeAsync(
-            h => SnowEngineApi.EntityAddComponent(h, entityId, (uint)componentType),
+            h => SnowEngineApi.EntityAddComponent(h, entityId, componentType),
             requestRedrawIfPaused: true);
 
         if (res != SnowEngineResult.Ok)
@@ -334,10 +334,10 @@ internal sealed class EditorEngineService
         return true;
     }
 
-    public async Task<bool> RemoveComponentAsync(uint entityId, SnowEngineComponentType componentType)
+    public async Task<bool> RemoveComponentAsync(uint entityId, SnowEngineComponent componentType)
     {
         var res = await _host.InvokeAsync(
-            h => SnowEngineApi.EntityRemoveComponent(h, entityId, (uint)componentType),
+            h => SnowEngineApi.EntityRemoveComponent(h, entityId, componentType),
             requestRedrawIfPaused: true);
 
         if (res != SnowEngineResult.Ok)
@@ -383,7 +383,7 @@ internal sealed class EditorEngineService
     {
         var native = ToNative(settings);
         _host.PostCommand(
-            h => SnowEngineApi.EntitySetMaterialSettings(h, entityId, nodePath, slotIndex, in native, saveToDisk ? 1u : 0u),
+            h => SnowEngineApi.EntitySetMaterialSettings(h, entityId, nodePath, slotIndex, in native, saveToDisk ? SnowEngineWriteFlags.SaveToDisk : SnowEngineWriteFlags.None),
             requestRedrawIfPaused: true);
         MarkDirty();
     }
@@ -391,7 +391,7 @@ internal sealed class EditorEngineService
     public async Task<bool> SetEntityMaterialTextureAsync(uint entityId, string nodePath, uint slotIndex, string bindingName, string? texturePath, bool saveToDisk)
     {
         var res = await _host.InvokeAsync(
-            h => SnowEngineApi.EntitySetMaterialTexture(h, entityId, nodePath, slotIndex, bindingName, texturePath, saveToDisk ? 1u : 0u),
+            h => SnowEngineApi.EntitySetMaterialTexture(h, entityId, nodePath, slotIndex, bindingName, texturePath, saveToDisk ? SnowEngineWriteFlags.SaveToDisk : SnowEngineWriteFlags.None),
             requestRedrawIfPaused: true);
         if (res == SnowEngineResult.Ok)
         {
@@ -439,50 +439,59 @@ internal sealed class EditorEngineService
     {
         var native = ToNative(settings);
         _host.PostCommand(
-            h => SnowEngineApi.MaterialSetManifestSettings(h, manifestPath, in native, saveToDisk ? 1u : 0u),
+            h => SnowEngineApi.MaterialSetManifestSettings(h, manifestPath, in native, saveToDisk ? SnowEngineWriteFlags.SaveToDisk : SnowEngineWriteFlags.None),
             requestRedrawIfPaused: true);
+        MarkDirty();
     }
 
     public async Task<bool> SetMaterialManifestTextureAsync(string manifestPath, string bindingName, string? texturePath, bool saveToDisk)
     {
         var res = await _host.InvokeAsync(
-            h => SnowEngineApi.MaterialSetManifestTexture(h, manifestPath, bindingName, texturePath, saveToDisk ? 1u : 0u),
+            h => SnowEngineApi.MaterialSetManifestTexture(h, manifestPath, bindingName, texturePath, saveToDisk ? SnowEngineWriteFlags.SaveToDisk : SnowEngineWriteFlags.None),
             requestRedrawIfPaused: true);
-        return res == SnowEngineResult.Ok;
+        if (res == SnowEngineResult.Ok)
+        {
+            MarkDirty();
+            return true;
+        }
+        return false;
     }
 
     /* ── Lights ─────────────────────────────────────────────────────────── */
 
     public void SetDirectionalLight(uint entityId, DirectionalLightDto light)
     {
-        var native = new SnowEngineDirectionalLightData
+        var native = new SnowEngineLightData
         {
+            Type = (uint)SnowEngineComponent.DirectionalLight,
             Direction = new SnowEngineVec3(light.Direction.X, light.Direction.Y, light.Direction.Z),
             Color = new SnowEngineVec3(light.Color.X, light.Color.Y, light.Color.Z),
             Intensity = light.Intensity
         };
-        _host.PostCommand(h => SnowEngineApi.EntitySetDirectionalLight(h, entityId, in native), requestRedrawIfPaused: true);
+        _host.PostCommand(h => SnowEngineApi.EntitySetLight(h, entityId, in native), requestRedrawIfPaused: true);
         MarkDirty();
     }
 
     public void SetPointLight(uint entityId, PointLightDto light)
     {
-        var native = new SnowEnginePointLightData
+        var native = new SnowEngineLightData
         {
+            Type = (uint)SnowEngineComponent.PointLight,
             Position = new SnowEngineVec3(light.Position.X, light.Position.Y, light.Position.Z),
             Color = new SnowEngineVec3(light.Color.X, light.Color.Y, light.Color.Z),
             Radius = light.Radius,
             Intensity = light.Intensity,
             Falloff = light.Falloff
         };
-        _host.PostCommand(h => SnowEngineApi.EntitySetPointLight(h, entityId, in native), requestRedrawIfPaused: true);
+        _host.PostCommand(h => SnowEngineApi.EntitySetLight(h, entityId, in native), requestRedrawIfPaused: true);
         MarkDirty();
     }
 
     public void SetSpotLight(uint entityId, SpotLightDto light)
     {
-        var native = new SnowEngineSpotLightData
+        var native = new SnowEngineLightData
         {
+            Type = (uint)SnowEngineComponent.SpotLight,
             Position = new SnowEngineVec3(light.Position.X, light.Position.Y, light.Position.Z),
             Direction = new SnowEngineVec3(light.Direction.X, light.Direction.Y, light.Direction.Z),
             Color = new SnowEngineVec3(light.Color.X, light.Color.Y, light.Color.Z),
@@ -492,7 +501,7 @@ internal sealed class EditorEngineService
             Radius = light.Radius,
             Falloff = light.Falloff
         };
-        _host.PostCommand(h => SnowEngineApi.EntitySetSpotLight(h, entityId, in native), requestRedrawIfPaused: true);
+        _host.PostCommand(h => SnowEngineApi.EntitySetLight(h, entityId, in native), requestRedrawIfPaused: true);
         MarkDirty();
     }
 
@@ -602,26 +611,28 @@ internal sealed class EditorEngineService
 
         return new ProjectSummary(
             raw.HasProject != 0,
-            ReadFixedUtf8(raw.Name, 128),
-            ReadFixedUtf8(raw.RootPath, 512),
-            ReadFixedUtf8(raw.AssetsPath, 512),
+            ReadFixedUtf8(raw.Name),
+            ReadFixedUtf8(raw.RootPath),
+            ReadFixedUtf8(raw.AssetsPath),
             raw.SceneCount,
             raw.ActiveSceneIndex);
     }
 
     private static unsafe IReadOnlyList<SceneSummary> ReadScenes(IntPtr handle)
     {
-        if (SnowEngineApi.SceneGetCount(handle, out var count) != SnowEngineResult.Ok || count == 0)
+        if (SnowEngineApi.ProjectGetInfo(handle, out var project) != SnowEngineResult.Ok ||
+            project.SceneCount == 0)
         {
             return [];
         }
 
+        var count = project.SceneCount;
         var list = new List<SceneSummary>((int)count);
         for (uint i = 0; i < count; i++)
         {
             if (SnowEngineApi.SceneGetInfo(handle, i, out var raw) == SnowEngineResult.Ok)
             {
-                list.Add(new SceneSummary(raw.Index, ReadFixedUtf8(raw.Name, 128), raw.IsActive != 0, raw.EntityCount));
+                list.Add(new SceneSummary(raw.Index, ReadFixedUtf8(raw.Name), raw.IsActive != 0, raw.EntityCount));
             }
         }
 
@@ -649,9 +660,9 @@ internal sealed class EditorEngineService
             {
                 list.Add(new EntitySnapshot(
                     ptr[i].Id,
-                    ReadFixedUtf8(ptr[i].Tag, 128),
+                    ReadFixedUtf8(ptr[i].Tag),
                     ptr[i].Visible != 0,
-                    (SnowEngineComponentFlags)ptr[i].ComponentMask));
+                    (SnowEngineComponent)ptr[i].ComponentMask));
             }
 
             return list;
@@ -668,7 +679,7 @@ internal sealed class EditorEngineService
         }
 
         TransformDto? transform = null;
-        if (summary.Components.HasFlag(SnowEngineComponentFlags.Transform) &&
+        if (summary.Components.HasFlag(SnowEngineComponent.Transform) &&
             SnowEngineApi.EntityGetTransform(handle, entityId, out var rawTf) == SnowEngineResult.Ok)
         {
             transform = new TransformDto(
@@ -679,12 +690,12 @@ internal sealed class EditorEngineService
 
         string? modelPath = null;
         var slots = new List<MaterialSlotDto>();
-        if (summary.Components.HasFlag(SnowEngineComponentFlags.Model))
+        if (summary.Components.HasFlag(SnowEngineComponent.Model))
         {
-            var pathBuf = stackalloc byte[512];
-            if (SnowEngineApi.EntityGetModelPath(handle, entityId, pathBuf, 512) == SnowEngineResult.Ok)
+            var modelPathValue = SnowEngineApi.EntityGetModelPathText(handle, entityId);
+            if (!string.IsNullOrEmpty(modelPathValue))
             {
-                modelPath = ReadFixedUtf8(pathBuf, 512);
+                modelPath = modelPathValue;
             }
 
             uint slotCount = 0;
@@ -697,7 +708,7 @@ internal sealed class EditorEngineService
                     {
                         for (int i = 0; i < slotCount; i++)
                         {
-                            slots.Add(ConvertMaterialSlot(&slotPtr[i]));
+                            slots.Add(ConvertEntityMaterialSlot(handle, entityId, &slotPtr[i]));
                         }
                     }
                 }
@@ -705,8 +716,8 @@ internal sealed class EditorEngineService
         }
 
         DirectionalLightDto? dirLight = null;
-        if (summary.Components.HasFlag(SnowEngineComponentFlags.DirectionalLight) &&
-            SnowEngineApi.EntityGetDirectionalLight(handle, entityId, out var rawDl) == SnowEngineResult.Ok)
+        if (summary.Components.HasFlag(SnowEngineComponent.DirectionalLight) &&
+            SnowEngineApi.EntityGetLight(handle, entityId, SnowEngineComponent.DirectionalLight, out var rawDl) == SnowEngineResult.Ok)
         {
             dirLight = new DirectionalLightDto(
                 new Vector3(rawDl.Direction.X, rawDl.Direction.Y, rawDl.Direction.Z),
@@ -715,8 +726,8 @@ internal sealed class EditorEngineService
         }
 
         PointLightDto? pointLight = null;
-        if (summary.Components.HasFlag(SnowEngineComponentFlags.PointLight) &&
-            SnowEngineApi.EntityGetPointLight(handle, entityId, out var rawPl) == SnowEngineResult.Ok)
+        if (summary.Components.HasFlag(SnowEngineComponent.PointLight) &&
+            SnowEngineApi.EntityGetLight(handle, entityId, SnowEngineComponent.PointLight, out var rawPl) == SnowEngineResult.Ok)
         {
             pointLight = new PointLightDto(
                 new Vector3(rawPl.Position.X, rawPl.Position.Y, rawPl.Position.Z),
@@ -727,8 +738,8 @@ internal sealed class EditorEngineService
         }
 
         SpotLightDto? spotLight = null;
-        if (summary.Components.HasFlag(SnowEngineComponentFlags.SpotLight) &&
-            SnowEngineApi.EntityGetSpotLight(handle, entityId, out var rawSl) == SnowEngineResult.Ok)
+        if (summary.Components.HasFlag(SnowEngineComponent.SpotLight) &&
+            SnowEngineApi.EntityGetLight(handle, entityId, SnowEngineComponent.SpotLight, out var rawSl) == SnowEngineResult.Ok)
         {
             spotLight = new SpotLightDto(
                 new Vector3(rawSl.Position.X, rawSl.Position.Y, rawSl.Position.Z),
@@ -751,27 +762,16 @@ internal sealed class EditorEngineService
             return null;
         }
 
-        return ConvertMaterialSlot(&raw);
+        return ConvertManifestMaterialSlot(handle, &raw);
     }
 
-    private static unsafe (SnowEngineResult, string) CreateMaterialInstanceNative(
-        IntPtr handle, uint entityId, string nodePath, uint slotIndex, string? suggestedName)
-    {
-        var outBuf = stackalloc byte[512];
-        outBuf[0] = 0;
-        var res = SnowEngineApi.EntityCreateMaterialInstance(
-            handle, entityId, nodePath, slotIndex, suggestedName, outBuf, 512);
-        return (res, ReadFixedUtf8(outBuf, 512));
-    }
+    private static (SnowEngineResult, string) CreateMaterialInstanceNative(
+        IntPtr handle, uint entityId, string nodePath, uint slotIndex, string? suggestedName) =>
+        SnowEngineApi.EntityCreateMaterialInstanceText(handle, entityId, nodePath, slotIndex, suggestedName);
 
-    private static unsafe (SnowEngineResult, string) ImportModelNative(
-        IntPtr handle, string sourcePath, string? optionalName)
-    {
-        var outBuf = stackalloc byte[512];
-        outBuf[0] = 0;
-        var res = SnowEngineApi.AssetImportModel(handle, sourcePath, optionalName, outBuf, 512);
-        return (res, ReadFixedUtf8(outBuf, 512));
-    }
+    private static (SnowEngineResult, string) ImportModelNative(
+        IntPtr handle, string sourcePath, string? optionalName) =>
+        SnowEngineApi.ImportModelText(handle, sourcePath, optionalName);
 
     private static RenderSettingsDto ReadRenderSettings(IntPtr handle)
     {
@@ -825,27 +825,67 @@ internal sealed class EditorEngineService
         new(p.TotalVertices, p.DrawnVertices, p.TotalInstances, p.DrawnInstances,
             p.TotalMeshlets, p.DrawnMeshlets, p.DrawCalls, p.Valid != 0);
 
-    private static unsafe MaterialSlotDto ConvertMaterialSlot(SnowEngineMaterialSlotInfo* s) =>
+    private static readonly string[] TextureBindings =
+    [
+        "uAlbedoMap",
+        "uNormalMap",
+        "uMetallicRoughnessMap",
+        "uAmbientOcclusionMap",
+        "uEmissionMap"
+    ];
+
+    private static unsafe MaterialSlotDto ConvertEntityMaterialSlot(
+        IntPtr handle, uint entityId, SnowEngineMaterialSlotInfo* s)
+    {
+        var nodePath = ReadFixedUtf8(s->NodePath);
+        var slotIndex = s->SlotIndex;
+        var textures = new string[TextureBindings.Length];
+        for (int i = 0; i < TextureBindings.Length; i++)
+        {
+            textures[i] = SnowEngineApi.EntityGetMaterialTexturePathText(
+                handle, entityId, nodePath, slotIndex, TextureBindings[i]);
+        }
+
+        return BuildMaterialSlot(s, nodePath, textures);
+    }
+
+    private static unsafe MaterialSlotDto ConvertManifestMaterialSlot(
+        IntPtr handle, SnowEngineMaterialSlotInfo* s)
+    {
+        var nodePath = ReadFixedUtf8(s->NodePath);
+        var manifestPath = ReadFixedUtf8(s->ManifestPath);
+        var textures = new string[TextureBindings.Length];
+        for (int i = 0; i < TextureBindings.Length; i++)
+        {
+            textures[i] = SnowEngineApi.MaterialGetManifestTexturePathText(
+                handle, manifestPath, TextureBindings[i]);
+        }
+
+        return BuildMaterialSlot(s, nodePath, textures);
+    }
+
+    private static unsafe MaterialSlotDto BuildMaterialSlot(
+        SnowEngineMaterialSlotInfo* s, string nodePath, string[] textures) =>
         new(
-            ReadFixedUtf8(s->NodePath, 256),
+            nodePath,
             s->SlotIndex,
             s->GpuMaterialIndex,
             s->IsInstance != 0,
             s->IsUnique != 0,
-            ReadFixedUtf8(s->Name, 128),
-            ReadFixedUtf8(s->ManifestPath, 512),
-            ReadFixedUtf8(s->BaseManifestPath, 512),
+            ReadFixedUtf8(s->Name),
+            ReadFixedUtf8(s->ManifestPath),
+            ReadFixedUtf8(s->BaseManifestPath),
             new MaterialSettingsDto(
                 new Vector3(s->Settings.Color.X, s->Settings.Color.Y, s->Settings.Color.Z),
                 s->Settings.MetallicFactor,
                 new Vector3(s->Settings.EmissiveColor.X, s->Settings.EmissiveColor.Y, s->Settings.EmissiveColor.Z),
                 s->Settings.RoughnessFactor,
                 s->Settings.EmissiveFactor),
-            ReadFixedUtf8(s->AlbedoTexture, 512),
-            ReadFixedUtf8(s->NormalTexture, 512),
-            ReadFixedUtf8(s->MetallicRoughnessTexture, 512),
-            ReadFixedUtf8(s->AmbientOcclusionTexture, 512),
-            ReadFixedUtf8(s->EmissionTexture, 512));
+            textures[0],
+            textures[1],
+            textures[2],
+            textures[3],
+            textures[4]);
 
     private static SnowEngineMaterialSettings ToNative(MaterialSettingsDto s) =>
         new()
@@ -857,20 +897,20 @@ internal sealed class EditorEngineService
             EmissiveFactor = s.EmissiveFactor
         };
 
-    private static unsafe string ReadFixedUtf8(byte* buffer, int maxLength)
+    private static string ReadFixedUtf8(ReadOnlySpan<sbyte> buffer)
     {
-        if (buffer == null || maxLength <= 0)
+        if (buffer.IsEmpty)
         {
             return string.Empty;
         }
 
-        int len = 0;
-        while (len < maxLength && buffer[len] != 0)
+        int len = buffer.IndexOf((sbyte)0);
+        if (len < 0)
         {
-            len++;
+            len = buffer.Length;
         }
 
-        return len == 0 ? string.Empty : Encoding.UTF8.GetString(buffer, len);
+        return len == 0 ? string.Empty : Encoding.UTF8.GetString(MemoryMarshal.Cast<sbyte, byte>(buffer[..len]));
     }
 
     private static string StripManifestSuffix(string fileName)

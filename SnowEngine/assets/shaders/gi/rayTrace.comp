@@ -30,6 +30,13 @@ struct Material {
     vec3 EmissiveColor;
     float RoughnessFactor;
     float EmissiveFactor;
+    uint AlbedoTexIndex;
+    uint NormalTexIndex;
+    uint MetallicRoughnessTexIndex;
+    uint AmbientOcclusionTexIndex;
+    uint EmissionTexIndex;
+    uint _pad0;
+    uint _pad1;
 };
 
 struct DirectionalLight {
@@ -80,6 +87,13 @@ layout(set = 0, binding = 10) uniform LightCounts {
     uint NumSpotLights;
 } uLightCounts;
 
+layout(set = 0, binding = 11) uniform Settings {
+    mat4 InverseViewProjection;
+    vec3 SunDirection;
+    float Time;
+    float SunIntensity;
+} uSky;
+
 layout(push_constant) uniform PushConstants {
     uvec2 screenSize;
     uint atlasTilesX;
@@ -88,14 +102,40 @@ layout(push_constant) uniform PushConstants {
     float directionJitterY;
 } uPushConstants;
 
+vec3 EvaluateSkyMiss(vec3 rayDir) {
+    float sunLen = length(uSky.SunDirection);
+    vec3 sunDir = sunLen > 1e-6 ? (uSky.SunDirection / sunLen) : vec3(0.0, 1.0, 0.0);
+    float sunDot = dot(rayDir, sunDir);
+
+    vec3 zenithColor = vec3(0.15, 0.35, 0.65);
+    vec3 horizonColor = vec3(0.68, 0.82, 0.95);
+    vec3 groundColor = vec3(0.08, 0.08, 0.08);
+
+    float upFactor = rayDir.y;
+    vec3 skyColor = mix(horizonColor, zenithColor, max(upFactor, 0.0));
+    if (upFactor < 0.0) {
+        skyColor = mix(horizonColor, groundColor, min(-upFactor * 2.0, 1.0));
+    }
+
+    // Soft sky glow around the sun without the intense 50x solar disc spike
+    // (direct sunlight is already evaluated deterministically by the shadow map).
+    float sunGlow = pow(max(sunDot, 0.0), 16.0) * 0.35;
+    skyColor += vec3(1.0, 0.95, 0.8) * sunGlow * max(uSky.SunIntensity, 0.0) * max(upFactor, 0.0);
+    return max(skyColor, vec3(0.0));
+}
+
 vec3 EvaluateMaterialColor(uint materialIndex) {
     Material mat = materials[materialIndex];
     return mat.Color + mat.EmissiveColor * mat.EmissiveFactor;
 }
 
 bool IsOccluded(vec3 origin, vec3 direction, float maxDistance) {
+    if (maxDistance <= 0.001) {
+        return false;
+    }
     rayQueryEXT rayQuery;
-    rayQueryInitializeEXT(rayQuery, uTLAS, gl_RayFlagsOpaqueEXT, 0xFF, origin,
+    rayQueryInitializeEXT(rayQuery, uTLAS,
+        gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, origin,
         0.001, direction, maxDistance);
     while (rayQueryProceedEXT(rayQuery)) {}
     return rayQueryGetIntersectionTypeEXT(rayQuery, true) !=
@@ -108,10 +148,10 @@ vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
 
     for (uint i = 0u; i < uLightCounts.NumDirectionalLights; ++i) {
         DirectionalLight light = directionalLights[i];
+        float dirLen = length(light.Direction);
+        if (light.Intensity <= 0.0 || dirLen <= 1e-6) continue;
 
-        if (light.Intensity <= 0.0) continue;
-
-        vec3 L = normalize(-light.Direction);
+        vec3 L = -light.Direction / dirLen;
         float NdotL = max(dot(normal, L), 0.0);
 
         if (NdotL <= 0.0) continue;
@@ -125,14 +165,14 @@ vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
     for (uint i = 0u; i < uLightCounts.NumPointLights; ++i) {
         PointLight light = pointLights[i];
 
-        if (light.Intensity <= 0.0) continue;
+        if (light.Intensity <= 0.0 || light.Radius <= 1e-6) continue;
 
         vec3 lightDir = light.Position - position;
         float distance = length(lightDir);
 
-        if (distance > light.Radius) continue;
+        if (distance <= 1e-6 || distance > light.Radius) continue;
 
-        vec3 L = normalize(lightDir);
+        vec3 L = lightDir / distance;
         float NdotL = max(dot(normal, L), 0.0);
 
         if (NdotL <= 0.0) continue;
@@ -148,21 +188,21 @@ vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
 
     for (uint i = 0u; i < uLightCounts.NumSpotLights; ++i) {
         SpotLight light = spotLights[i];
-
-        if (light.Intensity <= 0.0) continue;
+        float spotDirLen = length(light.Direction);
+        if (light.Intensity <= 0.0 || light.Radius <= 1e-6 || spotDirLen <= 1e-6) continue;
 
         vec3 lightDir = light.Position - position;
         float distance = length(lightDir);
 
-        if (distance > light.Radius) continue;
+        if (distance <= 1e-6 || distance > light.Radius) continue;
 
-        vec3 L = normalize(lightDir);
+        vec3 L = lightDir / distance;
         float NdotL = max(dot(normal, L), 0.0);
 
         if (NdotL <= 0.0) continue;
 
-        float theta = dot(L, normalize(-light.Direction));
-        float epsilon = light.InnerCutoff - light.OuterCutoff;
+        float theta = dot(L, -light.Direction / spotDirLen);
+        float epsilon = max(light.InnerCutoff - light.OuterCutoff, 1e-4);
         float spotIntensity = clamp((theta - light.OuterCutoff) / epsilon, 0.0, 1.0);
 
         if (spotIntensity <= 0.0) continue;
@@ -179,9 +219,12 @@ vec3 EvaluateDirectLighting(vec3 position, vec3 normal, vec3 albedo) {
     return albedo / PI * irradiance;
 }
 
+// Uniform hemisphere sampling (PDF = 1 / (2 * PI)) matches unweighted SH
+// radiance projection without dividing by cosTheta (which amplified grazing
+// samples by up to 49x and caused fireflies).
 vec3 SampleHemisphere(vec2 uv, vec3 normal) {
-    float cosTheta = sqrt(max(0.0, 1.0 - uv.x));
-    float sinTheta = sqrt(uv.x);
+    float cosTheta = clamp(1.0 - uv.x, 0.0, 1.0);
+    float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
 
     float phi = uv.y * 2.0 * PI;
     vec3 localDir = vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
@@ -194,6 +237,28 @@ vec3 SampleHemisphere(vec2 uv, vec3 normal) {
             normal * localDir.z);
 }
 
+vec2 ProbeHash2(uint probeId) {
+    uint h1 = probeId * 747796405u + 2891336453u;
+    h1 = ((h1 >> ((h1 >> 28u) + 4u)) ^ h1) * 277803737u;
+    h1 = (h1 >> 22u) ^ h1;
+    uint h2 = (probeId + 1u) * 2246822519u + 3266489917u;
+    h2 = ((h2 >> ((h2 >> 28u) + 4u)) ^ h2) * 668265263u;
+    h2 = (h2 >> 22u) ^ h2;
+    return vec2(float(h1 & 0x00FFFFFFu), float(h2 & 0x00FFFFFFu)) / 16777216.0;
+}
+
+vec3 DecodeOctNormal(vec2 e) {
+    if (abs(e.x) > 1.5 || abs(e.y) > 1.5) {
+        return vec3(0.0);
+    }
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.y += (n.y >= 0.0) ? -t : t;
+    float len = length(n);
+    return len > 1e-6 ? (n / len) : vec3(0.0);
+}
+
 vec3 GetWorldPos(uvec2 pixelCoord, float depth) {
     vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(uPushConstants.screenSize);
     vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
@@ -204,8 +269,10 @@ vec3 GetWorldPos(uvec2 pixelCoord, float depth) {
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main() {
     uint probeId = gl_WorkGroupID.x;
+    uint maxProbes = inProbes.probeCoords.length();
+    uint activeProbes = min(inProbes.count, maxProbes);
 
-    if (probeId >= inProbes.count) {
+    if (probeId >= activeProbes) {
         return;
     }
 
@@ -216,7 +283,7 @@ void main() {
 
     float depth = texelFetch(gDepthTexture, ivec2(pixelCoord), 0).r;
     vec3 rayOrigin = GetWorldPos(pixelCoord, depth);
-    vec3 surfaceNormal = texelFetch(gNormalTexture, ivec2(pixelCoord), 0).xyz;
+    vec3 surfaceNormal = DecodeOctNormal(texelFetch(gNormalTexture, ivec2(pixelCoord), 0).rg);
 
     if (dot(surfaceNormal, surfaceNormal) < 0.5) {
         imageStore(outRadianceAtlas, atlasTexel, vec4(0.0, 0.0, 0.0, -1.0));
@@ -226,8 +293,11 @@ void main() {
     surfaceNormal = normalize(surfaceNormal);
     rayOrigin += surfaceNormal * 0.01;
 
+    vec2 probeOffset = ProbeHash2(probeId);
     vec2 directionJitter =
-        vec2(uPushConstants.directionJitterX, uPushConstants.directionJitterY);
+        fract(vec2(uPushConstants.directionJitterX,
+                   uPushConstants.directionJitterY) +
+              probeOffset) - 0.5;
     vec2 stratum =
         (vec2(gl_LocalInvocationID.xy) + 0.5 + directionJitter) /
             float(PROBE_TEXEL_SIZE);
@@ -270,8 +340,11 @@ void main() {
             hitNormal = -hitNormal;
         }
 
-        vec3 directLighting = EvaluateDirectLighting(hitPosition, hitNormal, mat.Color);
+        vec3 diffuseAlbedo = mat.Color * (1.0 - clamp(mat.MetallicFactor, 0.0, 1.0));
+        vec3 directLighting = EvaluateDirectLighting(hitPosition, hitNormal, diffuseAlbedo);
         radiance = directLighting + mat.EmissiveColor * mat.EmissiveFactor;
+    } else {
+        radiance = EvaluateSkyMiss(rayDir);
     }
 
     imageStore(outRadianceAtlas, atlasTexel, vec4(radiance, hitDistance));

@@ -6,7 +6,7 @@
 
 #include "Core/AssetPool.hpp"
 #include "Core/IEvent.hpp"
-#include "Core/ILayer.h"
+#include "Core/ISystem.h"
 #include "Core/Types.h"
 #include "Graphics/GlobalIllumination.h"
 #include "Graphics/GpuCulling.h"
@@ -31,13 +31,6 @@ class Image;
 class DescriptorSet;
 class Pipeline;
 class ComputePipeline;
-
-struct SkySettings {
-    mat4 InverseViewProjection;
-    vec3 SunPosition{0.0f, 1.0f, 0.2f};
-    f32 Time{0.0f};
-    f32 SunIntensity{1.0f};
-};
 
 enum class CompositeDebugView : i32 {
     Final = 0,
@@ -97,16 +90,25 @@ struct RenderStats {
 
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 
-class Graphics : public ILayer {
+class Graphics : public ISystem {
 public:
     Graphics(SceneResizedEvent *framebufferResizedEvent);
+    ~Graphics() override;
+
+    const char *GetName() const override { return "Graphics"; }
 
     uvec2 GetFramebufferSize() const { return mFramebufferSize; }
     std::shared_ptr<Image> GetOutputImage(u32 frameIndex) const {
         return mRenderGraph.GetTexture(mCompositeHandle, frameIndex);
     }
 
-    void SetCamera(const std::shared_ptr<ICamera> &camera) { mCamera = camera; }
+    void SetCamera(const std::shared_ptr<ICamera> &camera) {
+        if (mCamera != camera) {
+            mCamera = camera;
+            mHasPrevFrame = false;
+            mGI.ResetHistory();
+        }
+    }
     const SkySettings &GetSkySettings() const { return mSkySettings; }
     void SetSkySettings(const SkySettings &skySettings);
     BloomSettings GetBloomSettings() const {
@@ -160,10 +162,12 @@ public:
         mUseOcclusionCulling = enabled;
     }
 
-    virtual void OnAttach() override;
-    virtual void OnDetach() override;
-    virtual void OnUpdate(f32 dt) override;
-    virtual void OnRender(f32 dt) override;
+    void OnAttach() override;
+    void OnDetach() override;
+    void OnSceneChanged(const std::shared_ptr<Scene> &scene) override;
+    void OnUpdate(const StepContext &ctx) override;
+    void OnExtract(const StepContext &ctx) override;
+    void OnRender(const StepContext &ctx) override;
 
 private:
     struct VertexCameraData {
@@ -174,17 +178,33 @@ private:
     struct FragmentCameraData {
         mat4 View;
         mat4 InverseViewProjection;
-        vec3 Position;
+        vec4 Position;
+        vec4 ClusterParams; // x = near, y = far, z = sliceScale, w = sliceBias
     };
 
-    void OnResize(uvec2 newSize);
-    void RebuildRenderGraph();
+    struct ClusterCameraData {
+        mat4 View;
+        mat4 InvProj;
+        vec4 NearFar; // x = near, y = far
+    };
 
-    void OnSceneChanged(const Application *app,
-                        const std::shared_ptr<Scene> &scene);
+    static constexpr u32 kClusterX = 16;
+    static constexpr u32 kClusterY = 9;
+    static constexpr u32 kClusterZ = 24;
+    static constexpr u32 kClusterCount = kClusterX * kClusterY * kClusterZ;
+    static constexpr u32 kMaxLightsPerCluster = 64;
+
+    void OnResize(uvec2 newSize);
+    void EnsureFrameUniformBuffers(u32 imageCount);
+    void RebuildRenderGraph();
+    void AddDepthAndHzbPasses(uvec2 extent, u32 imageCount);
+    void AddGBufferPass(uvec2 extent);
+    void AddShadowAndLightingPasses(uvec2 extent);
+    void AddPostprocessPasses(uvec2 extent);
+    void BindGraphDescriptors(u32 imageCount, uvec2 extent);
 
     SceneResizedEvent *mFramebufferResizedEvent;
-    u32 mResizedSubscriptionId;
+    u32 mResizedSubscriptionId{0};
     uvec2 mFramebufferSize;
 
     RenderGraph mRenderGraph;
@@ -215,7 +235,6 @@ private:
     mat4 mPrevViewProj{1.0f};
     mat4 mCurrentViewProj{1.0f};
     b8 mHasPrevFrame{false};
-    std::unordered_map<u32, mat4> mPrevModelMatrices;
 
     GlobalIllumination mGI;
 
@@ -223,6 +242,8 @@ private:
         mCameraUniformBuffers;
     std::vector<std::unique_ptr<UniformBuffer<FragmentCameraData>>>
         mCameraFragUniformBuffers;
+    std::vector<std::unique_ptr<UniformBuffer<ClusterCameraData>>>
+        mClusterCameraBuffers;
 
     std::vector<std::unique_ptr<UniformBuffer<TaskCameraData>>>
         mTaskCameraBuffers;
@@ -258,7 +279,14 @@ private:
     DirectionalLightComponent *mSkyDirectionalLight{nullptr};
 
     std::shared_ptr<DescriptorSet> mLightingDescriptorSet;
-    std::unique_ptr<UniformBuffer<SkySettings>> mSkyUniformBuffer;
+    std::vector<u64> mBoundLightingLightGeneration;
+    std::shared_ptr<ComputePipeline> mClusterCullPipeline;
+    std::shared_ptr<DescriptorSet> mClusterCullDescriptorSet;
+    std::vector<u64> mBoundClusterLightGeneration;
+    BufferHandle mClusterCountsHandle;
+    BufferHandle mClusterPointIndicesHandle;
+    BufferHandle mClusterSpotIndicesHandle;
+    std::vector<std::unique_ptr<UniformBuffer<SkySettings>>> mSkyUniformBuffers;
     std::vector<std::shared_ptr<Texture>> mSceneTextures;
 
     BloomPass mBloomPass;
@@ -276,6 +304,11 @@ private:
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
 
-    std::shared_ptr<Scene> mScene;
+    // Shared immutable samplers reused across resizes instead of creating new
+    // VkSampler handles on every render graph rebuild.
+    std::shared_ptr<ImageSampler> mDefaultSampler;
+    std::shared_ptr<ImageSampler> mLinearClampSampler;
+    std::shared_ptr<ImageSampler> mNearestClampSampler;
+    std::shared_ptr<ImageSampler> mShadowSampler;
 };
 } // namespace SnowEngine

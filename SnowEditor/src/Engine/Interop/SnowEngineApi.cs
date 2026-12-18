@@ -1,415 +1,549 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace SnowEditor.Engine.Interop;
 
+/// <summary>
+/// Hand-written ergonomic facade over the ClangSharp-generated raw bindings in
+/// Generated/SnowEngine.Generated.cs. Editor code should call these wrappers
+/// (and the string helpers in SnowEngineApi.Helpers.cs) rather than the raw
+/// SnowEngineNative methods directly.
+/// </summary>
 internal static unsafe partial class SnowEngineApi
 {
-    public const uint ApiVersion = 2u;
+    public const uint ApiVersion = SnowEngineNative.SNOWENGINE_API_VERSION;
+
+    private static SnowEngineEngine* Native(IntPtr engine) => (SnowEngineEngine*)engine;
+
+    private sealed class NativeUtf8 : IDisposable
+    {
+        public sbyte* Ptr;
+
+        public NativeUtf8(string? value)
+        {
+            Ptr = value == null ? null : (sbyte*)Marshal.StringToCoTaskMemUTF8(value);
+        }
+
+        public void Dispose()
+        {
+            if (Ptr != null)
+            {
+                Marshal.FreeCoTaskMem((IntPtr)Ptr);
+                Ptr = null;
+            }
+        }
+    }
 
     /* ── Lifecycle & Frame Readback ─────────────────────────────────────── */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EngineCreate")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EngineCreate(
+    public static SnowEngineResult EngineCreate(
         in SnowEngineConfig config,
-        out IntPtr outEngine);
+        out IntPtr outEngine)
+    {
+        var local = config;
+        SnowEngineEngine* nativeOut = null;
+        var result = SnowEngineNative.SnowEngine_EngineCreate(&local, &nativeOut);
+        outEngine = (IntPtr)nativeOut;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EngineDestroy")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial void EngineDestroy(IntPtr engine);
+    public static SnowEngineResult EngineDestroy(IntPtr engine) =>
+        SnowEngineNative.SnowEngine_EngineDestroy(Native(engine));
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SetViewport")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SetViewport(
+    public static SnowEngineResult SetViewport(IntPtr engine, uint width, uint height) =>
+        SnowEngineNative.SnowEngine_SetViewport(Native(engine), width, height);
+
+    public static SnowEngineResult Step(IntPtr engine, float dtSeconds) =>
+        SnowEngineNative.SnowEngine_Step(Native(engine), dtSeconds);
+
+    public static SnowEngineResult TryAcquireFrame(
         IntPtr engine,
-        uint width,
-        uint height);
+        out SnowEngineFrameView outFrame)
+    {
+        SnowEngineFrameView frame = default;
+        var result = SnowEngineNative.SnowEngine_TryAcquireFrame(Native(engine), &frame);
+        outFrame = frame;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_Step")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult Step(
-        IntPtr engine,
-        float dtSeconds);
+    public static SnowEngineResult ReleaseFrame(IntPtr engine, ulong leaseId) =>
+        SnowEngineNative.SnowEngine_ReleaseFrame(Native(engine), leaseId);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_TryAcquireFrame")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult TryAcquireFrame(
-        IntPtr engine,
-        out SnowEngineFrameView outFrame);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ReleaseFrame")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult ReleaseFrame(
-        IntPtr engine,
-        in SnowEngineFrameView frame);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SetLogCallback")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SetLogCallback(
+    public static SnowEngineResult SetLogCallback(
         IntPtr engine,
         IntPtr callback,
-        IntPtr userData);
+        IntPtr userData) =>
+        SnowEngineNative.SnowEngine_SetLogCallback(
+            Native(engine),
+            (delegate* unmanaged[Cdecl]<uint, sbyte*, void*, void>)callback,
+            (void*)userData);
+
+    public static SnowEngineResult GetLastError(
+        IntPtr engine,
+        byte* buffer,
+        ref uint inOutSize)
+    {
+        uint size = inOutSize;
+        var result = SnowEngineNative.SnowEngine_GetLastError(
+            Native(engine), (sbyte*)buffer, &size);
+        inOutSize = size;
+        return result;
+    }
 
     /* ── Project & Multi-Scene Management ───────────────────────────────── */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ProjectCreate", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult ProjectCreate(
+    public static SnowEngineResult ProjectCreate(IntPtr engine, string directoryPath, string? name)
+    {
+        using var path = new NativeUtf8(directoryPath);
+        using var nativeName = new NativeUtf8(name);
+        return SnowEngineNative.SnowEngine_ProjectCreate(Native(engine), path.Ptr, nativeName.Ptr);
+    }
+
+    public static SnowEngineResult ProjectLoad(IntPtr engine, string directoryPath)
+    {
+        using var path = new NativeUtf8(directoryPath);
+        return SnowEngineNative.SnowEngine_ProjectLoad(Native(engine), path.Ptr);
+    }
+
+    public static SnowEngineResult ProjectSave(IntPtr engine) =>
+        SnowEngineNative.SnowEngine_ProjectSave(Native(engine));
+
+    public static SnowEngineResult ProjectClose(IntPtr engine) =>
+        SnowEngineNative.SnowEngine_ProjectClose(Native(engine));
+
+    public static SnowEngineResult ProjectGetInfo(
         IntPtr engine,
-        string directoryPath,
-        string? name);
+        out SnowEngineProjectInfo outInfo)
+    {
+        SnowEngineProjectInfo info = default;
+        var result = SnowEngineNative.SnowEngine_ProjectGetInfo(Native(engine), &info);
+        outInfo = info;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ProjectLoad", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult ProjectLoad(
-        IntPtr engine,
-        string directoryPath);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ProjectSave")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult ProjectSave(IntPtr engine);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ProjectClose")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult ProjectClose(IntPtr engine);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_ProjectGetInfo")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult ProjectGetInfo(
-        IntPtr engine,
-        out SnowEngineProjectInfo outInfo);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneGetCount")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneGetCount(
-        IntPtr engine,
-        out uint outCount);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneGetInfo")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneGetInfo(
+    public static SnowEngineResult SceneGetInfo(
         IntPtr engine,
         uint index,
-        out SnowEngineSceneInfo outInfo);
+        out SnowEngineSceneInfo outInfo)
+    {
+        SnowEngineSceneInfo info = default;
+        var result = SnowEngineNative.SnowEngine_SceneGetInfo(Native(engine), index, &info);
+        outInfo = info;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneCreate", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneCreate(
+    public static SnowEngineResult SceneCreate(
         IntPtr engine,
         string? name,
-        uint activate,
-        out uint outIndex);
+        SnowEngineSceneFlags flags,
+        out uint outIndex)
+    {
+        using var nativeName = new NativeUtf8(name);
+        uint index = 0;
+        var result = SnowEngineNative.SnowEngine_SceneCreate(
+            Native(engine), nativeName.Ptr, (uint)flags, &index);
+        outIndex = index;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneSetActive")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneSetActive(
-        IntPtr engine,
-        uint index);
+    public static SnowEngineResult SceneSetActive(IntPtr engine, uint index) =>
+        SnowEngineNative.SnowEngine_SceneSetActive(Native(engine), index);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneRename", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneRename(
-        IntPtr engine,
-        uint index,
-        string name);
+    public static SnowEngineResult SceneRename(IntPtr engine, uint index, string name)
+    {
+        using var nativeName = new NativeUtf8(name);
+        return SnowEngineNative.SnowEngine_SceneRename(Native(engine), index, nativeName.Ptr);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneDelete")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneDelete(
-        IntPtr engine,
-        uint index);
+    public static SnowEngineResult SceneDelete(IntPtr engine, uint index) =>
+        SnowEngineNative.SnowEngine_SceneDelete(Native(engine), index);
 
     /* ── Editor Camera ──────────────────────────────────────────────────── */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraGetState")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraGetState(
+    public static SnowEngineResult CameraGetState(
         IntPtr engine,
-        out SnowEngineCameraState outState);
+        out SnowEngineCameraState outState)
+    {
+        SnowEngineCameraState state = default;
+        var result = SnowEngineNative.SnowEngine_CameraGetState(Native(engine), &state);
+        outState = state;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraSetState")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraSetState(
+    public static SnowEngineResult CameraSetState(
         IntPtr engine,
-        in SnowEngineCameraState state);
+        in SnowEngineCameraState state)
+    {
+        var local = state;
+        return SnowEngineNative.SnowEngine_CameraSetState(Native(engine), &local);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraOrbit")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraOrbit(
-        IntPtr engine,
-        float deltaX,
-        float deltaY);
+    public static SnowEngineResult CameraOrbit(IntPtr engine, float deltaX, float deltaY) =>
+        SnowEngineNative.SnowEngine_CameraOrbit(Native(engine), deltaX, deltaY);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraPan")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraPan(
-        IntPtr engine,
-        float deltaX,
-        float deltaY);
+    public static SnowEngineResult CameraPan(IntPtr engine, float deltaX, float deltaY) =>
+        SnowEngineNative.SnowEngine_CameraPan(Native(engine), deltaX, deltaY);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraZoom")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraZoom(
-        IntPtr engine,
-        float delta);
+    public static SnowEngineResult CameraZoom(IntPtr engine, float delta) =>
+        SnowEngineNative.SnowEngine_CameraZoom(Native(engine), delta);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraFocus")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraFocus(
+    public static SnowEngineResult CameraFocus(
         IntPtr engine,
         SnowEngineVec3 target,
-        float distance);
+        float distance) =>
+        SnowEngineNative.SnowEngine_CameraFocus(Native(engine), target, distance);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_CameraGetMatrices")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult CameraGetMatrices(
+    public static SnowEngineResult CameraGetMatrices(
         IntPtr engine,
-        out SnowEngineCameraMatrices outMatrices);
+        out SnowEngineCameraMatrices outMatrices)
+    {
+        SnowEngineCameraMatrices matrices = default;
+        var result = SnowEngineNative.SnowEngine_CameraGetMatrices(Native(engine), &matrices);
+        outMatrices = matrices;
+        return result;
+    }
 
     /* ── Scene Entities & Components ────────────────────────────────────── */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_SceneGetEntities")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult SceneGetEntities(
+    public static SnowEngineResult SceneGetEntities(
         IntPtr engine,
         SnowEngineEntityInfo* outEntities,
-        ref uint inOutCount);
+        ref uint inOutCount)
+    {
+        uint count = inOutCount;
+        var result = SnowEngineNative.SnowEngine_SceneGetEntities(
+            Native(engine), outEntities, &count);
+        inOutCount = count;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityCreate", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityCreate(
+    public static SnowEngineResult EntityCreate(
         IntPtr engine,
         string? tag,
-        out uint outEntityId);
+        out uint outEntityId)
+    {
+        using var nativeTag = new NativeUtf8(tag);
+        uint entityId = 0;
+        var result = SnowEngineNative.SnowEngine_EntityCreate(
+            Native(engine), nativeTag.Ptr, &entityId);
+        outEntityId = entityId;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityDestroy")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityDestroy(
-        IntPtr engine,
-        uint entityId);
+    public static SnowEngineResult EntityDestroy(IntPtr engine, uint entityId) =>
+        SnowEngineNative.SnowEngine_EntityDestroy(Native(engine), entityId);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityDuplicate")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityDuplicate(
-        IntPtr engine,
-        uint entityId,
-        out uint outNewEntityId);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetTag", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetTag(
+    public static SnowEngineResult EntityDuplicate(
         IntPtr engine,
         uint entityId,
-        string tag);
+        out uint outNewEntityId)
+    {
+        uint newId = 0;
+        var result = SnowEngineNative.SnowEngine_EntityDuplicate(
+            Native(engine), entityId, &newId);
+        outNewEntityId = newId;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetVisible")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetVisible(
+    public static SnowEngineResult EntitySetTag(IntPtr engine, uint entityId, string tag)
+    {
+        using var nativeTag = new NativeUtf8(tag);
+        return SnowEngineNative.SnowEngine_EntitySetTag(Native(engine), entityId, nativeTag.Ptr);
+    }
+
+    public static SnowEngineResult EntitySetVisible(
         IntPtr engine,
         uint entityId,
-        uint visible);
+        SnowEngineVisibility visibility) =>
+        SnowEngineNative.SnowEngine_EntitySetVisible(Native(engine), entityId, (uint)visibility);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityAddComponent")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityAddComponent(
+    public static SnowEngineResult EntityAddComponent(
         IntPtr engine,
         uint entityId,
-        uint componentType);
+        SnowEngineComponent component) =>
+        SnowEngineNative.SnowEngine_EntityAddComponent(Native(engine), entityId, (uint)component);
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityRemoveComponent")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityRemoveComponent(
+    public static SnowEngineResult EntityRemoveComponent(
         IntPtr engine,
         uint entityId,
-        uint componentType);
+        SnowEngineComponent component) =>
+        SnowEngineNative.SnowEngine_EntityRemoveComponent(Native(engine), entityId, (uint)component);
 
     /* Transform */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityGetTransform")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityGetTransform(
+    public static SnowEngineResult EntityGetTransform(
         IntPtr engine,
         uint entityId,
-        out SnowEngineTransform outTransform);
+        out SnowEngineTransform outTransform)
+    {
+        SnowEngineTransform transform = default;
+        var result = SnowEngineNative.SnowEngine_EntityGetTransform(
+            Native(engine), entityId, &transform);
+        outTransform = transform;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetTransform")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetTransform(
+    public static SnowEngineResult EntitySetTransform(
         IntPtr engine,
         uint entityId,
-        in SnowEngineTransform transform);
+        in SnowEngineTransform transform)
+    {
+        var local = transform;
+        return SnowEngineNative.SnowEngine_EntitySetTransform(Native(engine), entityId, &local);
+    }
 
     /* Model & Materials */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityGetModelPath")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityGetModelPath(
+    public static SnowEngineResult EntityGetModelPath(
         IntPtr engine,
         uint entityId,
-        byte* outBuffer,
-        uint bufferSize);
+        byte* buffer,
+        ref uint inOutSize)
+    {
+        uint size = inOutSize;
+        var result = SnowEngineNative.SnowEngine_EntityGetModelPath(
+            Native(engine), entityId, (sbyte*)buffer, &size);
+        inOutSize = size;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetModel", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetModel(
+    public static SnowEngineResult EntitySetModel(
         IntPtr engine,
         uint entityId,
-        string manifestPath);
+        string manifestPath)
+    {
+        using var path = new NativeUtf8(manifestPath);
+        return SnowEngineNative.SnowEngine_EntitySetModel(Native(engine), entityId, path.Ptr);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityGetMaterialSlots")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityGetMaterialSlots(
+    public static SnowEngineResult EntityGetMaterialSlots(
         IntPtr engine,
         uint entityId,
         SnowEngineMaterialSlotInfo* outSlots,
-        ref uint inOutCount);
+        ref uint inOutCount)
+    {
+        uint count = inOutCount;
+        var result = SnowEngineNative.SnowEngine_EntityGetMaterialSlots(
+            Native(engine), entityId, outSlots, &count);
+        inOutCount = count;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetMaterialSettings", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetMaterialSettings(
+    public static SnowEngineResult EntityGetMaterialTexturePath(
+        IntPtr engine,
+        uint entityId,
+        string nodePath,
+        uint slotIndex,
+        string bindingName,
+        byte* buffer,
+        ref uint inOutSize)
+    {
+        using var nativeNode = new NativeUtf8(nodePath);
+        using var nativeBinding = new NativeUtf8(bindingName);
+        uint size = inOutSize;
+        var result = SnowEngineNative.SnowEngine_EntityGetMaterialTexturePath(
+            Native(engine), entityId, nativeNode.Ptr, slotIndex, nativeBinding.Ptr,
+            (sbyte*)buffer, &size);
+        inOutSize = size;
+        return result;
+    }
+
+    public static SnowEngineResult EntitySetMaterialSettings(
         IntPtr engine,
         uint entityId,
         string nodePath,
         uint slotIndex,
         in SnowEngineMaterialSettings settings,
-        uint saveToDisk);
+        SnowEngineWriteFlags writeFlags)
+    {
+        using var nativeNode = new NativeUtf8(nodePath);
+        var local = settings;
+        return SnowEngineNative.SnowEngine_EntitySetMaterialSettings(
+            Native(engine), entityId, nativeNode.Ptr, slotIndex, &local, (uint)writeFlags);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetMaterialTexture", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetMaterialTexture(
+    public static SnowEngineResult EntitySetMaterialTexture(
         IntPtr engine,
         uint entityId,
         string nodePath,
         uint slotIndex,
         string bindingName,
         string? texturePath,
-        uint saveToDisk);
+        SnowEngineWriteFlags writeFlags)
+    {
+        using var nativeNode = new NativeUtf8(nodePath);
+        using var nativeBinding = new NativeUtf8(bindingName);
+        using var nativeTexture = new NativeUtf8(texturePath);
+        return SnowEngineNative.SnowEngine_EntitySetMaterialTexture(
+            Native(engine), entityId, nativeNode.Ptr, slotIndex, nativeBinding.Ptr,
+            nativeTexture.Ptr, (uint)writeFlags);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityCreateMaterialInstance", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityCreateMaterialInstance(
+    public static SnowEngineResult EntityCreateMaterialInstance(
         IntPtr engine,
         uint entityId,
         string nodePath,
         uint slotIndex,
         string? suggestedName,
-        byte* outManifestPath,
-        uint outManifestPathSize);
+        byte* buffer,
+        ref uint inOutSize)
+    {
+        using var nativeNode = new NativeUtf8(nodePath);
+        using var nativeName = new NativeUtf8(suggestedName);
+        uint size = inOutSize;
+        var result = SnowEngineNative.SnowEngine_EntityCreateMaterialInstance(
+            Native(engine), entityId, nativeNode.Ptr, slotIndex, nativeName.Ptr,
+            (sbyte*)buffer, &size);
+        inOutSize = size;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityAssignMaterial", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityAssignMaterial(
+    public static SnowEngineResult EntityAssignMaterial(
         IntPtr engine,
         uint entityId,
         string nodePath,
         uint slotIndex,
-        string materialManifestPath);
+        string materialManifestPath)
+    {
+        using var nativeNode = new NativeUtf8(nodePath);
+        using var nativePath = new NativeUtf8(materialManifestPath);
+        return SnowEngineNative.SnowEngine_EntityAssignMaterial(
+            Native(engine), entityId, nativeNode.Ptr, slotIndex, nativePath.Ptr);
+    }
 
     /* Standalone Material Manifests */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_MaterialGetManifestInfo", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult MaterialGetManifestInfo(
+    public static SnowEngineResult MaterialGetManifestInfo(
         IntPtr engine,
         string manifestPath,
-        out SnowEngineMaterialSlotInfo outInfo);
+        out SnowEngineMaterialSlotInfo outInfo)
+    {
+        using var nativePath = new NativeUtf8(manifestPath);
+        SnowEngineMaterialSlotInfo info = default;
+        var result = SnowEngineNative.SnowEngine_MaterialGetManifestInfo(
+            Native(engine), nativePath.Ptr, &info);
+        outInfo = info;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_MaterialSetManifestSettings", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult MaterialSetManifestSettings(
+    public static SnowEngineResult MaterialGetManifestTexturePath(
+        IntPtr engine,
+        string manifestPath,
+        string bindingName,
+        byte* buffer,
+        ref uint inOutSize)
+    {
+        using var nativePath = new NativeUtf8(manifestPath);
+        using var nativeBinding = new NativeUtf8(bindingName);
+        uint size = inOutSize;
+        var result = SnowEngineNative.SnowEngine_MaterialGetManifestTexturePath(
+            Native(engine), nativePath.Ptr, nativeBinding.Ptr, (sbyte*)buffer, &size);
+        inOutSize = size;
+        return result;
+    }
+
+    public static SnowEngineResult MaterialSetManifestSettings(
         IntPtr engine,
         string manifestPath,
         in SnowEngineMaterialSettings settings,
-        uint saveToDisk);
+        SnowEngineWriteFlags writeFlags)
+    {
+        using var nativePath = new NativeUtf8(manifestPath);
+        var local = settings;
+        return SnowEngineNative.SnowEngine_MaterialSetManifestSettings(
+            Native(engine), nativePath.Ptr, &local, (uint)writeFlags);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_MaterialSetManifestTexture", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult MaterialSetManifestTexture(
+    public static SnowEngineResult MaterialSetManifestTexture(
         IntPtr engine,
         string manifestPath,
         string bindingName,
         string? texturePath,
-        uint saveToDisk);
+        SnowEngineWriteFlags writeFlags)
+    {
+        using var nativePath = new NativeUtf8(manifestPath);
+        using var nativeBinding = new NativeUtf8(bindingName);
+        using var nativeTexture = new NativeUtf8(texturePath);
+        return SnowEngineNative.SnowEngine_MaterialSetManifestTexture(
+            Native(engine), nativePath.Ptr, nativeBinding.Ptr, nativeTexture.Ptr,
+            (uint)writeFlags);
+    }
 
     /* Lights */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityGetDirectionalLight")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityGetDirectionalLight(
+    public static SnowEngineResult EntityGetLight(
         IntPtr engine,
         uint entityId,
-        out SnowEngineDirectionalLightData outData);
+        SnowEngineComponent type,
+        out SnowEngineLightData outData)
+    {
+        SnowEngineLightData data = default;
+        var result = SnowEngineNative.SnowEngine_EntityGetLight(
+            Native(engine), entityId, (uint)type, &data);
+        outData = data;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetDirectionalLight")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetDirectionalLight(
+    public static SnowEngineResult EntitySetLight(
         IntPtr engine,
         uint entityId,
-        in SnowEngineDirectionalLightData data);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityGetPointLight")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityGetPointLight(
-        IntPtr engine,
-        uint entityId,
-        out SnowEnginePointLightData outData);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetPointLight")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetPointLight(
-        IntPtr engine,
-        uint entityId,
-        in SnowEnginePointLightData data);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntityGetSpotLight")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntityGetSpotLight(
-        IntPtr engine,
-        uint entityId,
-        out SnowEngineSpotLightData outData);
-
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_EntitySetSpotLight")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult EntitySetSpotLight(
-        IntPtr engine,
-        uint entityId,
-        in SnowEngineSpotLightData data);
+        in SnowEngineLightData data)
+    {
+        var local = data;
+        return SnowEngineNative.SnowEngine_EntitySetLight(Native(engine), entityId, &local);
+    }
 
     /* ── Assets ─────────────────────────────────────────────────────────── */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_AssetImportModel", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult AssetImportModel(
+    public static SnowEngineResult AssetImportModel(
         IntPtr engine,
         string sourcePath,
         string? optionalName,
-        byte* outManifestPath,
-        uint outManifestPathSize);
+        byte* buffer,
+        ref uint inOutSize)
+    {
+        using var nativeSource = new NativeUtf8(sourcePath);
+        using var nativeName = new NativeUtf8(optionalName);
+        uint size = inOutSize;
+        var result = SnowEngineNative.SnowEngine_AssetImportModel(
+            Native(engine), nativeSource.Ptr, nativeName.Ptr, (sbyte*)buffer, &size);
+        inOutSize = size;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_AssetReimportModel", StringMarshalling = StringMarshalling.Utf8)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult AssetReimportModel(
-        IntPtr engine,
-        string manifestPath);
+    public static SnowEngineResult AssetReimportModel(IntPtr engine, string manifestPath)
+    {
+        using var nativePath = new NativeUtf8(manifestPath);
+        return SnowEngineNative.SnowEngine_AssetReimportModel(Native(engine), nativePath.Ptr);
+    }
 
     /* ── Graphics Settings & Telemetry ──────────────────────────────────── */
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_GraphicsGetSettings")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult GraphicsGetSettings(
+    public static SnowEngineResult GraphicsGetSettings(
         IntPtr engine,
-        out SnowEngineRenderSettings outSettings);
+        out SnowEngineRenderSettings outSettings)
+    {
+        SnowEngineRenderSettings settings = default;
+        var result = SnowEngineNative.SnowEngine_GraphicsGetSettings(Native(engine), &settings);
+        outSettings = settings;
+        return result;
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_GraphicsSetSettings")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult GraphicsSetSettings(
+    public static SnowEngineResult GraphicsSetSettings(
         IntPtr engine,
-        in SnowEngineRenderSettings settings);
+        in SnowEngineRenderSettings settings)
+    {
+        var local = settings;
+        return SnowEngineNative.SnowEngine_GraphicsSetSettings(Native(engine), &local);
+    }
 
-    [LibraryImport("SnowEngine", EntryPoint = "SnowEngine_GraphicsGetPerformanceStats")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial SnowEngineResult GraphicsGetPerformanceStats(
+    public static SnowEngineResult GraphicsGetPerformanceStats(
         IntPtr engine,
-        out SnowEnginePerformanceStats outStats);
+        out SnowEnginePerformanceStats outStats)
+    {
+        SnowEnginePerformanceStats stats = default;
+        var result = SnowEngineNative.SnowEngine_GraphicsGetPerformanceStats(
+            Native(engine), &stats);
+        outStats = stats;
+        return result;
+    }
 }

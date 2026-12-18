@@ -109,6 +109,9 @@ void VkBuffer::CreateBuffer(VkBufferUsageFlags usage,
     allocInfo.flags = allocationFlags;
     allocInfo.usage = VMA_MEMORY_USAGE_AUTO;
     allocInfo.requiredFlags = requiredFlags;
+    if ((allocationFlags & VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT) != 0) {
+        allocInfo.preferredFlags |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    }
     allocInfo.minAlignment = alignment;
     allocInfo.pool = pool;
 
@@ -135,7 +138,9 @@ VkVertexBuffer::VkVertexBuffer(std::shared_ptr<VkCore> core, const Vertex *data,
                                u32 count, const std::string &debugName)
     : VkBuffer(core, sizeof(Vertex) * count,
                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                0, 0, 0, nullptr, debugName),
       mCount(count) {
     VkDeviceSize bufferSize = sizeof(Vertex) * count;
@@ -182,7 +187,9 @@ VkIndexBuffer::VkIndexBuffer(std::shared_ptr<VkCore> core, const u32 *data,
                              u32 count, const std::string &debugName)
     : VkBuffer(core, sizeof(u32) * count,
                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                   VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                   VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                0, 0, 0, nullptr, debugName),
       mCount(count) {
     VkDeviceSize bufferSize = sizeof(u32) * count;
@@ -241,6 +248,7 @@ VkUniformBuffer::VkUniformBuffer(std::shared_ptr<VkCore> core, const void *data,
 
 void VkUniformBuffer::Update(const void *data, u32 size) {
     memcpy(mMappedData, data, static_cast<size_t>(size));
+    vmaFlushAllocation(mCore->GetAllocator(), mAllocation, 0, size);
 }
 
 VkStorageBuffer::VkStorageBuffer(std::shared_ptr<VkCore> core, u32 size,
@@ -274,6 +282,7 @@ void VkStorageBuffer::Update(const void *data, u32 offset, u32 size) {
     if (mMappedData != nullptr) {
         memcpy(static_cast<u8 *>(mMappedData) + offset, data,
                static_cast<size_t>(size));
+        vmaFlushAllocation(mCore->GetAllocator(), mAllocation, offset, size);
         return;
     }
 
@@ -302,7 +311,7 @@ void VkStorageBuffer::Invalidate() const {
 
 void VkStorageBuffer::CopyTo(const StorageBufferImpl *dst, u32 srcOffset,
                              u32 dstOffset, u32 size) const {
-    auto *vkDst = reinterpret_cast<const VkStorageBuffer *>(dst);
+    auto *vkDst = static_cast<const VkStorageBuffer *>(dst);
 
     CopyBuffer(mCore, mBuffer, vkDst->GetBuffer(), size, srcOffset, dstOffset);
 }
@@ -342,5 +351,6 @@ void VkIndirectBuffer::Update(const void *data, u32 offset, u32 size) {
     }
     memcpy(static_cast<u8 *>(mMappedData) + offset, data,
            static_cast<size_t>(size));
+    vmaFlushAllocation(mCore->GetAllocator(), mAllocation, offset, size);
 }
 } // namespace SnowEngine::Vulkan

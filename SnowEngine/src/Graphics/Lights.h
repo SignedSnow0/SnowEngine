@@ -36,4 +36,11 @@ struct LightCounts {
     u32 NumPointLights{0};
     u32 NumSpotLights{0};
 };
+
+struct SkySettings {
+    mat4 InverseViewProjection;
+    vec3 SunPosition{0.0f, 1.0f, 0.2f};
+    f32 Time{0.0f};
+    f32 SunIntensity{1.0f};
+};
 } // namespace SnowEngine

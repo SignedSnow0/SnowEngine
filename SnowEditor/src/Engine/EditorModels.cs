@@ -24,7 +24,7 @@ public sealed record EntitySnapshot(
     uint Id,
     string Tag,
     bool Visible,
-    SnowEngineComponentFlags Components);
+    SnowEngineComponent Components);
 
 public readonly record struct TransformDto(
     Vector3 Position,

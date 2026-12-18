@@ -24,6 +24,18 @@ layout(push_constant) uniform PushConstants {
     uint gridJitterY;
 } uPushConstants;
 
+vec3 DecodeOctNormal(vec2 e) {
+    if (abs(e.x) > 1.5 || abs(e.y) > 1.5) {
+        return vec3(0.0);
+    }
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.y += (n.y >= 0.0) ? -t : t;
+    float len = length(n);
+    return len > 1e-6 ? (n / len) : vec3(0.0);
+}
+
 vec3 GetWorldPos(vec2 uv, float depth) {
     vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
     vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
@@ -44,17 +56,20 @@ void main() {
 
     float depth = texelFetch(gDepthTexture, ivec2(pixelCoord), 0).r;
 
-    if (depth >= 0.99999) {
+    if (depth <= 1e-6) {
         return;
     }
 
-    vec3 pixelNormal = texelFetch(gNormalTexture, ivec2(pixelCoord), 0).xyz;
+    vec3 pixelNormal = DecodeOctNormal(texelFetch(gNormalTexture, ivec2(pixelCoord), 0).rg);
 
     if (dot(pixelNormal, pixelNormal) < 0.5) {
         return;
     }
 
     if (uPushConstants.currentGridSize == 16u) {
+        if (outProbes.count >= uPushConstants.maxProbes) {
+            return;
+        }
         uint probeId = atomicAdd(outProbes.count, 1u);
 
         if (probeId < uPushConstants.maxProbes) {
@@ -108,7 +123,7 @@ void main() {
             float neighborDepth = texelFetch(gDepthTexture, ivec2(neighborPixelCoord), 0).r;
             vec2 neighborUV = (vec2(neighborPixelCoord) + 0.5) / vec2(screenSize);
             vec3 neighborWorldPos = GetWorldPos(neighborUV, neighborDepth);
-            vec3 neighborNormal = texelFetch(gNormalTexture, ivec2(neighborPixelCoord), 0).xyz;
+            vec3 neighborNormal = DecodeOctNormal(texelFetch(gNormalTexture, ivec2(neighborPixelCoord), 0).rg);
 
             // w_p: |N * (P_target - P_neighbor)|
             float planeDistance = abs(dot(pixelNormal, pixelWorldPos - neighborWorldPos));
@@ -121,7 +136,7 @@ void main() {
         }
     }
 
-    if (totalWeight < 0.1) {
+    if (totalWeight < 0.1 && outProbes.count < uPushConstants.maxProbes) {
         uint probeId = atomicAdd(outProbes.count, 1u);
         if (probeId < uPushConstants.maxProbes) {
             outProbes.probeCoords[probeId] = pixelCoord;

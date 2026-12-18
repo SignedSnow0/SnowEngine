@@ -45,6 +45,8 @@ public:
 
     virtual u32 GetCurrentFrameIndex() const = 0;
 
+    virtual void WaitForFrame(u32 frameIndex = 0) = 0;
+    virtual b8 IsFrameComplete(u32 frameIndex = 0) const = 0;
     virtual void Begin(u32 index = 0) = 0;
     virtual void End() = 0;
 

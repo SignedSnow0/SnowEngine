@@ -22,7 +22,7 @@ public sealed partial class SceneEntityItem : ObservableObject
     public SceneEntityItem(
         uint entityId,
         string name,
-        SnowEngineComponentFlags components,
+        SnowEngineComponent components,
         bool isVisible,
         int depth,
         bool isRoot = false,
@@ -42,7 +42,7 @@ public sealed partial class SceneEntityItem : ObservableObject
     }
 
     public uint EntityId { get; }
-    public SnowEngineComponentFlags Components { get; }
+    public SnowEngineComponent Components { get; }
     public int Depth { get; }
     public bool IsRoot { get; }
     public string? BadgeText { get; }
@@ -52,10 +52,10 @@ public sealed partial class SceneEntityItem : ObservableObject
 
     public string EntityType => ResolveEntityType(IsRoot, Components);
     public bool IsSceneRoot => IsRoot;
-    public bool IsLight => !IsRoot && (Components.HasFlag(SnowEngineComponentFlags.DirectionalLight) ||
-                                       Components.HasFlag(SnowEngineComponentFlags.PointLight) ||
-                                       Components.HasFlag(SnowEngineComponentFlags.SpotLight));
-    public bool IsModel => !IsRoot && !IsLight && Components.HasFlag(SnowEngineComponentFlags.Model);
+    public bool IsLight => !IsRoot && (Components.HasFlag(SnowEngineComponent.DirectionalLight) ||
+                                       Components.HasFlag(SnowEngineComponent.PointLight) ||
+                                       Components.HasFlag(SnowEngineComponent.SpotLight));
+    public bool IsModel => !IsRoot && !IsLight && Components.HasFlag(SnowEngineComponent.Model);
     public bool IsGeneric => !IsSceneRoot && !IsLight && !IsModel;
 
     partial void OnIsEntityVisibleChanged(bool value)
@@ -73,14 +73,14 @@ public sealed partial class SceneEntityItem : ObservableObject
         _suppressVisibilityCallback = false;
     }
 
-    private static string ResolveEntityType(bool isRoot, SnowEngineComponentFlags flags)
+    private static string ResolveEntityType(bool isRoot, SnowEngineComponent flags)
     {
         if (isRoot) return "Scene";
-        if (flags.HasFlag(SnowEngineComponentFlags.DirectionalLight)) return "DirectionalLight";
-        if (flags.HasFlag(SnowEngineComponentFlags.PointLight)) return "PointLight";
-        if (flags.HasFlag(SnowEngineComponentFlags.SpotLight)) return "SpotLight";
-        if (flags.HasFlag(SnowEngineComponentFlags.Model)) return "Model";
-        if (flags.HasFlag(SnowEngineComponentFlags.Transform)) return "Entity";
+        if (flags.HasFlag(SnowEngineComponent.DirectionalLight)) return "DirectionalLight";
+        if (flags.HasFlag(SnowEngineComponent.PointLight)) return "PointLight";
+        if (flags.HasFlag(SnowEngineComponent.SpotLight)) return "SpotLight";
+        if (flags.HasFlag(SnowEngineComponent.Model)) return "Model";
+        if (flags.HasFlag(SnowEngineComponent.Transform)) return "Entity";
         return "Empty";
     }
 }
@@ -164,7 +164,7 @@ public sealed partial class SceneHierarchyViewModel : Tool
         var root = new SceneEntityItem(
             uint.MaxValue,
             _activeSceneName,
-            SnowEngineComponentFlags.None,
+            SnowEngineComponent.None,
             isVisible: true,
             depth: 0,
             isRoot: true,
@@ -238,7 +238,7 @@ public sealed partial class SceneHierarchyViewModel : Tool
     public async Task CreateDirectionalLightAsync()
     {
         if (_engine is null) return;
-        var id = await _engine.CreateEntityAsync("Directional Light", SnowEngineComponentType.DirectionalLight);
+        var id = await _engine.CreateEntityAsync("Directional Light", SnowEngineComponent.DirectionalLight);
         if (id.HasValue)
         {
             await RefreshFromEngineAsync(id.Value);
@@ -249,7 +249,7 @@ public sealed partial class SceneHierarchyViewModel : Tool
     public async Task CreatePointLightAsync()
     {
         if (_engine is null) return;
-        var id = await _engine.CreateEntityAsync("Point Light", SnowEngineComponentType.PointLight);
+        var id = await _engine.CreateEntityAsync("Point Light", SnowEngineComponent.PointLight);
         if (id.HasValue)
         {
             await RefreshFromEngineAsync(id.Value);
@@ -260,7 +260,7 @@ public sealed partial class SceneHierarchyViewModel : Tool
     public async Task CreateSpotLightAsync()
     {
         if (_engine is null) return;
-        var id = await _engine.CreateEntityAsync("Spot Light", SnowEngineComponentType.SpotLight);
+        var id = await _engine.CreateEntityAsync("Spot Light", SnowEngineComponent.SpotLight);
         if (id.HasValue)
         {
             await RefreshFromEngineAsync(id.Value);
@@ -303,12 +303,12 @@ public sealed partial class SceneHierarchyViewModel : Tool
     }
 
     [RelayCommand]
-    private async Task AddComponentToSelectedAsync(SnowEngineComponentType componentType)
+    private async Task AddComponentToSelectedAsync(SnowEngineComponent componentType)
     {
         if (_engine is null || SelectedEntity is null || SelectedEntity.IsRoot) return;
         var id = SelectedEntity.EntityId;
 
-        if (componentType == SnowEngineComponentType.Model)
+        if (componentType == SnowEngineComponent.Model)
         {
             if (RequestPickModelManifestAsync is null) return;
             var manifest = await RequestPickModelManifestAsync();

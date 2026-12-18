@@ -14,110 +14,143 @@
   </Design.DataContext>
 
   <UserControl.Resources>
-    <!-- Reusable Material Slot Editor Template -->
+    <!-- Heavy Material Slot Body Template (only realized when expanded) -->
+    <DataTemplate x:Key="MaterialSlotBodyTemplate" x:DataType="vm:MaterialSlotViewModel">
+      <StackPanel Spacing="6" Margin="0,6,0,0">
+        <!-- Material Actions -->
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button Content="Save"
+                  Command="{Binding SaveManifestCommand}"
+                  IsVisible="{Binding CanSaveManifest}"
+                  FontSize="10.5"
+                  Padding="7,2" />
+          <Button Content="Create Instance"
+                  Command="{Binding CreateInstanceCommand}"
+                  IsVisible="{Binding CanCreateInstance}"
+                  FontSize="10.5"
+                  Padding="7,2" />
+          <Button Content="Assign..."
+                  Command="{Binding AssignMaterialCommand}"
+                  IsVisible="{Binding CanAssignMaterial}"
+                  FontSize="10.5"
+                  Padding="7,2" />
+        </StackPanel>
+
+        <!-- Albedo Color -->
+        <Grid ColumnDefinitions="72,18,4,*,3,*,3,*">
+          <TextBlock Grid.Column="0" Text="Albedo" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Width="16" Height="16" CornerRadius="3" Background="{Binding AlbedoSwatchBrush}" BorderBrush="#404050" BorderThickness="1" VerticalAlignment="Center" />
+          <controls:FloatDragBox Grid.Column="3" AxisLabel="R" AxisBrush="{StaticResource EditorAxisXBrush}" Value="{Binding ColorR, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+          <controls:FloatDragBox Grid.Column="5" AxisLabel="G" AxisBrush="{StaticResource EditorAxisYBrush}" Value="{Binding ColorG, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+          <controls:FloatDragBox Grid.Column="7" AxisLabel="B" AxisBrush="{StaticResource EditorAxisZBrush}" Value="{Binding ColorB, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+        </Grid>
+
+        <!-- Metallic & Roughness -->
+        <Grid ColumnDefinitions="72,*,6,72,*">
+          <TextBlock Grid.Column="0" Text="Metallic" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <controls:FloatDragBox Grid.Column="1" Value="{Binding Metallic, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+          <TextBlock Grid.Column="3" Text="Roughness" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <controls:FloatDragBox Grid.Column="4" Value="{Binding Roughness, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+        </Grid>
+
+        <!-- Emissive Color -->
+        <Grid ColumnDefinitions="72,18,4,*,3,*,3,*">
+          <TextBlock Grid.Column="0" Text="Emissive" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Width="16" Height="16" CornerRadius="3" Background="{Binding EmissiveSwatchBrush}" BorderBrush="#404050" BorderThickness="1" VerticalAlignment="Center" />
+          <controls:FloatDragBox Grid.Column="3" AxisLabel="R" AxisBrush="{StaticResource EditorAxisXBrush}" Value="{Binding EmissiveR, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+          <controls:FloatDragBox Grid.Column="5" AxisLabel="G" AxisBrush="{StaticResource EditorAxisYBrush}" Value="{Binding EmissiveG, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+          <controls:FloatDragBox Grid.Column="7" AxisLabel="B" AxisBrush="{StaticResource EditorAxisZBrush}" Value="{Binding EmissiveB, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+        </Grid>
+
+        <!-- Emissive Factor -->
+        <Grid ColumnDefinitions="72,*">
+          <TextBlock Grid.Column="0" Text="Emissive Str" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <controls:FloatDragBox Grid.Column="1" Value="{Binding EmissiveFactor, Mode=TwoWay}" Minimum="0" Step="0.1" FormatString="F2" />
+        </Grid>
+
+        <!-- Bound Textures -->
+        <Expander Header="Textures" IsExpanded="{Binding IsTexturesExpanded, Mode=TwoWay}" Padding="0,4,0,0">
+          <ItemsControl ItemsSource="{Binding Textures}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TextureSlotViewModel">
+                <Grid ColumnDefinitions="68,28,*,Auto,Auto" Margin="0,3">
+                  <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="10.5" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" Width="22" Height="22" CornerRadius="3" Background="#101014" BorderBrush="#282832" BorderThickness="1" ClipToBounds="True">
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                  </Border>
+                  <TextBlock Grid.Column="2" Text="{Binding FileName}" FontSize="10.5" Foreground="{StaticResource EditorTextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" />
+                  <Button Grid.Column="3" Content="..." Command="{Binding PickCommand}" FontSize="10" Padding="5,1" Margin="0,0,3,0" ToolTip.Tip="Pick Texture File" />
+                  <Button Grid.Column="4" Content="×" Command="{Binding ClearCommand}" IsEnabled="{Binding HasTexture}" FontSize="10" Padding="5,1" ToolTip.Tip="Reset to Default Texture" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Expander>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- Reusable Collapsible Material Slot Editor Template -->
     <DataTemplate x:Key="MaterialSlotTemplate" x:DataType="vm:MaterialSlotViewModel">
       <Border Background="{StaticResource EditorPanelAltBrush}"
               BorderBrush="{StaticResource EditorBorderSubtleBrush}"
               BorderThickness="1"
               CornerRadius="4"
-              Padding="8,7"
+              Padding="8,6"
               Margin="0,0,0,6">
-        <StackPanel Spacing="6">
-          <!-- Material Header -->
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" Spacing="1">
-              <TextBlock Text="{Binding HeaderTitle}"
-                         FontSize="11.5"
-                         FontWeight="SemiBold"
-                         Foreground="{StaticResource EditorTextPrimaryBrush}"
-                         TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Subtitle}"
+        <StackPanel Spacing="0">
+          <!-- Lightweight Collapsible Header -->
+          <Button Command="{Binding ToggleExpandedCommand}"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="0"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+              <TextBlock Grid.Column="0"
+                         Text="{Binding ExpandChevron}"
                          FontSize="10"
                          Foreground="{StaticResource EditorTextMutedBrush}"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Border Grid.Column="1"
-                    Background="#232532"
-                    BorderBrush="#35384B"
-                    BorderThickness="1"
-                    CornerRadius="3"
-                    Padding="5,1"
-                    VerticalAlignment="Top">
-              <TextBlock Text="{Binding BadgeText}"
-                         FontSize="9.5"
-                         Foreground="#A8B5D1" />
-            </Border>
-          </Grid>
+                         VerticalAlignment="Center"
+                         Margin="0,0,5,0" />
+              <Border Grid.Column="1"
+                      Width="12"
+                      Height="12"
+                      CornerRadius="2"
+                      Background="{Binding AlbedoSwatchBrush}"
+                      BorderBrush="#404050"
+                      BorderThickness="1"
+                      VerticalAlignment="Center"
+                      Margin="0,0,6,0" />
+              <StackPanel Grid.Column="2" Spacing="1">
+                <TextBlock Text="{Binding HeaderTitle}"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource EditorTextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Subtitle}"
+                           FontSize="10"
+                           Foreground="{StaticResource EditorTextMutedBrush}"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Border Grid.Column="3"
+                      Background="#232532"
+                      BorderBrush="#35384B"
+                      BorderThickness="1"
+                      CornerRadius="3"
+                      Padding="5,1"
+                      Margin="6,0,0,0"
+                      VerticalAlignment="Top">
+                <TextBlock Text="{Binding BadgeText}"
+                           FontSize="9.5"
+                           Foreground="#A8B5D1" />
+              </Border>
+            </Grid>
+          </Button>
 
-          <!-- Material Actions -->
-          <StackPanel Orientation="Horizontal" Spacing="4">
-            <Button Content="Save"
-                    Command="{Binding SaveManifestCommand}"
-                    IsVisible="{Binding CanSaveManifest}"
-                    FontSize="10.5"
-                    Padding="7,2" />
-            <Button Content="Create Instance"
-                    Command="{Binding CreateInstanceCommand}"
-                    IsVisible="{Binding CanCreateInstance}"
-                    FontSize="10.5"
-                    Padding="7,2" />
-            <Button Content="Assign..."
-                    Command="{Binding AssignMaterialCommand}"
-                    IsVisible="{Binding CanAssignMaterial}"
-                    FontSize="10.5"
-                    Padding="7,2" />
-          </StackPanel>
-
-          <!-- Albedo Color -->
-          <Grid ColumnDefinitions="72,18,4,*,3,*,3,*">
-            <TextBlock Grid.Column="0" Text="Albedo" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Width="16" Height="16" CornerRadius="3" Background="{Binding AlbedoSwatchBrush}" BorderBrush="#404050" BorderThickness="1" VerticalAlignment="Center" />
-            <controls:FloatDragBox Grid.Column="3" AxisLabel="R" AxisBrush="{StaticResource EditorAxisXBrush}" Value="{Binding ColorR, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-            <controls:FloatDragBox Grid.Column="5" AxisLabel="G" AxisBrush="{StaticResource EditorAxisYBrush}" Value="{Binding ColorG, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-            <controls:FloatDragBox Grid.Column="7" AxisLabel="B" AxisBrush="{StaticResource EditorAxisZBrush}" Value="{Binding ColorB, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-          </Grid>
-
-          <!-- Metallic & Roughness -->
-          <Grid ColumnDefinitions="72,*,6,72,*">
-            <TextBlock Grid.Column="0" Text="Metallic" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
-            <controls:FloatDragBox Grid.Column="1" Value="{Binding Metallic, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-            <TextBlock Grid.Column="3" Text="Roughness" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
-            <controls:FloatDragBox Grid.Column="4" Value="{Binding Roughness, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-          </Grid>
-
-          <!-- Emissive Color -->
-          <Grid ColumnDefinitions="72,18,4,*,3,*,3,*">
-            <TextBlock Grid.Column="0" Text="Emissive" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Width="16" Height="16" CornerRadius="3" Background="{Binding EmissiveSwatchBrush}" BorderBrush="#404050" BorderThickness="1" VerticalAlignment="Center" />
-            <controls:FloatDragBox Grid.Column="3" AxisLabel="R" AxisBrush="{StaticResource EditorAxisXBrush}" Value="{Binding EmissiveR, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-            <controls:FloatDragBox Grid.Column="5" AxisLabel="G" AxisBrush="{StaticResource EditorAxisYBrush}" Value="{Binding EmissiveG, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-            <controls:FloatDragBox Grid.Column="7" AxisLabel="B" AxisBrush="{StaticResource EditorAxisZBrush}" Value="{Binding EmissiveB, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
-          </Grid>
-
-          <!-- Emissive Factor -->
-          <Grid ColumnDefinitions="72,*">
-            <TextBlock Grid.Column="0" Text="Emissive Str" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
-            <controls:FloatDragBox Grid.Column="1" Value="{Binding EmissiveFactor, Mode=TwoWay}" Minimum="0" Step="0.1" FormatString="F2" />
-          </Grid>
-
-          <!-- Bound Textures -->
-          <Expander Header="Textures" IsExpanded="False" Padding="0,4,0,0">
-            <ItemsControl ItemsSource="{Binding Textures}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:TextureSlotViewModel">
-                  <Grid ColumnDefinitions="68,28,*,Auto,Auto" Margin="0,3">
-                    <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="10.5" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
-                    <Border Grid.Column="1" Width="22" Height="22" CornerRadius="3" Background="#101014" BorderBrush="#282832" BorderThickness="1" ClipToBounds="True">
-                      <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                    </Border>
-                    <TextBlock Grid.Column="2" Text="{Binding FileName}" FontSize="10.5" Foreground="{StaticResource EditorTextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center" />
-                    <Button Grid.Column="3" Content="..." Command="{Binding PickCommand}" FontSize="10" Padding="5,1" Margin="0,0,3,0" ToolTip.Tip="Pick Texture File" />
-                    <Button Grid.Column="4" Content="×" Command="{Binding ClearCommand}" IsEnabled="{Binding HasTexture}" FontSize="10" Padding="5,1" ToolTip.Tip="Reset to Default Texture" />
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Expander>
+          <!-- Deferred Body (null while collapsed so controls are not created until expanded) -->
+          <ContentControl Content="{Binding ExpandedSlot}"
+                          ContentTemplate="{StaticResource MaterialSlotBodyTemplate}"
+                          IsVisible="{Binding IsExpanded}" />
         </StackPanel>
       </Border>
     </DataTemplate>
@@ -235,7 +268,7 @@
             <Grid ColumnDefinitions="*,Auto,Auto">
               <TextBlock Grid.Column="0" Text="Transform" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" />
               <Button Grid.Column="1" Content="Reset" Command="{Binding ResetTransformCommand}" FontSize="10" Padding="5,1" Margin="0,0,4,0" />
-              <Button Grid.Column="2" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.Transform}" FontSize="10" Padding="5,1" ToolTip.Tip="Remove Transform Component" />
+              <Button Grid.Column="2" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Transform}" FontSize="10" Padding="5,1" ToolTip.Tip="Remove Transform Component" />
             </Grid>
           </Expander.Header>
 
@@ -264,7 +297,7 @@
           <Expander.Header>
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="Model" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.Model}" FontSize="10" Padding="5,1" ToolTip.Tip="Remove Model Component" />
+              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Model}" FontSize="10" Padding="5,1" ToolTip.Tip="Remove Model Component" />
             </Grid>
           </Expander.Header>
 
@@ -279,9 +312,18 @@
               <Button Content="Reimport" Command="{Binding ReimportModelCommand}" FontSize="11" Padding="8,3" />
             </StackPanel>
 
-            <Expander Header="Materials" IsExpanded="True" Padding="0,4,0,0">
-              <ItemsControl ItemsSource="{Binding MaterialSlots}"
-                            ItemTemplate="{StaticResource MaterialSlotTemplate}" />
+            <Expander Header="{Binding MaterialsHeaderText}" IsExpanded="True" Padding="0,4,0,0">
+              <StackPanel Spacing="4">
+                <ItemsControl ItemsSource="{Binding MaterialSlots}"
+                              ItemTemplate="{StaticResource MaterialSlotTemplate}" />
+                <Button Content="{Binding ShowAllMaterialsButtonText}"
+                        Command="{Binding ShowAllMaterialsCommand}"
+                        IsVisible="{Binding HasHiddenMaterialSlots}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        FontSize="10.5"
+                        Padding="6,4" />
+              </StackPanel>
             </Expander>
           </StackPanel>
         </Expander>
@@ -293,7 +335,7 @@
           <Expander.Header>
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="Directional Light" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.DirectionalLight}" FontSize="10" Padding="5,1" />
+              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.DirectionalLight}" FontSize="10" Padding="5,1" />
             </Grid>
           </Expander.Header>
 
@@ -320,7 +362,7 @@
           <Expander.Header>
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="Point Light" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.PointLight}" FontSize="10" Padding="5,1" />
+              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.PointLight}" FontSize="10" Padding="5,1" />
             </Grid>
           </Expander.Header>
 
@@ -354,7 +396,7 @@
           <Expander.Header>
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="Spot Light" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EditorTextPrimaryBrush}" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.SpotLight}" FontSize="10" Padding="5,1" />
+              <Button Grid.Column="1" Content="×" Command="{Binding RemoveComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.SpotLight}" FontSize="10" Padding="5,1" />
             </Grid>
           </Expander.Header>
 
@@ -399,12 +441,12 @@
                   Padding="8,5">
             <Button.Flyout>
               <MenuFlyout Placement="Bottom">
-                <MenuItem Header="Transform" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.Transform}" IsEnabled="{Binding CanAddTransform}" />
-                <MenuItem Header="Model..." Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.Model}" IsEnabled="{Binding CanAddModel}" />
+                <MenuItem Header="Transform" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Transform}" IsEnabled="{Binding CanAddTransform}" />
+                <MenuItem Header="Model..." Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Model}" IsEnabled="{Binding CanAddModel}" />
                 <Separator />
-                <MenuItem Header="Directional Light" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.DirectionalLight}" IsEnabled="{Binding CanAddDirectionalLight}" />
-                <MenuItem Header="Point Light" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.PointLight}" IsEnabled="{Binding CanAddPointLight}" />
-                <MenuItem Header="Spot Light" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponentType.SpotLight}" IsEnabled="{Binding CanAddSpotLight}" />
+                <MenuItem Header="Directional Light" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.DirectionalLight}" IsEnabled="{Binding CanAddDirectionalLight}" />
+                <MenuItem Header="Point Light" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.PointLight}" IsEnabled="{Binding CanAddPointLight}" />
+                <MenuItem Header="Spot Light" Command="{Binding AddComponentCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.SpotLight}" IsEnabled="{Binding CanAddSpotLight}" />
               </MenuFlyout>
             </Button.Flyout>
           </Button>

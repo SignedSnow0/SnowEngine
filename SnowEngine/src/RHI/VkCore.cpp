@@ -8,8 +8,13 @@
 #include <vk_mem_alloc.h>
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <set>
+
+#include "Core/EnginePaths.h"
+#include "Core/FileUtils.h"
 
 namespace SnowEngine::Vulkan {
 static VKAPI_ATTR VkBool32 VKAPI_CALL
@@ -79,14 +84,36 @@ VkCore::VkCore(b8 enableValidation) {
 
     CreateInstantCommandBuffer();
     CreateAllocator(apiVersion);
+    CreatePipelineCache();
+    SetFrameCount(2);
 }
 
 VkCore::~VkCore() {
+    if (mDevice != VK_NULL_HANDLE) {
+        vkDeviceWaitIdle(mDevice);
+    }
+    FlushAllDeletions();
+
+    if (mDevice != VK_NULL_HANDLE && mPipelineCache != VK_NULL_HANDLE) {
+        SavePipelineCache();
+        vkDestroyPipelineCache(mDevice, mPipelineCache, nullptr);
+        mPipelineCache = VK_NULL_HANDLE;
+    }
+
     if (mAllocator != nullptr) {
         vmaDestroyAllocator(mAllocator);
     }
 
     if (mDevice != VK_NULL_HANDLE) {
+        {
+            std::lock_guard<std::mutex> lock(mSamplerCacheMutex);
+            for (const auto &[_, sampler] : mSamplerCache) {
+                if (sampler != VK_NULL_HANDLE) {
+                    vkDestroySampler(mDevice, sampler, nullptr);
+                }
+            }
+            mSamplerCache.clear();
+        }
         if (mInstantCommandPool != VK_NULL_HANDLE) {
             vkDestroyCommandPool(mDevice, mInstantCommandPool, nullptr);
         }
@@ -102,10 +129,214 @@ VkCore::~VkCore() {
     }
 }
 
-void VkCore::WaitIdle() const {
+void VkCore::WaitIdle() {
     if (mDevice != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(mDevice);
     }
+    FlushAllDeletions();
+}
+
+void VkCore::Submit(::VkCommandBuffer commandBuffer, VkFence fence) {
+    if (mGraphicsQueue.Handle == VK_NULL_HANDLE) {
+        return;
+    }
+
+    if (fence != VK_NULL_HANDLE) {
+        VK_CHECK(vkResetFences(mDevice, 1, &fence));
+    }
+
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &commandBuffer;
+
+    VK_CHECK(vkQueueSubmit(mGraphicsQueue.Handle, 1, &submitInfo, fence));
+}
+
+void VkCore::SetFrameCount(u32 frameCount) {
+    std::lock_guard<std::mutex> lock(mDeletionMutex);
+    mFrameCount = std::max(1u, frameCount);
+}
+
+void VkCore::EnqueueDeletion(u32 frameIndex, std::function<void()> fn) {
+    (void)frameIndex;
+    if (!fn) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mDeletionMutex);
+    // Defer destruction until at least mFrameCount frames have completed so
+    // every frame currently in flight finishes reading shared resources first.
+    mPendingDeletions.push_back(DeferredDeletion{
+        .RetireTick = mCompletedFrameTick + static_cast<u64>(mFrameCount),
+        .Fn = std::move(fn),
+    });
+}
+
+void VkCore::FlushDeletions(u32 frameIndex) {
+    (void)frameIndex;
+    std::vector<std::function<void()>> ready;
+    {
+        std::lock_guard<std::mutex> lock(mDeletionMutex);
+        ++mCompletedFrameTick;
+        size_t writeIdx = 0;
+        for (size_t i = 0; i < mPendingDeletions.size(); ++i) {
+            if (mPendingDeletions[i].RetireTick <= mCompletedFrameTick) {
+                ready.push_back(std::move(mPendingDeletions[i].Fn));
+            } else {
+                if (writeIdx != i) {
+                    mPendingDeletions[writeIdx] =
+                        std::move(mPendingDeletions[i]);
+                }
+                ++writeIdx;
+            }
+        }
+        mPendingDeletions.resize(writeIdx);
+    }
+    for (auto &fn : ready) {
+        if (fn) {
+            fn();
+        }
+    }
+}
+
+void VkCore::FlushAllDeletions() {
+    // Loop until empty so cascading deletions enqueued by destructors are also
+    // drained before vmaDestroyAllocator / vkDestroyDevice.
+    while (true) {
+        std::vector<std::function<void()>> pending;
+        {
+            std::lock_guard<std::mutex> lock(mDeletionMutex);
+            if (mPendingDeletions.empty()) {
+                break;
+            }
+            pending.reserve(mPendingDeletions.size());
+            for (auto &entry : mPendingDeletions) {
+                pending.push_back(std::move(entry.Fn));
+            }
+            mPendingDeletions.clear();
+        }
+        for (auto &fn : pending) {
+            if (fn) {
+                fn();
+            }
+        }
+    }
+}
+
+VkSampler VkCore::GetOrCreateSampler(VkSamplerAddressMode addressMode,
+                                     VkFilter filterMode,
+                                     VkBorderColor borderColor,
+                                     VkCompareOp compareOp) {
+    const u64 key =
+        (static_cast<u64>(static_cast<u32>(addressMode)) & 0xFFFFull) |
+        ((static_cast<u64>(static_cast<u32>(filterMode)) & 0xFFFFull) << 16) |
+        ((static_cast<u64>(static_cast<u32>(borderColor)) & 0xFFFFull) << 32) |
+        ((static_cast<u64>(static_cast<u32>(compareOp)) & 0xFFFFull) << 48);
+
+    {
+        std::lock_guard<std::mutex> lock(mSamplerCacheMutex);
+        if (auto it = mSamplerCache.find(key); it != mSamplerCache.end()) {
+            return it->second;
+        }
+    }
+
+    const VkSamplerMipmapMode mipmapMode = filterMode == VK_FILTER_NEAREST
+                                               ? VK_SAMPLER_MIPMAP_MODE_NEAREST
+                                               : VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    VkSamplerCreateInfo samplerInfo{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = filterMode,
+        .minFilter = filterMode,
+        .mipmapMode = mipmapMode,
+        .addressModeU = addressMode,
+        .addressModeV = addressMode,
+        .addressModeW = addressMode,
+        .mipLodBias = 0.0f,
+        .anisotropyEnable = VK_FALSE,
+        .compareEnable = compareOp == VK_COMPARE_OP_NEVER ? VK_FALSE : VK_TRUE,
+        .compareOp = compareOp,
+        .minLod = 0.0f,
+        .maxLod = VK_LOD_CLAMP_NONE,
+        .borderColor = borderColor,
+        .unnormalizedCoordinates = VK_FALSE,
+    };
+
+    VkSampler sampler = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateSampler(mDevice, &samplerInfo, nullptr, &sampler));
+    if (sampler == VK_NULL_HANDLE) {
+        return VK_NULL_HANDLE;
+    }
+
+    std::lock_guard<std::mutex> lock(mSamplerCacheMutex);
+    auto [it, inserted] = mSamplerCache.emplace(key, sampler);
+    if (!inserted) {
+        vkDestroySampler(mDevice, sampler, nullptr);
+        return it->second;
+    }
+    return sampler;
+}
+
+void VkCore::CreatePipelineCache() {
+    std::vector<u8> initialData;
+    const std::filesystem::path cachePath =
+        EnginePaths::Resolve("cache://pipeline_cache.bin");
+    std::error_code ec;
+    if (std::filesystem::exists(cachePath, ec)) {
+        std::ifstream file(cachePath, std::ios::binary | std::ios::ate);
+        if (file.is_open()) {
+            const std::streamsize size = file.tellg();
+            if (size > 0) {
+                initialData.resize(static_cast<size_t>(size));
+                file.seekg(0, std::ios::beg);
+                if (!file.read(reinterpret_cast<char *>(initialData.data()),
+                               size)) {
+                    initialData.clear();
+                }
+            }
+        }
+    }
+
+    VkPipelineCacheCreateInfo cacheInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+        .initialDataSize = initialData.size(),
+        .pInitialData = initialData.empty() ? nullptr : initialData.data(),
+    };
+
+    VkResult result = vkCreatePipelineCache(mDevice, &cacheInfo, nullptr,
+                                            &mPipelineCache);
+    if (result != VK_SUCCESS && !initialData.empty()) {
+        cacheInfo.initialDataSize = 0;
+        cacheInfo.pInitialData = nullptr;
+        VK_CHECK(vkCreatePipelineCache(mDevice, &cacheInfo, nullptr,
+                                       &mPipelineCache));
+    } else {
+        VK_CHECK(result);
+    }
+}
+
+void VkCore::SavePipelineCache() const {
+    if (mDevice == VK_NULL_HANDLE || mPipelineCache == VK_NULL_HANDLE) {
+        return;
+    }
+
+    size_t dataSize = 0;
+    if (vkGetPipelineCacheData(mDevice, mPipelineCache, &dataSize, nullptr) !=
+            VK_SUCCESS ||
+        dataSize == 0) {
+        return;
+    }
+
+    std::vector<u8> data(dataSize);
+    if (vkGetPipelineCacheData(mDevice, mPipelineCache, &dataSize,
+                               data.data()) != VK_SUCCESS) {
+        return;
+    }
+
+    const std::filesystem::path cachePath =
+        EnginePaths::Resolve("cache://pipeline_cache.bin");
+    std::error_code ec;
+    std::filesystem::create_directories(cachePath.parent_path(), ec);
+    WriteFileAtomic(cachePath, data.data(), dataSize);
 }
 
 void VkCore::SubmitAndWait(::VkCommandBuffer commandBuffer) {
@@ -124,6 +355,8 @@ void VkCore::SubmitAndWait(::VkCommandBuffer commandBuffer) {
 }
 
 void VkCore::SubmitInstantCommand(std::function<void(VkCommandBuffer)> fn) {
+    std::lock_guard<std::mutex> lock(mInstantCommandMutex);
+
     VkCommandBufferBeginInfo beginInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
@@ -241,6 +474,7 @@ void VkCore::PickPhysicalDevice(
     std::vector<VkPhysicalDevice> devices(deviceCount);
     vkEnumeratePhysicalDevices(mInstance, &deviceCount, devices.data());
 
+    i32 bestScore = -1;
     for (const auto &device : devices) {
         if (!AreExtensionsSupported(device, requiredExtensions)) {
             continue;
@@ -259,10 +493,30 @@ void VkCore::PickPhysicalDevice(
             continue;
         }
 
-        mGraphicsQueue.Index = graphicsFamilyIndex;
-        mComputeQueue.Index = computeFamilyIndex;
-        mPhysicalDevice = device;
-        break;
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(device, &props);
+        i32 score = 0;
+        switch (props.deviceType) {
+        case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+            score = 1000;
+            break;
+        case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+            score = 100;
+            break;
+        case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:
+            score = 50;
+            break;
+        default:
+            score = 10;
+            break;
+        }
+
+        if (score > bestScore) {
+            bestScore = score;
+            mGraphicsQueue.Index = graphicsFamilyIndex;
+            mComputeQueue.Index = computeFamilyIndex;
+            mPhysicalDevice = device;
+        }
     }
 
     if (mPhysicalDevice == VK_NULL_HANDLE) {
@@ -277,9 +531,8 @@ void VkCore::CreateLogicalDevice(
                                          mComputeQueue.Index};
 
     std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
+    const f32 queuePriority = 1.0f;
     for (u32 queueFamily : uniqueQueueFamilies) {
-        f32 queuePriority = 1.0f;
-
         VkDeviceQueueCreateInfo queueCreateInfo{
             .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
             .queueFamilyIndex = queueFamily,
@@ -371,6 +624,7 @@ void VkCore::CreateLogicalDevice(
             {
                 .multiDrawIndirect = VK_TRUE,
                 .drawIndirectFirstInstance = VK_TRUE,
+                .depthClamp = VK_TRUE,
             },
     };
 
@@ -551,6 +805,7 @@ b8 VkCore::AreFeaturesSupported(VkPhysicalDevice device) {
     valid &= rayTracingPositionFetchFeatures.rayTracingPositionFetch == VK_TRUE;
     valid &= requiredFeatures.features.multiDrawIndirect == VK_TRUE;
     valid &= requiredFeatures.features.drawIndirectFirstInstance == VK_TRUE;
+    valid &= requiredFeatures.features.depthClamp == VK_TRUE;
 
     return valid;
 }

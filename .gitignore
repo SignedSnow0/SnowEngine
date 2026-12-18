@@ -15,3 +15,4 @@ SnowEngine.log
 compile_commands.json
 .cache
 graphify-out/
+SnowEngine/cache/

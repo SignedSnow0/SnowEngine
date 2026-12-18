@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <sstream>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <assimp/Importer.hpp>
 #include <assimp/material.h>
@@ -27,11 +28,15 @@ struct TextureSlot {
     const char *Binding;
 };
 
-constexpr std::array<TextureSlot, 5> kTextureSlots = {{
+constexpr std::array<TextureSlot, 9> kTextureSlots = {{
+    {aiTextureType_BASE_COLOR, "uAlbedoMap"},
     {aiTextureType_DIFFUSE, "uAlbedoMap"},
     {aiTextureType_NORMALS, "uNormalMap"},
     {aiTextureType_GLTF_METALLIC_ROUGHNESS, "uMetallicRoughnessMap"},
+    {aiTextureType_METALNESS, "uMetallicRoughnessMap"},
+    {aiTextureType_DIFFUSE_ROUGHNESS, "uMetallicRoughnessMap"},
     {aiTextureType_AMBIENT_OCCLUSION, "uAmbientOcclusionMap"},
+    {aiTextureType_LIGHTMAP, "uAmbientOcclusionMap"},
     {aiTextureType_EMISSIVE, "uEmissionMap"},
 }};
 
@@ -95,37 +100,221 @@ std::filesystem::path MakeUniqueDirectory(
     return desiredPath;
 }
 
-b8 CopyDirectoryRecursive(const std::filesystem::path &source,
-                          const std::filesystem::path &destination,
+std::string TrimWhitespace(const std::string &value) {
+    const size_t first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+        return {};
+    }
+    const size_t last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+
+b8 CopyRelativeDependency(const std::filesystem::path &baseDir,
+                          const std::filesystem::path &destRoot,
+                          const std::string &rawRelPath,
+                          std::unordered_set<std::string> &copiedSet,
                           std::string &error) {
+    std::string cleaned = TrimWhitespace(rawRelPath);
+    if (cleaned.empty() || cleaned.rfind("data:", 0) == 0 ||
+        cleaned.rfind("http://", 0) == 0 || cleaned.rfind("https://", 0) == 0) {
+        return true;
+    }
+    if (cleaned.rfind("file://", 0) == 0) {
+        cleaned = cleaned.substr(7);
+    }
+    if (cleaned.size() >= 2 && cleaned.front() == '"' &&
+        cleaned.back() == '"') {
+        cleaned = cleaned.substr(1, cleaned.size() - 2);
+    }
+    std::replace(cleaned.begin(), cleaned.end(), '\\', '/');
+
+    std::filesystem::path relPath(cleaned);
+    if (relPath.is_absolute()) {
+        return true;
+    }
+    relPath = relPath.lexically_normal();
+    // Do not traverse outside the source folder into unrelated directories.
+    if (relPath.empty() || *relPath.begin() == "..") {
+        return true;
+    }
+
     std::error_code ec;
-    for (const auto &entry :
-         std::filesystem::recursive_directory_iterator(source, ec)) {
-        if (ec) {
-            error = "Failed to enumerate source directory: " + ec.message();
+    const std::filesystem::path srcFile = (baseDir / relPath).lexically_normal();
+    if (!std::filesystem::is_regular_file(srcFile, ec)) {
+        return true;
+    }
+
+    const std::string key = relPath.generic_string();
+    if (!copiedSet.insert(key).second) {
+        return true;
+    }
+
+    const std::filesystem::path target = destRoot / relPath;
+    std::filesystem::create_directories(target.parent_path(), ec);
+    if (ec) {
+        error = "Failed to create directory " +
+                target.parent_path().string() + ": " + ec.message();
+        return false;
+    }
+    std::filesystem::copy_file(
+        srcFile, target, std::filesystem::copy_options::overwrite_existing, ec);
+    if (ec) {
+        error = "Failed to copy companion file " + srcFile.string() + ": " +
+                ec.message();
+        return false;
+    }
+    return true;
+}
+
+b8 CopyGltfCompanions(const std::filesystem::path &sourcePath,
+                      const std::filesystem::path &sourceDirectory,
+                      std::string &error) {
+    std::ifstream in(sourcePath, std::ios::binary);
+    if (!in.is_open()) {
+        return true;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const std::string content = ss.str();
+
+    std::unordered_set<std::string> copied;
+    size_t pos = 0;
+    while ((pos = content.find("\"uri\"", pos)) != std::string::npos) {
+        pos += 5;
+        const size_t colon = content.find(':', pos);
+        if (colon == std::string::npos) {
+            break;
+        }
+        const size_t openQuote = content.find('"', colon + 1);
+        if (openQuote == std::string::npos) {
+            break;
+        }
+        size_t closeQuote = openQuote + 1;
+        while (closeQuote < content.size()) {
+            if (content[closeQuote] == '\\') {
+                closeQuote += 2;
+                continue;
+            }
+            if (content[closeQuote] == '"') {
+                break;
+            }
+            ++closeQuote;
+        }
+        if (closeQuote >= content.size()) {
+            break;
+        }
+        const std::string uri =
+            content.substr(openQuote + 1, closeQuote - openQuote - 1);
+        if (!CopyRelativeDependency(sourcePath.parent_path(), sourceDirectory,
+                                    uri, copied, error)) {
             return false;
         }
-        if (!entry.is_regular_file()) {
+        pos = closeQuote + 1;
+    }
+    return true;
+}
+
+b8 CopyMtlTextures(const std::filesystem::path &mtlPath,
+                   const std::filesystem::path &baseDir,
+                   const std::filesystem::path &sourceDirectory,
+                   std::unordered_set<std::string> &copied,
+                   std::string &error) {
+    std::ifstream in(mtlPath);
+    if (!in.is_open()) {
+        return true;
+    }
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::string trimmed = TrimWhitespace(line);
+        if (trimmed.empty() || trimmed[0] == '#') {
             continue;
         }
+        std::istringstream iss(trimmed);
+        std::string keyword;
+        iss >> keyword;
+        std::transform(
+            keyword.begin(), keyword.end(), keyword.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (keyword.rfind("map_", 0) == 0 || keyword == "bump" ||
+            keyword == "disp" || keyword == "decal" || keyword == "refl" ||
+            keyword == "norm") {
+            // Skip MTL texture options (e.g. -bm 1.0, -o u v w) and grab the
+            // trailing filename token.
+            std::string token;
+            std::string lastToken;
+            while (iss >> token) {
+                lastToken = token;
+            }
+            if (!lastToken.empty()) {
+                const std::filesystem::path relToBase =
+                    (mtlPath.parent_path() / lastToken)
+                        .lexically_relative(baseDir);
+                if (!CopyRelativeDependency(baseDir, sourceDirectory,
+                                            relToBase.generic_string(), copied,
+                                            error)) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
 
-        const std::filesystem::path relative =
-            std::filesystem::relative(entry.path(), source, ec);
-        if (ec) {
-            error = "Failed to compute source-relative path: " + ec.message();
+b8 CopyObjCompanions(const std::filesystem::path &sourcePath,
+                     const std::filesystem::path &sourceDirectory,
+                     std::string &error) {
+    std::ifstream in(sourcePath);
+    if (!in.is_open()) {
+        return true;
+    }
+    std::unordered_set<std::string> copied;
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::string trimmed = TrimWhitespace(line);
+        if (trimmed.size() > 7 && trimmed.rfind("mtllib", 0) == 0 &&
+            (trimmed[6] == ' ' || trimmed[6] == '\t')) {
+            const std::string mtlRel = TrimWhitespace(trimmed.substr(7));
+            if (!CopyRelativeDependency(sourcePath.parent_path(),
+                                        sourceDirectory, mtlRel, copied,
+                                        error)) {
+                return false;
+            }
+            const std::filesystem::path mtlAbs =
+                (sourcePath.parent_path() / mtlRel).lexically_normal();
+            if (!CopyMtlTextures(mtlAbs, sourcePath.parent_path(),
+                                 sourceDirectory, copied, error)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+b8 CopyDaeCompanions(const std::filesystem::path &sourcePath,
+                     const std::filesystem::path &sourceDirectory,
+                     std::string &error) {
+    std::ifstream in(sourcePath, std::ios::binary);
+    if (!in.is_open()) {
+        return true;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const std::string content = ss.str();
+
+    std::unordered_set<std::string> copied;
+    size_t pos = 0;
+    while ((pos = content.find("<init_from>", pos)) != std::string::npos) {
+        pos += 11;
+        const size_t end = content.find("</init_from>", pos);
+        if (end == std::string::npos) {
+            break;
+        }
+        const std::string ref = content.substr(pos, end - pos);
+        if (!CopyRelativeDependency(sourcePath.parent_path(), sourceDirectory,
+                                    ref, copied, error)) {
             return false;
         }
-
-        const std::filesystem::path target = destination / relative;
-        std::filesystem::create_directories(target.parent_path(), ec);
-        std::filesystem::copy_file(entry.path(), target,
-                                   std::filesystem::copy_options::overwrite_existing,
-                                   ec);
-        if (ec) {
-            error = "Failed to copy source file " + entry.path().string() +
-                    ": " + ec.message();
-            return false;
-        }
+        pos = end + 12;
     }
     return true;
 }
@@ -134,18 +323,30 @@ std::filesystem::path CopySourceIntoProject(
     const std::filesystem::path &sourcePath,
     const std::filesystem::path &modelDirectory, std::string &error) {
     const std::filesystem::path sourceDirectory = modelDirectory / "Source";
-    std::filesystem::create_directories(sourceDirectory);
     std::error_code ec;
+    std::filesystem::create_directories(sourceDirectory, ec);
+    if (ec) {
+        error = "Failed to create source directory: " + ec.message();
+        return {};
+    }
 
     std::string extension = sourcePath.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
-    // Multi-file formats reference buffers and texture files relative to the
-    // source. Copy the whole directory so the copied model stays loadable.
-    if (extension == ".gltf" || extension == ".obj" || extension == ".dae") {
-        if (!CopyDirectoryRecursive(sourcePath.parent_path(), sourceDirectory,
-                                    error)) {
+    // Multi-file formats reference companion buffers/materials/textures
+    // relative to the source file. Copy only those referenced companions rather
+    // than sweeping unrelated files from the parent folder (e.g. Downloads).
+    if (extension == ".gltf") {
+        if (!CopyGltfCompanions(sourcePath, sourceDirectory, error)) {
+            return {};
+        }
+    } else if (extension == ".obj") {
+        if (!CopyObjCompanions(sourcePath, sourceDirectory, error)) {
+            return {};
+        }
+    } else if (extension == ".dae") {
+        if (!CopyDaeCompanions(sourcePath, sourceDirectory, error)) {
             return {};
         }
     }
@@ -333,13 +534,18 @@ std::filesystem::path CreateMaterialManifest(
     manifest.ManifestPath = manifestPath;
     ReadAssimpMaterialSettings(sourceMaterial, manifest.Settings);
 
+    std::unordered_set<std::string> boundSlots;
     for (const TextureSlot &slot : kTextureSlots) {
+        if (boundSlots.contains(slot.Binding)) {
+            continue;
+        }
         const std::filesystem::path texturePath = ResolveTexture(
             scene, sourceMaterial, slot.Type, sourceName, slot.Binding,
             sourceDirectory, textureDirectory, textureCache, error);
         if (texturePath.empty()) {
             continue;
         }
+        boundSlots.insert(slot.Binding);
         manifest.Textures.push_back(
             {slot.Binding, RelativeAssetPath(manifestPath, texturePath)});
     }
@@ -417,8 +623,12 @@ void CollectBindings(const aiScene *scene, const aiNode *node,
         GeneratedBinding binding;
         binding.Binding.Node = path;
         binding.Binding.Mesh = meshIndex;
+        const aiMaterial *sourceMaterial =
+            materialIndex < scene->mNumMaterials
+                ? scene->mMaterials[materialIndex]
+                : nullptr;
         binding.Binding.SourceMaterial =
-            MaterialName(scene->mMaterials[materialIndex], materialIndex);
+            MaterialName(sourceMaterial, materialIndex);
 
         const std::string slotKey =
             path + "|" + std::to_string(meshIndex);

@@ -13,6 +13,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     private const uint DefaultInitialWidth = 1280u;
     private const uint DefaultInitialHeight = 720u;
     private const uint DefaultFramesInFlight = 2u;
+    private const double TargetFrameIntervalMs = 1000.0 / 120.0;
 
     private readonly record struct QueuedCommand(Action<IntPtr> Action, bool RequestRedrawIfPaused);
 
@@ -22,6 +23,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     private readonly object _stateLock = new();
     private readonly object _resizeLock = new();
     private readonly object _leaseLock = new();
+    private readonly object _commandLock = new();
     private readonly ManualResetEventSlim _noActiveLeasesEvent = new(initialState: true);
     private readonly CancellationTokenSource _cts = new();
 
@@ -32,8 +34,10 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     private Thread? _renderThread;
     private IntPtr _engineHandle;
     private bool _acceptingLeases;
+    private bool _acceptingCommands = true;
     private int _activeLeases;
-    private bool _disposed;
+    private int _renderDocCaptureRequested;
+    private volatile bool _disposed;
 
     private uint _requestedWidth = DefaultInitialWidth;
     private uint _requestedHeight = DefaultInitialHeight;
@@ -91,6 +95,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
     }
 
     public bool IsPaused => _isPaused;
+    public bool IsRenderDocAvailable => RenderDocCapture.IsAvailable;
     public CameraMatricesDto? LatestCameraMatrices => _latestCameraMatrices;
 
     public event Action? FrameReady;
@@ -171,43 +176,60 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
     }
 
-    public void PostCommand(Action<IntPtr> action, bool requestRedrawIfPaused = true)
+    public void RequestRenderDocCapture()
     {
-        if (_disposed || _cts.IsCancellationRequested)
+        if (!RenderDocCapture.IsAvailable)
         {
             return;
         }
 
-        _commandQueue.Enqueue(new QueuedCommand(action, requestRedrawIfPaused));
+        Interlocked.Exchange(ref _renderDocCaptureRequested, 1);
         _commandSignal.Set();
+    }
+
+    public void PostCommand(Action<IntPtr> action, bool requestRedrawIfPaused = true)
+    {
+        lock (_commandLock)
+        {
+            if (!_acceptingCommands || _disposed || _cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _commandQueue.Enqueue(new QueuedCommand(action, requestRedrawIfPaused));
+            _commandSignal.Set();
+        }
     }
 
     public Task<T> InvokeAsync<T>(Func<IntPtr, T> func, bool requestRedrawIfPaused = false)
     {
-        if (_disposed || _cts.IsCancellationRequested)
-        {
-            return Task.FromCanceled<T>(new CancellationToken(canceled: true));
-        }
-
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _commandQueue.Enqueue(new QueuedCommand(handle =>
+        lock (_commandLock)
         {
-            if (handle == IntPtr.Zero)
+            if (!_acceptingCommands || _disposed || _cts.IsCancellationRequested)
             {
-                tcs.TrySetException(new InvalidOperationException("SnowEngine is not initialized."));
-                return;
+                return Task.FromCanceled<T>(new CancellationToken(canceled: true));
             }
 
-            try
+            _commandQueue.Enqueue(new QueuedCommand(handle =>
             {
-                tcs.TrySetResult(func(handle));
-            }
-            catch (Exception ex)
-            {
-                tcs.TrySetException(ex);
-            }
-        }, requestRedrawIfPaused));
-        _commandSignal.Set();
+                if (handle == IntPtr.Zero)
+                {
+                    tcs.TrySetException(new InvalidOperationException("SnowEngine is not initialized."));
+                    return;
+                }
+
+                try
+                {
+                    tcs.TrySetResult(func(handle));
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            }, requestRedrawIfPaused));
+            _commandSignal.Set();
+        }
 
         return tcs.Task;
     }
@@ -270,7 +292,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         {
             if (handle != IntPtr.Zero)
             {
-                SnowEngineApi.ReleaseFrame(handle, in view);
+                SnowEngineApi.ReleaseFrame(handle, view.LeaseId);
             }
         }
         catch (Exception ex)
@@ -311,24 +333,20 @@ internal sealed class EngineHost : IFrameSource, IDisposable
 
         IntPtr engineHandle = IntPtr.Zero;
         IntPtr assetsRootPtr = IntPtr.Zero;
-        IntPtr cacheRootPtr = IntPtr.Zero;
 
         try
         {
             assetsRootPtr = Marshal.StringToCoTaskMemUTF8(_paths.EngineAssetsRoot);
-            cacheRootPtr = Marshal.StringToCoTaskMemUTF8(_paths.CacheRoot);
 
             var config = new SnowEngineConfig
             {
-                StructSize = (uint)sizeof(SnowEngineConfig),
                 ApiVersion = SnowEngineApi.ApiVersion,
-                EngineAssetsRoot = (byte*)assetsRootPtr,
-                CacheRoot = (byte*)cacheRootPtr,
-                Backend = SnowEngineBackend.Vulkan,
+                EngineAssetsRoot = (sbyte*)assetsRootPtr,
+                Backend = (uint)SnowEngineBackend.Vulkan,
                 FramesInFlight = DefaultFramesInFlight,
                 InitialWidth = currentWidth,
                 InitialHeight = currentHeight,
-                Flags = _enableValidation ? SnowEngineFlags.Validation : SnowEngineFlags.None
+                Flags = _enableValidation ? (uint)SnowEngineEngineFlags.Validation : 0u
             };
 
             var createResult = SnowEngineApi.EngineCreate(in config, out engineHandle);
@@ -366,11 +384,6 @@ internal sealed class EngineHost : IFrameSource, IDisposable
             if (assetsRootPtr != IntPtr.Zero)
             {
                 Marshal.FreeCoTaskMem(assetsRootPtr);
-            }
-
-            if (cacheRootPtr != IntPtr.Zero)
-            {
-                Marshal.FreeCoTaskMem(cacheRootPtr);
             }
         }
 
@@ -436,7 +449,9 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                     }
                 }
 
-                if (_isPaused && !commandRequestedRedraw)
+                bool captureRequested = Interlocked.Exchange(ref _renderDocCaptureRequested, 0) != 0;
+
+                if (_isPaused && !commandRequestedRedraw && !captureRequested)
                 {
                     frameTimer.Restart();
                     _commandSignal.WaitOne(16);
@@ -451,7 +466,26 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                 RefreshCameraMatricesCache(engineHandle);
 
                 var stepStart = Stopwatch.GetTimestamp();
-                var stepResult = SnowEngineApi.Step(engineHandle, dtSeconds);
+                var captureStarted = captureRequested && RenderDocCapture.BeginCapture();
+                SnowEngineResult stepResult;
+                if (captureStarted)
+                {
+                    try
+                    {
+                        stepResult = SnowEngineApi.Step(engineHandle, dtSeconds);
+                    }
+                    finally
+                    {
+                        var captureEnded = RenderDocCapture.EndCapture();
+                        EmitLog(captureEnded
+                            ? "[Editor] RenderDoc frame capture saved."
+                            : "[Editor] RenderDoc frame capture failed.");
+                    }
+                }
+                else
+                {
+                    stepResult = SnowEngineApi.Step(engineHandle, dtSeconds);
+                }
                 var stepMs = Stopwatch.GetElapsedTime(stepStart).TotalMilliseconds;
 
                 if (stepResult != SnowEngineResult.Ok)
@@ -487,6 +521,12 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                 }
 
                 FrameReady?.Invoke();
+
+                var remainingMs = TargetFrameIntervalMs - stepMs;
+                if (remainingMs >= 1.0 && !_cts.IsCancellationRequested && _commandQueue.IsEmpty)
+                {
+                    _commandSignal.WaitOne((int)remainingMs);
+                }
             }
         }
         catch (Exception ex)
@@ -496,6 +536,10 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
         finally
         {
+            lock (_commandLock)
+            {
+                _acceptingCommands = false;
+            }
             DrainPendingCommandsAsFailed();
 
             lock (_leaseLock)
@@ -503,13 +547,23 @@ internal sealed class EngineHost : IFrameSource, IDisposable
                 _acceptingLeases = false;
             }
 
-            _noActiveLeasesEvent.Wait();
+            _noActiveLeasesEvent.Wait(TimeSpan.FromSeconds(2));
 
             try
             {
-                SnowEngineApi.SetLogCallback(engineHandle, IntPtr.Zero, IntPtr.Zero);
-                SnowEngineApi.EngineDestroy(engineHandle);
-                EmitLog("[Editor] SnowEngine destroyed cleanly.");
+                if (engineHandle != IntPtr.Zero)
+                {
+                    SnowEngineApi.SetLogCallback(engineHandle, IntPtr.Zero, IntPtr.Zero);
+                    var destroyResult = SnowEngineApi.EngineDestroy(engineHandle);
+                    if (destroyResult != SnowEngineResult.Ok)
+                    {
+                        EmitLog($"[Editor] SnowEngine_EngineDestroy returned {destroyResult}.");
+                    }
+                    else
+                    {
+                        EmitLog("[Editor] SnowEngine destroyed cleanly.");
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -573,7 +627,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         }
     }
 
-    private unsafe void RefreshCameraMatricesCache(IntPtr engineHandle)
+    private void RefreshCameraMatricesCache(IntPtr engineHandle)
     {
         if (SnowEngineApi.CameraGetMatrices(engineHandle, out var raw) != SnowEngineResult.Ok)
         {
@@ -586,7 +640,7 @@ internal sealed class EngineHost : IFrameSource, IDisposable
         _latestCameraMatrices = new CameraMatricesDto(view, proj, pos);
     }
 
-    private static unsafe Matrix4x4 FromColumnMajor(float* m)
+    private static Matrix4x4 FromColumnMajor(ReadOnlySpan<float> m)
     {
         // GLM stores column-major (col0 = m[0..3], col1 = m[4..7], col2 = m[8..11], col3 = m[12..15]).
         // System.Numerics.Matrix4x4 uses row-vector multiplication (v * M), so GLM's column-major
@@ -624,25 +678,33 @@ internal sealed class EngineHost : IFrameSource, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_commandLock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _acceptingCommands = false;
+            _cts.Cancel();
+            _commandSignal.Set();
         }
 
-        _disposed = true;
-        _cts.Cancel();
-        _commandSignal.Set();
-
         var thread = _renderThread;
+        bool joined = true;
         if (thread is not null && thread.IsAlive && Thread.CurrentThread != thread)
         {
-            thread.Join(TimeSpan.FromSeconds(5));
+            joined = thread.Join(TimeSpan.FromSeconds(5));
         }
 
         _renderThread = null;
-        _cts.Dispose();
-        _commandSignal.Dispose();
-        _noActiveLeasesEvent.Dispose();
+        if (joined)
+        {
+            _cts.Dispose();
+            _commandSignal.Dispose();
+            _noActiveLeasesEvent.Dispose();
+        }
     }
 
     private void UpdateState(EngineState state, string message)

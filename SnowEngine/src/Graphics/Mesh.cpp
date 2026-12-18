@@ -1,6 +1,7 @@
 #include "Mesh.h"
 
 #include <limits>
+#include <utility>
 #include <meshoptimizer.h>
 
 #include "Graphics/MeshManager.h"
@@ -8,131 +9,190 @@
 
 namespace SnowEngine {
 
-struct MeshletData {
-    std::vector<Meshlet> meshlets;
-    std::vector<MeshletBound> bounds;
-    std::vector<u32> vertices;
-    std::vector<u8> triangles;
-};
-
-MeshletData OptimizeMesh(Vertex *vertices, u32 vertexCount, u32 *indices,
-                         u32 indexCount) {
+PreparedMeshData Mesh::BuildPreparedData(std::vector<Vertex> vertices,
+                                         std::vector<u32> indices) {
     static constexpr u32 MAX_VERTICES = 64;
     static constexpr u32 MAX_TRIANGLES = 124;
-    static constexpr f32 CONE_WEIGHT = 0.0f;
+    static constexpr f32 CONE_WEIGHT = 0.25f;
 
-    u64 maxMeshlets =
+    PreparedMeshData prepared;
+    prepared.Vertices = std::move(vertices);
+    prepared.Indices = std::move(indices);
+
+    const u32 vertexCount = static_cast<u32>(prepared.Vertices.size());
+    const u32 indexCount = static_cast<u32>(prepared.Indices.size());
+    if (vertexCount == 0 || indexCount == 0) {
+        return prepared;
+    }
+
+    // Optimize vertex cache, overdraw, and vertex fetch locality before
+    // building meshlets so both rasterization and RT BLAS traversal benefit.
+    meshopt_optimizeVertexCache(prepared.Indices.data(),
+                                prepared.Indices.data(), indexCount,
+                                vertexCount);
+    meshopt_optimizeOverdraw(prepared.Indices.data(), prepared.Indices.data(),
+                             indexCount,
+                             glm::value_ptr(prepared.Vertices[0].Position),
+                             vertexCount, sizeof(Vertex), 1.05f);
+    meshopt_optimizeVertexFetch(
+        prepared.Vertices.data(), prepared.Indices.data(), indexCount,
+        prepared.Vertices.data(), vertexCount, sizeof(Vertex));
+
+    const u64 maxMeshlets =
         meshopt_buildMeshletsBound(indexCount, MAX_VERTICES, MAX_TRIANGLES);
     std::vector<meshopt_Meshlet> meshlets(maxMeshlets);
-    std::vector<u32> meshletVertices(indexCount * MAX_VERTICES);
-    std::vector<u8> meshletTriangles(indexCount * MAX_TRIANGLES * 3);
+    std::vector<u32> meshletVertices(maxMeshlets * MAX_VERTICES);
+    std::vector<u8> meshletTriangles(maxMeshlets * MAX_TRIANGLES * 3);
 
-    u64 meshletCount = meshopt_buildMeshlets(
+    const u64 meshletCount = meshopt_buildMeshlets(
         meshlets.data(), meshletVertices.data(), meshletTriangles.data(),
-        indices, indexCount, glm::value_ptr(vertices[0].Position), vertexCount,
+        prepared.Indices.data(), indexCount,
+        glm::value_ptr(prepared.Vertices[0].Position), vertexCount,
         sizeof(Vertex), MAX_VERTICES, MAX_TRIANGLES, CONE_WEIGHT);
 
-    MeshletData result;
-    result.meshlets.resize(meshletCount);
-    result.bounds.resize(meshletCount);
+    prepared.Meshlets.resize(meshletCount);
+    prepared.MeshletBounds.resize(meshletCount);
     for (u32 i = 0; i < meshletCount; i++) {
-        result.meshlets[i] = Meshlet{
+        meshopt_optimizeMeshlet(
+            &meshletVertices[meshlets[i].vertex_offset],
+            &meshletTriangles[meshlets[i].triangle_offset],
+            meshlets[i].triangle_count, meshlets[i].vertex_count);
+
+        prepared.Meshlets[i] = Meshlet{
             .vertexOffset = meshlets[i].vertex_offset,
             .triangleOffset = meshlets[i].triangle_offset,
             .vertexCount = meshlets[i].vertex_count,
             .triangleCount = meshlets[i].triangle_count,
         };
 
-        meshopt_Bounds bounds = meshopt_computeMeshletBounds(
+        const meshopt_Bounds bounds = meshopt_computeMeshletBounds(
             &meshletVertices[meshlets[i].vertex_offset],
             &meshletTriangles[meshlets[i].triangle_offset],
-            meshlets[i].triangle_count, glm::value_ptr(vertices[0].Position),
-            vertexCount, sizeof(Vertex));
+            meshlets[i].triangle_count,
+            glm::value_ptr(prepared.Vertices[0].Position), vertexCount,
+            sizeof(Vertex));
 
-        result.bounds[i] = MeshletBound{
+        prepared.MeshletBounds[i] = MeshletBound{
             .center =
                 vec3(bounds.center[0], bounds.center[1], bounds.center[2]),
             .radius = bounds.radius,
+            .coneApex = vec3(bounds.cone_apex[0], bounds.cone_apex[1],
+                             bounds.cone_apex[2]),
+            .coneCutoff = bounds.cone_cutoff,
+            .coneAxis = vec3(bounds.cone_axis[0], bounds.cone_axis[1],
+                             bounds.cone_axis[2]),
+            ._pad = 0.0f,
         };
     }
 
     if (meshletCount > 0) {
         const meshopt_Meshlet &last = meshlets[meshletCount - 1];
 
-        u32 totalVertices = last.vertex_offset + last.vertex_count;
-        result.vertices.assign(meshletVertices.begin(),
-                               meshletVertices.begin() + totalVertices);
+        const u32 totalVertices = last.vertex_offset + last.vertex_count;
+        prepared.MeshletVertices.assign(
+            meshletVertices.begin(), meshletVertices.begin() + totalVertices);
 
-        u32 totalTriangleIndices =
+        const u32 totalTriangleIndices =
             last.triangle_offset + last.triangle_count * 3;
+        const u32 alignedTriangleBytes = (totalTriangleIndices + 3) & ~3;
 
-        u32 alignedTriangleBytes = (totalTriangleIndices + 3) & ~3;
-
-        result.triangles.assign(meshletTriangles.begin(),
-                                meshletTriangles.begin() +
-                                    alignedTriangleBytes);
+        prepared.MeshletTriangles.assign(
+            meshletTriangles.begin(),
+            meshletTriangles.begin() + alignedTriangleBytes);
     }
 
-    return result;
+    // Union of the meshlet bounding spheres: the enclosing sphere of their
+    // axis-aligned extent, used for entity-level frustum culling.
+    if (!prepared.MeshletBounds.empty()) {
+        vec3 bMin(std::numeric_limits<f32>::max());
+        vec3 bMax(std::numeric_limits<f32>::lowest());
+        for (const MeshletBound &bound : prepared.MeshletBounds) {
+            bMin = glm::min(bMin, bound.center - bound.radius);
+            bMax = glm::max(bMax, bound.center + bound.radius);
+        }
+        prepared.Bounds =
+            vec4((bMin + bMax) * 0.5f, glm::length(bMax - bMin) * 0.5f);
+    }
+
+    return prepared;
+}
+
+Mesh::Mesh(const PreparedMeshData &prepared, const Pipeline *pipeline)
+    : mBounds(prepared.Bounds) {
+    (void)pipeline;
+
+    MeshGeometryInput geometryInput{
+        .Vertices = prepared.Vertices.empty() ? nullptr
+                                              : prepared.Vertices.data(),
+        .VertexCount = static_cast<u32>(prepared.Vertices.size()),
+        .Indices = prepared.Indices.empty() ? nullptr : prepared.Indices.data(),
+        .IndexCount = static_cast<u32>(prepared.Indices.size()),
+        .Meshlets = prepared.Meshlets.empty() ? nullptr
+                                              : prepared.Meshlets.data(),
+        .MeshletCount = static_cast<u32>(prepared.Meshlets.size()),
+        .MeshletVertices = prepared.MeshletVertices.empty()
+                               ? nullptr
+                               : prepared.MeshletVertices.data(),
+        .MeshletVertexCount = static_cast<u32>(prepared.MeshletVertices.size()),
+        .MeshletTriangles = prepared.MeshletTriangles.empty()
+                                ? nullptr
+                                : prepared.MeshletTriangles.data(),
+        .MeshletTriangleByteCount =
+            static_cast<u32>(prepared.MeshletTriangles.size()),
+        .MeshletBounds = prepared.MeshletBounds.empty()
+                             ? nullptr
+                             : prepared.MeshletBounds.data(),
+        .MeshletBoundCount = static_cast<u32>(prepared.MeshletBounds.size()),
+    };
+
+    mMeshIndex = MeshManager::Get().RegisterMesh(geometryInput);
 }
 
 Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
            u32 indexCount, const Pipeline *pipeline) {
-    (void)pipeline;
-
-    MeshletData meshletData =
-        OptimizeMesh(const_cast<Vertex *>(vertices), vertexCount,
-                     const_cast<u32 *>(indices), indexCount);
-
-    // Union of the meshlet bounding spheres: the enclosing sphere of their
-    // axis-aligned extent, used for entity-level frustum culling.
-    if (!meshletData.bounds.empty()) {
-        vec3 bMin(std::numeric_limits<f32>::max());
-        vec3 bMax(std::numeric_limits<f32>::lowest());
-        for (const MeshletBound &bound : meshletData.bounds) {
-            bMin = glm::min(bMin, bound.center - bound.radius);
-            bMax = glm::max(bMax, bound.center + bound.radius);
-        }
-        mBounds = vec4((bMin + bMax) * 0.5f, glm::length(bMax - bMin) * 0.5f);
+    std::vector<Vertex> optVertices;
+    std::vector<u32> optIndices;
+    if (vertices && vertexCount > 0 && indices && indexCount > 0) {
+        optVertices.assign(vertices, vertices + vertexCount);
+        optIndices.assign(indices, indices + indexCount);
     }
 
-    auto geometryPool = MeshManager::Get().GetGeometryPool();
+    const PreparedMeshData prepared =
+        BuildPreparedData(std::move(optVertices), std::move(optIndices));
+    mBounds = prepared.Bounds;
 
-    auto vertexBuffer =
-        std::shared_ptr<StorageBuffer<Vertex>>(StorageBuffer<Vertex>::Create(
-            vertices, vertexCount, geometryPool, "VertexBuffer"));
+    (void)pipeline;
+    MeshGeometryInput geometryInput{
+        .Vertices = prepared.Vertices.empty() ? nullptr
+                                              : prepared.Vertices.data(),
+        .VertexCount = static_cast<u32>(prepared.Vertices.size()),
+        .Indices = prepared.Indices.empty() ? nullptr : prepared.Indices.data(),
+        .IndexCount = static_cast<u32>(prepared.Indices.size()),
+        .Meshlets = prepared.Meshlets.empty() ? nullptr
+                                              : prepared.Meshlets.data(),
+        .MeshletCount = static_cast<u32>(prepared.Meshlets.size()),
+        .MeshletVertices = prepared.MeshletVertices.empty()
+                               ? nullptr
+                               : prepared.MeshletVertices.data(),
+        .MeshletVertexCount = static_cast<u32>(prepared.MeshletVertices.size()),
+        .MeshletTriangles = prepared.MeshletTriangles.empty()
+                                ? nullptr
+                                : prepared.MeshletTriangles.data(),
+        .MeshletTriangleByteCount =
+            static_cast<u32>(prepared.MeshletTriangles.size()),
+        .MeshletBounds = prepared.MeshletBounds.empty()
+                             ? nullptr
+                             : prepared.MeshletBounds.data(),
+        .MeshletBoundCount = static_cast<u32>(prepared.MeshletBounds.size()),
+    };
 
-    auto indexBuffer =
-        std::shared_ptr<StorageBuffer<u32>>(StorageBuffer<u32>::Create(
-            indices, indexCount, geometryPool, "IndexBuffer"));
+    mMeshIndex = MeshManager::Get().RegisterMesh(geometryInput);
+}
 
-    auto meshletBuffer =
-        std::shared_ptr<StorageBuffer<Meshlet>>(StorageBuffer<Meshlet>::Create(
-            meshletData.meshlets.data(),
-            static_cast<u32>(meshletData.meshlets.size()), geometryPool,
-            "MeshletBuffer"));
-
-    auto meshletVertexBuffer =
-        std::shared_ptr<StorageBuffer<u32>>(StorageBuffer<u32>::Create(
-            meshletData.vertices.data(),
-            static_cast<u32>(meshletData.vertices.size()), geometryPool,
-            "MeshletVertexBuffer"));
-
-    auto meshletTriangleBuffer =
-        std::shared_ptr<StorageBuffer<u8>>(StorageBuffer<u8>::Create(
-            meshletData.triangles.data(),
-            static_cast<u32>(meshletData.triangles.size()), geometryPool,
-            "MeshletTriangleBuffer"));
-
-    auto meshletBoundsBuffer = std::shared_ptr<StorageBuffer<MeshletBound>>(
-        StorageBuffer<MeshletBound>::Create(
-            meshletData.bounds.data(),
-            static_cast<u32>(meshletData.bounds.size()), geometryPool,
-            "MeshletBoundsBuffer"));
-
-    mMeshIndex = MeshManager::Get().RegisterMesh(
-        vertexBuffer, indexBuffer, meshletBuffer, meshletVertexBuffer,
-        meshletTriangleBuffer, meshletBoundsBuffer);
+Mesh::~Mesh() {
+    if (MeshManager::IsAlive()) {
+        MeshManager::Get().UnregisterMesh(mMeshIndex);
+    }
 }
 
 u32 Mesh::GetMeshletCount() const {
@@ -151,13 +211,11 @@ u32 Mesh::GetIndexCount() const {
     return MeshManager::Get().GetIndexCount(mMeshIndex);
 }
 
-std::shared_ptr<StorageBuffer<Vertex>> Mesh::GetVertexBuffer() const {
-    const MeshBuffers *buffers = MeshManager::Get().GetMeshBuffers(mMeshIndex);
-    return buffers ? buffers->VertexBuffer : nullptr;
+u64 Mesh::GetVertexDeviceAddress() const {
+    return MeshManager::Get().GetVertexDeviceAddress(mMeshIndex);
 }
 
-std::shared_ptr<StorageBuffer<u32>> Mesh::GetIndexBuffer() const {
-    const MeshBuffers *buffers = MeshManager::Get().GetMeshBuffers(mMeshIndex);
-    return buffers ? buffers->IndexBuffer : nullptr;
+u64 Mesh::GetIndexDeviceAddress() const {
+    return MeshManager::Get().GetIndexDeviceAddress(mMeshIndex);
 }
 } // namespace SnowEngine

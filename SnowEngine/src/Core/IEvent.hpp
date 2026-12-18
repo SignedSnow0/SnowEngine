@@ -40,8 +40,8 @@ public:
     using Subscriber = std::function<void(Args...)>;
 
     u32 Subscribe(Subscriber listener) {
-        mSubscribers[mCount] = std::move(listener);
         mCount++;
+        mSubscribers[mCount] = std::move(listener);
         return mCount;
     }
 

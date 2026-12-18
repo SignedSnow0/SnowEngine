@@ -1,7 +1,8 @@
-using System.Collections.ObjectModel;
+using System.Collections.Concurrent;
 using System.Numerics;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
@@ -12,8 +13,14 @@ namespace SnowEditor.ViewModels;
 
 public sealed partial class TextureSlotViewModel : ObservableObject
 {
+    private const int MaxCachedThumbnails = 256;
+    private static readonly ConcurrentDictionary<string, Bitmap?> ThumbnailCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SemaphoreSlim DecodeThrottle = new(2, 2);
+
     private readonly Func<string, Task> _onPick;
     private readonly Func<string, Task> _onClear;
+    private bool _thumbnailLoadRequested;
+    private int _loadGeneration;
 
     [ObservableProperty]
     private string _filePath;
@@ -33,7 +40,6 @@ public sealed partial class TextureSlotViewModel : ObservableObject
         _filePath = filePath;
         _onPick = onPick;
         _onClear = onClear;
-        LoadThumbnail(filePath);
     }
 
     public string BindingName { get; }
@@ -45,7 +51,45 @@ public sealed partial class TextureSlotViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(HasTexture));
-        LoadThumbnail(value);
+        _loadGeneration++;
+        Thumbnail = null;
+
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            ThumbnailCache.TryRemove(value, out _);
+        }
+
+        if (_thumbnailLoadRequested)
+        {
+            _thumbnailLoadRequested = false;
+            EnsureThumbnailLoaded();
+        }
+    }
+
+    public void EnsureThumbnailLoaded()
+    {
+        if (_thumbnailLoadRequested)
+        {
+            return;
+        }
+
+        var path = FilePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            Thumbnail = null;
+            return;
+        }
+
+        _thumbnailLoadRequested = true;
+
+        if (ThumbnailCache.TryGetValue(path, out var cached))
+        {
+            Thumbnail = cached;
+            return;
+        }
+
+        var generation = ++_loadGeneration;
+        _ = LoadThumbnailAsync(path, generation);
     }
 
     [RelayCommand]
@@ -54,23 +98,47 @@ public sealed partial class TextureSlotViewModel : ObservableObject
     [RelayCommand]
     private Task ClearAsync() => _onClear(BindingName);
 
-    private void LoadThumbnail(string path)
+    private async Task LoadThumbnailAsync(string path, int generation)
     {
-        Thumbnail = null;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return;
-        }
-
+        Bitmap? decoded = null;
         try
         {
-            using var stream = File.OpenRead(path);
-            Thumbnail = Bitmap.DecodeToWidth(stream, 48);
+            await DecodeThrottle.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!ThumbnailCache.TryGetValue(path, out decoded))
+                {
+                    if (File.Exists(path))
+                    {
+                        using var stream = File.OpenRead(path);
+                        decoded = Bitmap.DecodeToWidth(stream, 48);
+                    }
+
+                    if (ThumbnailCache.Count >= MaxCachedThumbnails)
+                    {
+                        ThumbnailCache.Clear();
+                    }
+
+                    ThumbnailCache[path] = decoded;
+                }
+            }
+            finally
+            {
+                DecodeThrottle.Release();
+            }
         }
         catch
         {
-            Thumbnail = null;
+            decoded = null;
         }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_loadGeneration == generation && string.Equals(FilePath, path, StringComparison.Ordinal))
+            {
+                Thumbnail = decoded;
+            }
+        }, DispatcherPriority.Background);
     }
 }
 
@@ -92,6 +160,8 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
     [ObservableProperty] private double _emissiveG;
     [ObservableProperty] private double _emissiveB;
     [ObservableProperty] private double _emissiveFactor;
+    [ObservableProperty] private bool _isExpanded;
+    [ObservableProperty] private bool _isTexturesExpanded;
 
     public MaterialSlotViewModel(
         MaterialSlotDto dto,
@@ -100,7 +170,8 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
         Func<string, string?, bool, Task<bool>> onTextureChanged,
         Func<Task>? onCreateInstance,
         Func<Task>? onAssignMaterial,
-        Func<Task<string?>>? pickTextureAsync)
+        Func<Task<string?>>? pickTextureAsync,
+        bool startExpanded = true)
     {
         NodePath = dto.NodePath;
         SlotIndex = dto.SlotIndex;
@@ -115,6 +186,7 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
         _onCreateInstance = onCreateInstance;
         _onAssignMaterial = onAssignMaterial;
         _pickTextureAsync = pickTextureAsync;
+        _isExpanded = isStandaloneAsset || startExpanded;
 
         _suppressPush = true;
         _colorR = dto.Settings.Color.X;
@@ -158,8 +230,30 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
 
     public IBrush AlbedoSwatchBrush => ToBrush(ColorR, ColorG, ColorB);
     public IBrush EmissiveSwatchBrush => ToBrush(EmissiveR, EmissiveG, EmissiveB);
+    public MaterialSlotViewModel? ExpandedSlot => IsExpanded ? this : null;
+    public string ExpandChevron => IsExpanded ? "▾" : "▸";
 
-    public ObservableCollection<TextureSlotViewModel> Textures { get; }
+    public IReadOnlyList<TextureSlotViewModel> Textures { get; }
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ExpandedSlot));
+        OnPropertyChanged(nameof(ExpandChevron));
+    }
+
+    partial void OnIsTexturesExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            foreach (var tex in Textures)
+            {
+                tex.EnsureThumbnailLoaded();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
 
     private TextureSlotViewModel CreateTexSlot(string binding, string label, string path)
     {
@@ -231,12 +325,19 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
 
 public sealed partial class InspectorViewModel : Tool
 {
+    private const int InitialVisibleMaterialSlotLimit = 20;
+    private const int AutoExpandMaterialSlotThreshold = 4;
+
     private readonly EditorEngineService? _engine;
     private uint? _selectedEntityId;
     private string? _inspectedMaterialManifestPath;
     private bool _suppressPush;
+    private int _selectionGeneration;
+    private List<MaterialSlotViewModel> _allMaterialSlots = [];
+    private bool _showAllMaterialSlots;
 
     [ObservableProperty] private bool _hasEntitySelection;
+    [ObservableProperty] private IReadOnlyList<MaterialSlotViewModel> _materialSlots = [];
     [ObservableProperty] private bool _hasMaterialAssetSelection;
     [ObservableProperty] private string _selectedEntityName = "No selection";
     [ObservableProperty] private string _selectedEntityType = "None";
@@ -308,7 +409,10 @@ public sealed partial class InspectorViewModel : Tool
         CanFloat = true;
     }
 
-    public ObservableCollection<MaterialSlotViewModel> MaterialSlots { get; } = [];
+    public int TotalMaterialSlotCount => _allMaterialSlots.Count;
+    public string MaterialsHeaderText => TotalMaterialSlotCount > 0 ? $"Materials ({TotalMaterialSlotCount})" : "Materials";
+    public bool HasHiddenMaterialSlots => !_showAllMaterialSlots && _allMaterialSlots.Count > MaterialSlots.Count;
+    public string ShowAllMaterialsButtonText => $"Show all {TotalMaterialSlotCount} materials";
 
     public bool HasAnySelection => HasEntitySelection || HasMaterialAssetSelection;
     public bool ShowEmptyState => !HasAnySelection;
@@ -344,6 +448,7 @@ public sealed partial class InspectorViewModel : Tool
 
     public async Task SetSelectedEntityAsync(uint? entityId)
     {
+        var generation = ++_selectionGeneration;
         _inspectedMaterialManifestPath = null;
         StandaloneMaterial = null;
         HasMaterialAssetSelection = false;
@@ -355,7 +460,7 @@ public sealed partial class InspectorViewModel : Tool
         }
 
         _selectedEntityId = entityId.Value;
-        await ReloadSelectedEntityAsync();
+        await ReloadSelectedEntityInternalAsync(generation);
     }
 
     public async Task InspectMaterialAssetAsync(string manifestPath)
@@ -365,10 +470,16 @@ public sealed partial class InspectorViewModel : Tool
             return;
         }
 
+        var generation = ++_selectionGeneration;
         ClearEntityState();
         _inspectedMaterialManifestPath = manifestPath;
 
         var dto = await _engine.GetMaterialManifestInfoAsync(manifestPath);
+        if (generation != _selectionGeneration)
+        {
+            return;
+        }
+
         if (dto is null)
         {
             return;
@@ -391,7 +502,10 @@ public sealed partial class InspectorViewModel : Tool
         NotifyVisibilityProperties();
     }
 
-    public async Task ReloadSelectedEntityAsync()
+    public Task ReloadSelectedEntityAsync() =>
+        ReloadSelectedEntityInternalAsync(++_selectionGeneration);
+
+    private async Task ReloadSelectedEntityInternalAsync(int generation)
     {
         if (!_selectedEntityId.HasValue || _engine is null)
         {
@@ -399,7 +513,13 @@ public sealed partial class InspectorViewModel : Tool
             return;
         }
 
-        var details = await _engine.GetEntityDetailsAsync(_selectedEntityId.Value);
+        var targetEntityId = _selectedEntityId.Value;
+        var details = await _engine.GetEntityDetailsAsync(targetEntityId);
+        if (generation != _selectionGeneration || _selectedEntityId != targetEntityId)
+        {
+            return;
+        }
+
         if (details is null)
         {
             ClearEntityState();
@@ -423,17 +543,18 @@ public sealed partial class InspectorViewModel : Tool
                 ScaleX = tf.Scale.X; ScaleY = tf.Scale.Y; ScaleZ = tf.Scale.Z;
             }
 
-            HasModel = details.Summary.Components.HasFlag(SnowEngineComponentFlags.Model);
+            HasModel = details.Summary.Components.HasFlag(SnowEngineComponent.Model);
             ModelManifestPath = details.ModelPath ?? string.Empty;
             OnPropertyChanged(nameof(ModelManifestDisplay));
 
-            MaterialSlots.Clear();
             var entityId = details.Summary.Id;
+            var startExpanded = details.MaterialSlots.Count <= AutoExpandMaterialSlotThreshold;
+            var builtSlots = new List<MaterialSlotViewModel>(details.MaterialSlots.Count);
             foreach (var slot in details.MaterialSlots)
             {
                 var capturedNode = slot.NodePath;
                 var capturedSlot = slot.SlotIndex;
-                MaterialSlots.Add(new MaterialSlotViewModel(
+                builtSlots.Add(new MaterialSlotViewModel(
                     slot,
                     isStandaloneAsset: false,
                     onSettingsChanged: (s, save) =>
@@ -459,8 +580,13 @@ public sealed partial class InspectorViewModel : Tool
                             await ReloadSelectedEntityAsync();
                         }
                     },
-                    pickTextureAsync: RequestPickTextureFileAsync));
+                    pickTextureAsync: RequestPickTextureFileAsync,
+                    startExpanded: startExpanded));
             }
+
+            _allMaterialSlots = builtSlots;
+            _showAllMaterialSlots = false;
+            RefreshVisibleMaterialSlots();
 
             HasDirectionalLight = details.DirectionalLight.HasValue;
             if (details.DirectionalLight is { } dl)
@@ -558,12 +684,42 @@ public sealed partial class InspectorViewModel : Tool
         HasTransform = false;
         HasModel = false;
         ModelManifestPath = string.Empty;
-        MaterialSlots.Clear();
+        _allMaterialSlots = [];
+        _showAllMaterialSlots = false;
+        RefreshVisibleMaterialSlots();
         HasDirectionalLight = false;
         HasPointLight = false;
         HasSpotLight = false;
         _suppressPush = false;
         NotifyVisibilityProperties();
+    }
+
+    private void RefreshVisibleMaterialSlots()
+    {
+        if (_allMaterialSlots.Count == 0)
+        {
+            MaterialSlots = [];
+        }
+        else if (_showAllMaterialSlots || _allMaterialSlots.Count <= InitialVisibleMaterialSlotLimit)
+        {
+            MaterialSlots = _allMaterialSlots;
+        }
+        else
+        {
+            MaterialSlots = _allMaterialSlots.GetRange(0, InitialVisibleMaterialSlotLimit);
+        }
+
+        OnPropertyChanged(nameof(TotalMaterialSlotCount));
+        OnPropertyChanged(nameof(MaterialsHeaderText));
+        OnPropertyChanged(nameof(HasHiddenMaterialSlots));
+        OnPropertyChanged(nameof(ShowAllMaterialsButtonText));
+    }
+
+    [RelayCommand]
+    private void ShowAllMaterials()
+    {
+        _showAllMaterialSlots = true;
+        RefreshVisibleMaterialSlots();
     }
 
     private void NotifyVisibilityProperties()
@@ -702,12 +858,12 @@ public sealed partial class InspectorViewModel : Tool
     }
 
     [RelayCommand]
-    private async Task AddComponentAsync(SnowEngineComponentType componentType)
+    private async Task AddComponentAsync(SnowEngineComponent componentType)
     {
         if (!HasEntitySelection || !_selectedEntityId.HasValue || _engine is null) return;
         var id = _selectedEntityId.Value;
 
-        if (componentType == SnowEngineComponentType.Model)
+        if (componentType == SnowEngineComponent.Model)
         {
             await ChangeModelAsync();
             return;
@@ -720,7 +876,7 @@ public sealed partial class InspectorViewModel : Tool
     }
 
     [RelayCommand]
-    private async Task RemoveComponentAsync(SnowEngineComponentType componentType)
+    private async Task RemoveComponentAsync(SnowEngineComponent componentType)
     {
         if (!HasEntitySelection || !_selectedEntityId.HasValue || _engine is null) return;
         if (await _engine.RemoveComponentAsync(_selectedEntityId.Value, componentType))
@@ -765,12 +921,12 @@ public sealed partial class InspectorViewModel : Tool
         }
     }
 
-    private static string ResolveTypeLabel(SnowEngineComponentFlags flags)
+    private static string ResolveTypeLabel(SnowEngineComponent flags)
     {
-        if (flags.HasFlag(SnowEngineComponentFlags.DirectionalLight)) return "DirectionalLight";
-        if (flags.HasFlag(SnowEngineComponentFlags.PointLight)) return "PointLight";
-        if (flags.HasFlag(SnowEngineComponentFlags.SpotLight)) return "SpotLight";
-        if (flags.HasFlag(SnowEngineComponentFlags.Model)) return "Model";
+        if (flags.HasFlag(SnowEngineComponent.DirectionalLight)) return "DirectionalLight";
+        if (flags.HasFlag(SnowEngineComponent.PointLight)) return "PointLight";
+        if (flags.HasFlag(SnowEngineComponent.SpotLight)) return "SpotLight";
+        if (flags.HasFlag(SnowEngineComponent.Model)) return "Model";
         return "Entity";
     }
 

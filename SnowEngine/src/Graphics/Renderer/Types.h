@@ -76,6 +76,7 @@ enum class ImageFormat {
     R32G32B32A32_SINT,
     R32G32B32A32_SFLOAT,
     R11G11B10_UFLOAT,
+    D16_UNORM,
     D32_SFLOAT,
     D24_UNORM_S8_UINT
 };
@@ -151,6 +152,10 @@ struct PipelineSettings {
     SnowEngine::FrontFace FrontFace{FrontFace::CounterClockwise};
     SnowEngine::DepthTest DepthTest{DepthTest::LessEqual};
     SnowEngine::DepthWrite DepthWrite{DepthWrite::Write};
+    b8 BlendEnable{false};
+    b8 DepthClampEnable{false};
+    f32 DepthBiasConstant{0.0f};
+    f32 DepthBiasSlope{0.0f};
 
     SnowEngine::VertexDescription VertexDescription{
         {VertexAttributeType::Float3, VertexAttributeType::Float3,

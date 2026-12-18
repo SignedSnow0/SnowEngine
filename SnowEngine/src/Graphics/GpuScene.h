@@ -47,11 +47,11 @@ class GpuScene {
 public:
     /**
      * @brief Traverses the scene and flattens every model hierarchy into
-     *        entities, one per mesh, carrying per-frame transform data.
+     *        entities, one per mesh, reading precomputed WorldTransformComponent
+     *        data from TransformPropagationSystem.
      */
     static std::vector<GpuEntity>
-    BuildEntities(const std::shared_ptr<Scene> &scene,
-                  const std::unordered_map<u32, mat4> &prevModels);
+    BuildEntities(const std::shared_ptr<Scene> &scene);
 
     void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 entityCount);
 

@@ -725,8 +725,9 @@ internal sealed class ViewportGizmoOverlay
         float ndcX = (float)(((pointer.X - bounds.X) / bounds.Width) * 2.0 - 1.0);
         float ndcY = (float)(1.0 - ((pointer.Y - bounds.Y) / bounds.Height) * 2.0);
 
-        var near4 = Vector4.Transform(new Vector4(ndcX, ndcY, 0.0f, 1.0f), invVp);
-        var far4 = Vector4.Transform(new Vector4(ndcX, ndcY, 1.0f, 1.0f), invVp);
+        // Main camera uses Reversed-Z (near = 1.0, far = 0.0).
+        var near4 = Vector4.Transform(new Vector4(ndcX, ndcY, 1.0f, 1.0f), invVp);
+        var far4 = Vector4.Transform(new Vector4(ndcX, ndcY, 0.0f, 1.0f), invVp);
         if (MathF.Abs(near4.W) < 1e-6f || MathF.Abs(far4.W) < 1e-6f)
         {
             return false;

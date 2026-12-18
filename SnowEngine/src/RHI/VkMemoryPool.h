@@ -33,6 +33,7 @@ public:
                      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                      VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                     VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
                      VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
     static std::shared_ptr<VkMemoryPool> CreateStaticImage(
         std::shared_ptr<VkCore> core,
@@ -74,6 +75,7 @@ public:
 
     void Upload(const Slice &slice, const void *data, u64 size,
                 u64 offset = 0) override;
+    void UploadBatch(const UploadRegion *regions, u32 regionCount) override;
 
     u64 GetDeviceAddress(u64 offset = 0) const override;
     void *GetMappedData() override;

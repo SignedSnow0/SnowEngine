@@ -2,6 +2,8 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 
 #include <vk_mem_alloc.h>
@@ -13,12 +15,12 @@
 
 namespace SnowEngine::Vulkan {
 #define VK_CHECK(f)                                                            \
-    {                                                                          \
+    do {                                                                       \
         VkResult res = (f);                                                    \
         if (res != VK_SUCCESS) {                                               \
             LOG_ERROR("Vulkan error: {}", string_VkResult(res));               \
         }                                                                      \
-    }
+    } while (0)
 
 struct Queue {
     u32 Index{UINT32_MAX};
@@ -43,16 +45,37 @@ public:
     inline Queue GetComputeQueue() const { return mComputeQueue; }
 
     inline VmaAllocator GetAllocator() const { return mAllocator; }
+    inline VkPipelineCache GetPipelineCache() const { return mPipelineCache; }
 
     b8 IsValid() const {
         return mDevice != VK_NULL_HANDLE && mAllocator != nullptr;
     }
 
-    void WaitIdle() const;
+    void WaitIdle();
     void SubmitInstantCommand(std::function<void(::VkCommandBuffer)> fn);
+    /** Submits a recorded command buffer to the graphics queue asynchronously
+     * and signals @p fence upon GPU completion. */
+    void Submit(::VkCommandBuffer commandBuffer, VkFence fence);
     /** Submits a recorded command buffer to the graphics queue and blocks
-     * until it has completed. Used by the headless frame loop. */
+     * until it has completed. */
     void SubmitAndWait(::VkCommandBuffer commandBuffer);
+
+    /** Configures the number of frames-in-flight for deferred deletion. */
+    void SetFrameCount(u32 frameCount);
+    /** Defers resource destruction until @p frameIndex completes on the GPU. */
+    void EnqueueDeletion(u32 frameIndex, std::function<void()> fn);
+    /** Runs all deferred deletions queued for @p frameIndex (call after its
+     * fence has signaled). */
+    void FlushDeletions(u32 frameIndex);
+    /** Runs all deferred deletions across every frame slot (call after
+     * vkDeviceWaitIdle). */
+    void FlushAllDeletions();
+
+    /** Returns a cached immutable VkSampler matching the requested parameters.
+     *  Owned by VkCore and destroyed on device shutdown. */
+    VkSampler GetOrCreateSampler(VkSamplerAddressMode addressMode,
+                                 VkFilter filterMode, VkBorderColor borderColor,
+                                 VkCompareOp compareOp);
 
 private:
     void CreateInstance(u32 apiVersion, b8 enableValidation);
@@ -62,6 +85,8 @@ private:
         const std::vector<const char *> &requiredExtensions);
     void CreateInstantCommandBuffer();
     void CreateAllocator(u32 apiVersion);
+    void CreatePipelineCache();
+    void SavePipelineCache() const;
 
     b8 AreInstanceExtensionsSupported(
         const std::vector<const char *> &requiredExtensions);
@@ -84,5 +109,21 @@ private:
     Queue mComputeQueue;
 
     VmaAllocator mAllocator{nullptr};
+    VkPipelineCache mPipelineCache{VK_NULL_HANDLE};
+
+    struct DeferredDeletion {
+        u64 RetireTick{0};
+        std::function<void()> Fn;
+    };
+
+    std::mutex mDeletionMutex;
+    u32 mFrameCount{2};
+    u64 mCompletedFrameTick{0};
+    std::vector<DeferredDeletion> mPendingDeletions;
+
+    std::mutex mInstantCommandMutex;
+
+    std::mutex mSamplerCacheMutex;
+    std::unordered_map<u64, VkSampler> mSamplerCache;
 };
 } // namespace SnowEngine::Vulkan

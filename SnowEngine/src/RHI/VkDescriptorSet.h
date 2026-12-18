@@ -22,7 +22,11 @@ public:
     ~VkDescriptorSet();
 
     inline ::VkDescriptorSet GetDescriptorSet(u32 index) const {
-        return mDescriptorSets[index];
+        if (mDescriptorSets.empty()) {
+            return VK_NULL_HANDLE;
+        }
+        return mDescriptorSets.size() == 1 ? mDescriptorSets[0]
+                                           : mDescriptorSets[index];
     }
     inline u32 SetIndex() const { return mSetIndex; }
     inline const VkPipeline *Pipeline() const { return mPipeline; }

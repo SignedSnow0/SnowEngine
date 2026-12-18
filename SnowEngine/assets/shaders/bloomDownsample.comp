@@ -9,6 +9,14 @@ layout(push_constant) uniform Settings {
     float Threshold;
 } pc;
 
+vec3 SafeSample(vec2 uv) {
+    vec3 c = texture(uSourceTexture, uv).rgb;
+    if (any(isnan(c)) || any(isinf(c))) {
+        return vec3(0.0);
+    }
+    return clamp(c, vec3(0.0), vec3(65000.0));
+}
+
 vec3 Threshold(vec3 color) {
     float brightness = max(color.r, max(color.g, color.b));
     float threshold = pc.Threshold;
@@ -36,22 +44,22 @@ void main() {
     vec2 x = vec2(texelSize.x, 0.0);
     vec2 y = vec2(0.0, texelSize.y);
 
-    vec3 a = texture(uSourceTexture, inUV - x - y).rgb;
-    vec3 b = texture(uSourceTexture, inUV - y).rgb;
-    vec3 c = texture(uSourceTexture, inUV + x - y).rgb;
+    vec3 a = SafeSample(inUV - x - y);
+    vec3 b = SafeSample(inUV - y);
+    vec3 c = SafeSample(inUV + x - y);
 
-    vec3 d = texture(uSourceTexture, inUV - x).rgb;
-    vec3 e = texture(uSourceTexture, inUV).rgb;
-    vec3 f = texture(uSourceTexture, inUV + x).rgb;
+    vec3 d = SafeSample(inUV - x);
+    vec3 e = SafeSample(inUV);
+    vec3 f = SafeSample(inUV + x);
 
-    vec3 g = texture(uSourceTexture, inUV - x + y).rgb;
-    vec3 h = texture(uSourceTexture, inUV + y).rgb;
-    vec3 i = texture(uSourceTexture, inUV + x + y).rgb;
+    vec3 g = SafeSample(inUV - x + y);
+    vec3 h = SafeSample(inUV + y);
+    vec3 i = SafeSample(inUV + x + y);
 
-    vec3 j = texture(uSourceTexture, inUV - x * 0.5 - y * 0.5).rgb;
-    vec3 k = texture(uSourceTexture, inUV + x * 0.5 - y * 0.5).rgb;
-    vec3 l = texture(uSourceTexture, inUV - x * 0.5 + y * 0.5).rgb;
-    vec3 m = texture(uSourceTexture, inUV + x * 0.5 + y * 0.5).rgb;
+    vec3 j = SafeSample(inUV - x * 0.5 - y * 0.5);
+    vec3 k = SafeSample(inUV + x * 0.5 - y * 0.5);
+    vec3 l = SafeSample(inUV - x * 0.5 + y * 0.5);
+    vec3 m = SafeSample(inUV + x * 0.5 + y * 0.5);
 
     vec3 downsample = e * 0.125;
     downsample += (a + c + g + i) * 0.03125;

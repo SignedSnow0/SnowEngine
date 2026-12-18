@@ -13,12 +13,14 @@ class BottomLevelAccelerationStructure;
 struct BLASInput {
     const SnowEngine::VertexBuffer *VertexBuffer{nullptr};
     const StorageBufferImpl *VertexStorageBuffer{nullptr};
+    u64 VertexDeviceAddress{0};
     u32 VertexCount{0};
     VertexAttributeType VertexFormat{VertexAttributeType::Float3};
     u32 VertexStride{0};
 
     const SnowEngine::IndexBuffer *IndexBuffer{nullptr};
     const StorageBufferImpl *IndexStorageBuffer{nullptr};
+    u64 IndexDeviceAddress{0};
     u32 IndexCount{0};
 };
 
@@ -64,11 +66,27 @@ public:
         return Create(input);
     }
 
+    static BottomLevelAccelerationStructure *
+    CreateFromAddresses(u64 vertexDeviceAddress, u32 vertexCount,
+                        u32 vertexStride, u64 indexDeviceAddress = 0,
+                        u32 indexCount = 0) {
+        BLASInput input{
+            .VertexDeviceAddress = vertexDeviceAddress,
+            .VertexCount = vertexCount,
+            .VertexStride = vertexStride,
+            .IndexDeviceAddress = indexDeviceAddress,
+            .IndexCount = indexCount,
+        };
+        return Create(input);
+    }
+
     virtual ~BottomLevelAccelerationStructure() = default;
 
 protected:
     BottomLevelAccelerationStructure() = default;
 };
+
+class CommandBuffer;
 
 class TopLevelAccelerationStructure {
 public:
@@ -77,6 +95,13 @@ public:
 
     virtual void UpdateInstances(const AccelerationStructureInstance *instances,
                                  u32 count) = 0;
+
+    /** Records an inline TLAS build/refit into the active frame's command
+     *  buffer using a per-frame instance staging buffer (zero WaitGpuIdle). */
+    virtual void
+    RecordUpdateInstances(const std::shared_ptr<CommandBuffer> &commandBuffer,
+                          const AccelerationStructureInstance *instances,
+                          u32 count, u32 frameIndex) = 0;
 
 protected:
     TopLevelAccelerationStructure() = default;

@@ -28,10 +28,10 @@ VkMemoryPool::CreateDynamic(std::shared_ptr<VkCore> core,
 
     VmaPoolCreateInfo poolInfo{
         .memoryTypeIndex = memTypeIndex,
-        .flags = VMA_POOL_CREATE_LINEAR_ALGORITHM_BIT,
+        .flags = 0,
         .blockSize = blockSize,
-        .minBlockCount = 1,
-        .maxBlockCount = 1,
+        .minBlockCount = 0,
+        .maxBlockCount = 0,
     };
 
     return std::shared_ptr<VkMemoryPool>(
@@ -59,7 +59,7 @@ VkMemoryPool::CreateStatic(std::shared_ptr<VkCore> core, VkDeviceSize blockSize,
         .memoryTypeIndex = memTypeIndex,
         .flags = 0,
         .blockSize = blockSize,
-        .minBlockCount = 1,
+        .minBlockCount = 0,
         .maxBlockCount = 0,
     };
 
@@ -95,7 +95,7 @@ VkMemoryPool::CreateStaticImage(std::shared_ptr<VkCore> core,
         .memoryTypeIndex = memTypeIndex,
         .flags = 0,
         .blockSize = blockSize,
-        .minBlockCount = 1,
+        .minBlockCount = 0,
         .maxBlockCount = 0,
     };
 
@@ -123,6 +123,7 @@ VkVirtualBuffer::VkVirtualBuffer(std::shared_ptr<VkCore> core,
         .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                  VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                  VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                 VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
                  VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | usageFlags,
     };
 
@@ -149,7 +150,11 @@ VkVirtualBuffer::VkVirtualBuffer(std::shared_ptr<VkCore> core,
                     "back to dedicated memory.",
                     string_VkResult(result));
         allocInfo.pool = VK_NULL_HANDLE;
-        allocInfo.flags = 0;
+        allocInfo.flags =
+            mPool->IsDynamic()
+                ? (VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT)
+                : 0;
         allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
         result = vmaCreateBuffer(mCore->GetAllocator(), &bufferInfo, &allocInfo,
                                  &mBuffer, &mAllocation, &resultInfo);
@@ -173,8 +178,13 @@ VkVirtualBuffer::VkVirtualBuffer(std::shared_ptr<VkCore> core,
 }
 
 VkVirtualBuffer::~VkVirtualBuffer() {
-    vmaDestroyVirtualBlock(mVirtualBlock);
-    vmaDestroyBuffer(mCore->GetAllocator(), mBuffer, mAllocation);
+    if (mVirtualBlock != VK_NULL_HANDLE) {
+        vmaClearVirtualBlock(mVirtualBlock);
+        vmaDestroyVirtualBlock(mVirtualBlock);
+    }
+    if (mBuffer != VK_NULL_HANDLE) {
+        vmaDestroyBuffer(mCore->GetAllocator(), mBuffer, mAllocation);
+    }
 }
 
 std::optional<VirtualBuffer::Slice> VkVirtualBuffer::Allocate(u64 size,
@@ -214,7 +224,14 @@ void VkVirtualBuffer::Free(const Slice &slice) {
 
 void VkVirtualBuffer::Upload(const Slice &slice, const void *data, u64 size,
                              u64 offset) {
-    u64 actualSize = (size == 0) ? (slice.Size - offset) : size;
+    if (!data || offset >= slice.Size) {
+        return;
+    }
+    const u64 remaining = slice.Size - offset;
+    const u64 actualSize = (size == 0) ? remaining : std::min(size, remaining);
+    if (actualSize == 0) {
+        return;
+    }
 
     if (mMappedData != nullptr) {
         std::memcpy(static_cast<uint8_t *>(mMappedData) + slice.Offset + offset,
@@ -237,6 +254,85 @@ void VkVirtualBuffer::Upload(const Slice &slice, const void *data, u64 size,
 
     CopyBuffer(mCore, stagingBuffer.GetBuffer(), mBuffer, actualSize, 0,
                slice.Offset + offset);
+}
+
+void VkVirtualBuffer::UploadBatch(const UploadRegion *regions,
+                                  u32 regionCount) {
+    if (!regions || regionCount == 0) {
+        return;
+    }
+
+    struct ResolvedCopy {
+        const void *Data;
+        u64 Size;
+        u64 SrcOffset;
+        u64 DstOffset;
+    };
+
+    std::vector<ResolvedCopy> resolved;
+    resolved.reserve(regionCount);
+    u64 totalStagingSize = 0;
+
+    for (u32 i = 0; i < regionCount; ++i) {
+        const UploadRegion &r = regions[i];
+        if (!r.Data || r.DstOffset >= r.Target.Size) {
+            continue;
+        }
+        const u64 remaining = r.Target.Size - r.DstOffset;
+        const u64 actualSize =
+            (r.Size == 0) ? remaining : std::min(r.Size, remaining);
+        if (actualSize == 0) {
+            continue;
+        }
+        totalStagingSize = (totalStagingSize + 15ull) & ~15ull;
+        resolved.push_back(ResolvedCopy{
+            .Data = r.Data,
+            .Size = actualSize,
+            .SrcOffset = totalStagingSize,
+            .DstOffset = r.Target.Offset + r.DstOffset,
+        });
+        totalStagingSize += actualSize;
+    }
+
+    if (resolved.empty()) {
+        return;
+    }
+
+    if (mMappedData != nullptr) {
+        for (const auto &copy : resolved) {
+            std::memcpy(static_cast<uint8_t *>(mMappedData) + copy.DstOffset,
+                        copy.Data, static_cast<size_t>(copy.Size));
+            vmaFlushAllocation(mCore->GetAllocator(), mAllocation,
+                               copy.DstOffset, copy.Size);
+        }
+        return;
+    }
+
+    VkBuffer stagingBuffer(
+        mCore, totalStagingSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+            VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        0, nullptr, "VkVirtualBuffer_batchStaging");
+
+    auto *stagingBase = static_cast<uint8_t *>(stagingBuffer.GetMappedData());
+    std::vector<VkBufferCopy> vkCopies;
+    vkCopies.reserve(resolved.size());
+    for (const auto &copy : resolved) {
+        std::memcpy(stagingBase + copy.SrcOffset, copy.Data,
+                    static_cast<size_t>(copy.Size));
+        vkCopies.push_back(VkBufferCopy{
+            .srcOffset = copy.SrcOffset,
+            .dstOffset = copy.DstOffset,
+            .size = copy.Size,
+        });
+    }
+
+    mCore->SubmitInstantCommand([&](::VkCommandBuffer cmd) {
+        vkCmdCopyBuffer(cmd, stagingBuffer.GetBuffer(), mBuffer,
+                        static_cast<u32>(vkCopies.size()), vkCopies.data());
+    });
 }
 
 u64 VkVirtualBuffer::GetDeviceAddress(u64 offset) const {

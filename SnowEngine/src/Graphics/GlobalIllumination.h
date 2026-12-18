@@ -35,7 +35,9 @@ public:
 
     void Rebuild(u32 imageCount, RenderGraph &graph, LightManager &lightManager,
                  const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
-                     &lightCountsBuffers);
+                     &lightCountsBuffers,
+                 const std::vector<std::unique_ptr<UniformBuffer<SkySettings>>>
+                     &skyUniformBuffers);
 
     RayTracing &GetRayTracing() { return mRayTracing; }
 
@@ -64,7 +66,7 @@ private:
         u32 ProbeGridLevels{static_cast<u32>(std::size(ProbeGridSizes))};
         u32 FloodFillStep{ProbeGridSizes[0]};
         u32 SHProbeBytes{9u * 16u};
-        f32 MaxHistorySamples{256.0f};
+        f32 MaxHistorySamples{32.0f};
 
         uvec2 AtlasExtent() const;
         u64 ProbesBufferSize() const;
@@ -92,12 +94,17 @@ private:
         std::shared_ptr<Texture> Textures[2];
         std::shared_ptr<Image> CountImages[2];
         std::shared_ptr<Texture> CountTextures[2];
+        std::shared_ptr<Image> NormalImages[2];
+        std::shared_ptr<Texture> NormalTextures[2];
         u32 Parity{0};
         b8 Valid{false};
     };
 
     uvec2 mGridJitter{0};
     vec2 mDirectionJitter{0.0f};
+    vec4 mCurrCameraPos{0.0f};
+    vec4 mPrevCameraPos{0.0f};
+    b8 mHasPrevCameraPos{false};
     std::mt19937 mJitterRng{std::random_device{}()};
 
     std::shared_ptr<ComputePipeline> mPlaceProbesPipeline;
@@ -132,9 +139,10 @@ private:
     std::vector<std::shared_ptr<Texture>> mGatherNormalTextures;
     std::vector<std::shared_ptr<Texture>> mGatherIndirectionTextures;
 
-    std::vector<const TopLevelAccelerationStructure *> mBoundTlas;
+    std::vector<u64> mBoundTlasGeneration;
     LightManager *mLightManager{nullptr};
-    std::vector<u32> mBoundLightGeneration;
+    std::vector<u64> mBoundLightGeneration;
+    std::vector<u64> mBoundMaterialBufferGeneration;
 
     // TODO: GPU only storage buffer class
     std::vector<std::shared_ptr<StorageBufferImpl>> mProbesBuffers;

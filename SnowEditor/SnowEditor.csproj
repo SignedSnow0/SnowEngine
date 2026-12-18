@@ -24,7 +24,41 @@
     <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libSnowEngine.so</SnowEngineNativeFileName>
     <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libSnowEngine.dylib</SnowEngineNativeFileName>
     <SnowEngineNativePath>$(SnowEngineBuildDir)/bin/$(SnowEngineNativeFileName)</SnowEngineNativePath>
+
+    <SnowEngineAbiHeader>$(SnowEngineRepoRoot)/SnowEngine/include/SnowEngine/SnowEngine.h</SnowEngineAbiHeader>
+    <SnowEngineGeneratedBindings>src/Engine/Interop/Generated/SnowEngine.Generated.cs</SnowEngineGeneratedBindings>
+    <SnowEngineGeneratedBindingsExisted Condition="Exists('$(SnowEngineGeneratedBindings)')">true</SnowEngineGeneratedBindingsExisted>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="src\Engine\Interop\Generated\SnowEngine.Generated.cs" />
+    <Compile Include="src\Engine\Interop\Generated\SnowEngine.Generated.cs"
+             Condition="Exists('$(SnowEngineGeneratedBindings)')" />
+  </ItemGroup>
+
+  <!-- Regenerate the ClangSharp P/Invoke bindings when the C ABI header or the
+       generator configuration changes. ClangSharpPInvokeGenerator is a NuGet
+       .NET tool pinned in .config/dotnet-tools.json and restored by the helper
+       scripts in tools/interop. Pass -p:SkipSnowEngineBindingGeneration=true
+       to skip this step. -->
+  <Target Name="GenerateSnowEngineBindings"
+          BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' and '$(SkipSnowEngineBindingGeneration)' != 'true'"
+          Inputs="$(SnowEngineAbiHeader);$(SnowEngineRepoRoot)/tools/interop/ClangSharp.rsp;$(SnowEngineRepoRoot)/tools/interop/regenerate.ps1;$(SnowEngineRepoRoot)/tools/interop/regenerate.sh;$(SnowEngineRepoRoot)/.config/dotnet-tools.json"
+          Outputs="$(SnowEngineGeneratedBindings)">
+    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(SnowEngineRepoRoot)\tools\interop\regenerate.ps1&quot;"
+          WorkingDirectory="$(SnowEngineRepoRoot)" />
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="bash &quot;$(SnowEngineRepoRoot)/tools/interop/regenerate.sh&quot;"
+          WorkingDirectory="$(SnowEngineRepoRoot)" />
+
+    <!-- If the generated file did not exist during project evaluation, add it
+         to the compilation now that it has been created. -->
+    <ItemGroup Condition="'$(SnowEngineGeneratedBindingsExisted)' != 'true'">
+      <Compile Include="$(SnowEngineGeneratedBindings)" />
+    </ItemGroup>
+  </Target>
 
   <!-- Build the native engine library via CMake and copy it next to SnowEditor so
        LibraryImport("SnowEngine") resolves cleanly across all IDEs and CLI builds.

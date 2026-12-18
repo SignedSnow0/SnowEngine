@@ -155,6 +155,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public Func<string, string[], string?, Task<string?>>? RequestPickFileAsync { get; set; }
     public Func<string, Task<bool?>>? RequestConfirmSaveAsync { get; set; }
 
+    public void RequestRenderDocCapture()
+    {
+        if (_engineHost is null)
+        {
+            return;
+        }
+
+        if (!_engineHost.IsRenderDocAvailable)
+        {
+            Output.AppendLine("[Editor] RenderDoc is not attached. Launch SnowEditor under RenderDoc first.");
+            return;
+        }
+
+        _engineHost.RequestRenderDocCapture();
+        Output.AppendLine("[Editor] RenderDoc capture requested for the next frame.");
+    }
+
     partial void OnIsPausedChanged(bool value)
     {
         OnPropertyChanged(nameof(PauseMenuHeader));
@@ -229,7 +246,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         SelectedEntityText = selected.Name;
         await Inspector.SetSelectedEntityAsync(selected.EntityId);
-        ViewportDocument.SetSelectedEntityTransform(selected.EntityId, Inspector.GetCurrentTransform());
+        if (SceneHierarchy.SelectedEntity == selected)
+        {
+            ViewportDocument.SetSelectedEntityTransform(selected.EntityId, Inspector.GetCurrentTransform());
+        }
     }
 
     private void BuildLayout()
@@ -239,10 +259,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Layout = layout;
     }
 
-    private void OnPerfTimerTick(object? sender, EventArgs e)
+    private int _perfPollInFlight;
+
+    private async void OnPerfTimerTick(object? sender, EventArgs e)
     {
         if (_disposed) return;
-        _ = Performance.PollAsync();
+        if (Interlocked.CompareExchange(ref _perfPollInFlight, 1, 0) != 0) return;
+        try
+        {
+            await Performance.PollAsync();
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _perfPollInFlight, 0);
+        }
     }
 
     private void OnEngineStateChanged()

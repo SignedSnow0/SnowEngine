@@ -144,14 +144,6 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 
-# The editor build is headless: windowed presentation, the swapchain and the
-# surface abstraction are not part of the DLL.
-list(REMOVE_ITEM ENGINE_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Core/Window.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/RHI/VkSurface.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/Renderer/Surface.cpp"
-)
-
 add_library(SnowEngine SHARED
     ${ENGINE_SOURCES}
 )
@@ -222,12 +214,12 @@ target_compile_definitions(SnowEngine
 target_include_directories(SnowEngine
     PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE
     ${Vulkan_INCLUDE_DIRS}
     "${VOLK_INCLUDE_DIR}"
     "${VMA_INCLUDE_DIR}"
     "${SHADERC_INCLUDE_DIR}"
     "${SPIRV_CROSS_INCLUDE_DIR}"
-    PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/glm"
     "${CMAKE_CURRENT_SOURCE_DIR}/external/stb"

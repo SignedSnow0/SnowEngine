@@ -17,7 +17,7 @@ class VkCore;
 
 class VkShader : public Shader {
 public:
-    static constexpr u32 MaxBindlessDescriptorCount = 256;
+    static constexpr u32 MaxBindlessDescriptorCount = 16384;
 
     static VkShader *Create(std::shared_ptr<VkCore> vkCore,
                             const std::string &filePath,
@@ -53,7 +53,8 @@ private:
     static std::vector<u32> CompileShader(const std::string &filePath,
                                           const std::string &sourceCode,
                                           VkShaderStageFlagBits stage,
-                                          const std::string &entryPoint);
+                                          const std::string &entryPoint,
+                                          b8 optimize);
 
     void CreateShaderModule(const std::vector<u32> &bytecode);
     void CreateDescriptorSetLayoutBindings();

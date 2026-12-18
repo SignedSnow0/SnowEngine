@@ -1,24 +1,17 @@
 #pragma once
 
-#include <map>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "Core/AssetPool.hpp"
 #include "Core/Types.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/Renderer/AccelerationStructure.h"
-#include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
 class CommandBuffer;
-class DescriptorSet;
-class ICamera;
-class Image;
-class Material;
-class RayTracingPipeline;
 class Scene;
-class Texture;
 
 class RayTracing {
 public:
@@ -27,12 +20,17 @@ public:
 
     void OnSceneChanged(const std::shared_ptr<Scene> &scene);
 
-    void Update();
+    void Update(const std::shared_ptr<CommandBuffer> &commandBuffer = nullptr,
+                u32 frameIndex = 0);
 
     const TopLevelAccelerationStructure *
     GetTopLevelAccelerationStructure() const {
         return mTopLevelAccelerationStructure.get();
     }
+
+    /** Monotonic generation counter incremented whenever the TLAS object is
+     *  created, recreated, or destroyed (prevents raw-pointer ABA hazards). */
+    u64 GetTlasGeneration() const { return mTlasGeneration; }
 
 private:
     std::shared_ptr<Scene> mScene;
@@ -43,5 +41,6 @@ private:
     std::unique_ptr<TopLevelAccelerationStructure>
         mTopLevelAccelerationStructure;
     std::vector<AccelerationStructureInstance> mInstances;
+    u64 mTlasGeneration{0};
 };
 } // namespace SnowEngine

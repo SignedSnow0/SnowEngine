@@ -78,10 +78,15 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
 
     mat4 currentViewProj =
         camera->GetProjectionMatrix() * camera->GetViewMatrix();
+    const vec4 currentCameraPos = vec4(camera->GetPosition(), 1.0f);
+    mPrevCameraPos = mHasPrevCameraPos ? mCurrCameraPos : currentCameraPos;
+    mCurrCameraPos = currentCameraPos;
+    mHasPrevCameraPos = true;
+
     RayTraceCameraData rayTraceCamera{
         .ViewProj = currentViewProj,
         .InvViewProj = glm::inverse(currentViewProj),
-        .CameraPos = vec4(camera->GetPosition(), 1.0f),
+        .CameraPos = currentCameraPos,
     };
     mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
 
@@ -100,8 +105,8 @@ void GlobalIllumination::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
         Application::Get()->WaitGpuIdle();
     }
 
-    for (auto &tlas : mBoundTlas) {
-        tlas = nullptr;
+    for (auto &gen : mBoundTlasGeneration) {
+        gen = 0;
     }
 
     mRayTracing.OnSceneChanged(scene);
@@ -110,6 +115,7 @@ void GlobalIllumination::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
 void GlobalIllumination::ResetHistory() {
     mHistory.Parity = 0;
     mHistory.Valid = false;
+    mHasPrevCameraPos = false;
 }
 
 void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
@@ -334,35 +340,47 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
-            if (frameIndex >= mBoundTlas.size() || !mRayTraceDescriptorSet) {
+            if (frameIndex >= mBoundTlasGeneration.size() ||
+                !mRayTraceDescriptorSet) {
                 return;
             }
 
-            if (mLightManager && mBoundLightGeneration[frameIndex] !=
-                                     mLightManager->GetGeneration()) {
+            if (mLightManager &&
+                mBoundLightGeneration[frameIndex] !=
+                    mLightManager->GetGeneration(frameIndex)) {
                 mLightManager->BindToDescriptorSet(
                     mRayTraceDescriptorSet, frameIndex, "DirectionalLights",
                     "PointLights", "SpotLights");
                 mBoundLightGeneration[frameIndex] =
-                    mLightManager->GetGeneration();
+                    mLightManager->GetGeneration(frameIndex);
             }
 
             const TopLevelAccelerationStructure *tlas =
                 mRayTracing.GetTopLevelAccelerationStructure();
+            const u64 tlasGeneration = mRayTracing.GetTlasGeneration();
             if (!tlas) {
+                if (auto atlas = ctx.GetTexture(mRayAtlasHandle)) {
+                    atlas->Clear(cmd, ClearColorValue(0.0f, 0.0f, 0.0f, -1.0f),
+                                 ImageLayout::General);
+                }
                 return;
             }
-            if (mBoundTlas[frameIndex] != tlas) {
+            if (mBoundTlasGeneration[frameIndex] != tlasGeneration) {
                 mRayTraceDescriptorSet->BindAccelerationStructure(3u, tlas,
                                                                   frameIndex);
-                mBoundTlas[frameIndex] = tlas;
+                mBoundTlasGeneration[frameIndex] = tlasGeneration;
             }
 
-            // Rebound every frame so that a MaterialManager growth (settings
-            // buffer resize) is picked up without recreating this set.
-            mRayTraceDescriptorSet->BindStorageBuffer(
-                "Materials", MaterialManager::Get().GetMaterialsBuffer(),
-                frameIndex);
+            const u64 matGen =
+                MaterialManager::Get().GetMaterialsBufferGeneration(frameIndex);
+            if (frameIndex < mBoundMaterialBufferGeneration.size() &&
+                mBoundMaterialBufferGeneration[frameIndex] != matGen) {
+                mRayTraceDescriptorSet->BindStorageBuffer(
+                    "Materials",
+                    MaterialManager::Get().GetMaterialsBuffer(frameIndex),
+                    frameIndex);
+                mBoundMaterialBufferGeneration[frameIndex] = matGen;
+            }
 
             struct RayTracePushConstants {
                 uvec2 screenSize;
@@ -485,6 +503,7 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
 
             builder.ReadBuffer(mFilteredSHBufferHandle,
                                ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
 
             builder.WriteTexture(passData.radiance, ResourceUsage::ShaderWrite);
 
@@ -547,7 +566,8 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
 
             HistoryState &history = mHistory;
             if (!history.Images[0] || !history.Images[1] ||
-                !history.CountImages[0] || !history.CountImages[1]) {
+                !history.CountImages[0] || !history.CountImages[1] ||
+                !history.NormalImages[0] || !history.NormalImages[1]) {
                 return;
             }
 
@@ -561,13 +581,18 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                 cmd, ImageLayout::ShaderReadOnly);
             history.CountImages[writeIndex]->ChangeLayout(cmd,
                                                           ImageLayout::General);
+            history.NormalImages[readIndex]->ChangeLayout(
+                cmd, ImageLayout::ShaderReadOnly);
+            history.NormalImages[writeIndex]->ChangeLayout(
+                cmd, ImageLayout::General);
 
             f32 maxHistorySamples = mSettings.MaxHistorySamples;
 
             struct TemporalPushConstants {
+                vec4 prevCameraPos;
                 u32 historyValid;
                 f32 maxHistorySamples;
-            } push{history.Valid ? 1u : 0u, maxHistorySamples};
+            } push{mPrevCameraPos, history.Valid ? 1u : 0u, maxHistorySamples};
 
             mTemporalAccumulatePipeline->Bind(cmd);
             mTemporalAccumulatePipeline->PushConstant(cmd, "PushConstants",
@@ -586,12 +611,20 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
 void GlobalIllumination::Rebuild(
     u32 imageCount, RenderGraph &graph, LightManager &lightManager,
     const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
-        &lightCountsBuffers) {
+        &lightCountsBuffers,
+    const std::vector<std::unique_ptr<UniformBuffer<SkySettings>>>
+        &skyUniformBuffers) {
     mMotionTextures.resize(imageCount);
     mRayAtlasTextures.resize(imageCount);
     mCurrentRadianceTextures.resize(imageCount);
     mGatherDepthTextures.resize(imageCount);
     mGatherNormalTextures.resize(imageCount);
+    while (mRayTraceCameraBuffers.size() < imageCount) {
+        mRayTraceCameraBuffers.push_back(
+            std::unique_ptr<UniformBuffer<RayTraceCameraData>>(
+                UniformBuffer<RayTraceCameraData>::Create(nullptr)));
+    }
+
     mGatherIndirectionTextures.resize(imageCount);
     for (u32 i = 0; i < imageCount; ++i) {
         mMotionTextures[i] =
@@ -600,8 +633,10 @@ void GlobalIllumination::Rebuild(
             std::make_shared<Texture>(graph.GetTexture(mRayAtlasHandle, i));
         mCurrentRadianceTextures[i] = std::make_shared<Texture>(
             graph.GetTexture(mGatherRadianceHandle, i));
-        mGatherDepthTextures[i] =
-            std::make_shared<Texture>(graph.GetTexture(mGDepthHandle, i));
+        mGatherDepthTextures[i] = std::make_shared<Texture>(
+            graph.GetTexture(mGDepthHandle, i),
+            ImageSampler::Create(AddressMode::ClampToEdge,
+                                 FilterMode::Nearest));
         mGatherNormalTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mGNormalHandle, i));
         mGatherIndirectionTextures[i] = std::make_shared<Texture>(
@@ -629,6 +664,13 @@ void GlobalIllumination::Rebuild(
                 mHistory.CountImages[parity],
                 ImageSampler::Create(AddressMode::ClampToEdge,
                                      FilterMode::Linear));
+            mHistory.NormalImages[parity] = std::shared_ptr<Image>(
+                Image::Create(extent.x, extent.y, ImageFormat::R16G16_SFLOAT,
+                              ImageLayout::General));
+            mHistory.NormalTextures[parity] = std::make_shared<Texture>(
+                mHistory.NormalImages[parity],
+                ImageSampler::Create(AddressMode::ClampToEdge,
+                                     FilterMode::Nearest));
         }
     }
     mHistory.Parity = 0;
@@ -697,8 +739,9 @@ void GlobalIllumination::Rebuild(
     mRayTraceDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mRayTracePipeline.get(), 0, imageCount));
     mLightManager = &lightManager;
-    mBoundTlas.assign(imageCount, nullptr);
-    mBoundLightGeneration.assign(imageCount, ~0u);
+    mBoundTlasGeneration.assign(imageCount, 0);
+    mBoundLightGeneration.assign(imageCount, 0);
+    mBoundMaterialBufferGeneration.assign(imageCount, 0);
     for (u32 i = 0; i < imageCount; ++i) {
         std::shared_ptr<Image> atlasImage =
             graph.GetTexture(mRayAtlasHandle, i);
@@ -719,12 +762,18 @@ void GlobalIllumination::Rebuild(
                                                   probesBuffer[i].get(), i, 0,
                                                   mSettings.ProbesBufferSize());
         mRayTraceDescriptorSet->BindStorageBuffer(
-            "Materials", MaterialManager::Get().GetMaterialsBuffer(), i);
+            "Materials", MaterialManager::Get().GetMaterialsBuffer(i), i);
+        mBoundMaterialBufferGeneration[i] =
+            MaterialManager::Get().GetMaterialsBufferGeneration(i);
         if (i < lightCountsBuffers.size()) {
             mRayTraceDescriptorSet->BindUniformBuffer(
                 "LightCounts", lightCountsBuffers[i].get(), i);
         }
-        mBoundTlas[i] = nullptr;
+        if (i < skyUniformBuffers.size()) {
+            mRayTraceDescriptorSet->BindUniformBuffer(
+                "Settings", skyUniformBuffers[i].get(), i);
+        }
+        mBoundTlasGeneration[i] = 0;
     }
 
     mProjectToSHDescriptorSet = std::shared_ptr<DescriptorSet>(
@@ -802,6 +851,11 @@ void GlobalIllumination::Rebuild(
             ImageLayout::ShaderReadOnly);
         mEvaluateRadianceDescriptorSet->BindStorageBuffer(
             "SHBuffer", filteredSHBuffer.get(), i, 0, mSettings.SHBufferSize());
+        if (probesBuffer[i]) {
+            mEvaluateRadianceDescriptorSet->BindStorageBuffer(
+                "ProbesBuffer", probesBuffer[i].get(), i, 0,
+                mSettings.ProbesBufferSize());
+        }
         mEvaluateRadianceDescriptorSet->BindImage(
             "outRadiance", radianceImage.get(), i, ImageLayout::General);
     }
@@ -846,6 +900,9 @@ void GlobalIllumination::Rebuild(
             descriptorSet->BindTexture("uHistoryCount",
                                        mHistory.CountTextures[readIndex].get(),
                                        i, ImageLayout::ShaderReadOnly);
+            descriptorSet->BindTexture("uHistoryNormal",
+                                       mHistory.NormalTextures[readIndex].get(),
+                                       i, ImageLayout::ShaderReadOnly);
             descriptorSet->BindImage("outRadiance", temporalImage.get(), i,
                                      ImageLayout::General);
             descriptorSet->BindImage("outHistory",
@@ -853,6 +910,9 @@ void GlobalIllumination::Rebuild(
                                      ImageLayout::General);
             descriptorSet->BindImage("outHistoryCount",
                                      mHistory.CountImages[writeIndex].get(), i,
+                                     ImageLayout::General);
+            descriptorSet->BindImage("outHistoryNormal",
+                                     mHistory.NormalImages[writeIndex].get(), i,
                                      ImageLayout::General);
         }
     }

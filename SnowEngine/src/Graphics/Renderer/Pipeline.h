@@ -8,18 +8,12 @@
 #include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
-class RenderPass;
 class DescriptorSet;
 class Shader;
 class CommandBuffer;
 
 class Pipeline {
 public:
-    static Pipeline *
-    Create(const std::vector<Asset<Shader>> &shaders,
-           const RenderPass *renderPass,
-           const PipelineSettings &settings = PipelineSettings(),
-           const std::string &debugName = "");
     static Pipeline *
     CreateDynamic(const std::vector<Asset<Shader>> &shaders,
                   const PipelineDynamicInfo &dynamicInfo,
@@ -37,6 +31,8 @@ public:
     virtual void
     PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
                  const std::string &name, const void *data, u32 size) const = 0;
+
+    virtual b8 HasDescriptorSet(u32 setIndex) const = 0;
 
 protected:
     Pipeline() = default;
@@ -56,6 +52,8 @@ public:
     virtual void
     PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
                  const std::string &name, const void *data, u32 size) const = 0;
+
+    virtual b8 HasDescriptorSet(u32 setIndex) const = 0;
 
     virtual void Dispatch(const std::shared_ptr<CommandBuffer> &commandBuffer,
                           uvec3 groupCount) const = 0;
@@ -87,6 +85,8 @@ public:
     virtual void
     PushConstant(const std::shared_ptr<CommandBuffer> &commandBuffer,
                  const std::string &name, const void *data, u32 size) const = 0;
+
+    virtual b8 HasDescriptorSet(u32 setIndex) const = 0;
 
     virtual void TraceRays(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            u32 width, u32 height, u32 depth) const = 0;
