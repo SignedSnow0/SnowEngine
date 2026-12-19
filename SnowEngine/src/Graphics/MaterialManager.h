@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Core/AssetPool.hpp"
+#include "Core/Assets/AssetPool.hpp"
 #include "Core/Types.h"
 #include "Graphics/Material.h"
 #include "Graphics/Renderer/Buffers.hpp"
@@ -16,6 +16,10 @@ namespace SnowEngine {
 class Pipeline;
 class Texture;
 
+/**
+ * @brief Singleton registry that owns GPU material slots, per-frame material
+ * storage buffers, and the global bindless texture array.
+ */
 class MaterialManager {
 public:
     /** Initial capacity of each per-frame material settings SSBO. */
@@ -30,16 +34,55 @@ public:
     /** Host-visible pool the per-frame material buffers are carved out of. */
     static constexpr u64 MaterialPoolBlockSize = 4ull * 1024 * 1024;
 
+    /**
+     * @brief Gets the singleton MaterialManager instance, creating it on first
+     * use.
+     *
+     * @return MaterialManager& The singleton instance.
+     */
     static MaterialManager &Get();
+    /**
+     * @brief Checks whether the singleton has been created.
+     *
+     * @return b8 True if the manager exists.
+     */
     static b8 IsAlive() { return sInstance != nullptr; }
+    /**
+     * @brief Destroys the singleton MaterialManager instance.
+     */
     static void Shutdown();
 
     /** Pool material data (uniforms/settings) is allocated from. */
     MemoryPool *GetMaterialPool();
 
+    /**
+     * @brief Allocates a GPU material slot for a new material.
+     *
+     * @param pipeline The pipeline the material belongs to.
+     * @return u32 The assigned material index.
+     */
     u32 RegisterMaterial(const Asset<Pipeline> &pipeline);
+    /**
+     * @brief Releases a GPU material slot.
+     *
+     * @param index The material index to release.
+     */
     void UnregisterMaterial(u32 index);
+    /**
+     * @brief Updates the settings of a material and marks it for upload.
+     *
+     * @param index The material index.
+     * @param settings The new material settings.
+     */
     void SetMaterialSettings(u32 index, const MaterialSettings &settings);
+    /**
+     * @brief Binds a texture to a material slot.
+     *
+     * @param pipeline The pipeline the material belongs to.
+     * @param index The material index.
+     * @param binding The texture binding name.
+     * @param texture The texture asset to bind.
+     */
     void SetTexture(const Asset<Pipeline> &pipeline, u32 index,
                     const std::string &binding, Asset<Texture> texture);
 
@@ -49,15 +92,51 @@ public:
      *  `frameIndex` has completed. */
     void SyncFrame(u32 frameIndex);
 
+    /**
+     * @brief Gets the number of registered materials.
+     *
+     * @return u32 The material count.
+     */
     u32 GetMaterialCount() const {
         return static_cast<u32>(mGpuMaterials.size());
     }
+    /**
+     * @brief Gets the current material capacity.
+     *
+     * @return u32 The allocated material capacity.
+     */
     u32 GetMaterialCapacity() const { return mMaterialCapacity; }
+    /**
+     * @brief Gets the per-frame material storage buffer for a frame.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @return StorageBuffer<GpuMaterial>* The material buffer, or nullptr if
+     * it does not exist.
+     */
     StorageBuffer<GpuMaterial> *GetMaterialsBuffer(u32 frameIndex);
+    /**
+     * @brief Gets the generation of a frame's material buffer.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @return u64 The buffer generation, bumped when the buffer is recreated.
+     */
     u64 GetMaterialsBufferGeneration(u32 frameIndex) const;
 
+    /**
+     * @brief Gets the Set 0 descriptor set for a pipeline.
+     *
+     * @param pipeline The pipeline whose descriptor set is requested.
+     * @return const std::shared_ptr<DescriptorSet>& The descriptor set, or
+     * nullptr if none exists.
+     */
     const std::shared_ptr<DescriptorSet> &
     GetDescriptorSet(const Asset<Pipeline> &pipeline) const;
+    /**
+     * @brief Gets or creates the Set 0 descriptor set for a pipeline.
+     *
+     * @param pipeline The pipeline whose descriptor set is requested.
+     * @return std::shared_ptr<DescriptorSet> The descriptor set.
+     */
     std::shared_ptr<DescriptorSet>
     GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline);
 
@@ -91,7 +170,8 @@ private:
 
     std::shared_ptr<MemoryPool> mMaterialPool;
 
-    // Set 0 per-pipeline descriptor sets (Materials SSBO + draw/camera bindings).
+    // Set 0 per-pipeline descriptor sets (Materials SSBO + draw/camera
+    // bindings).
     std::unordered_map<Asset<Pipeline>, std::shared_ptr<DescriptorSet>>
         mDescriptorSets;
     std::unordered_map<Asset<Pipeline>, std::vector<u64>>

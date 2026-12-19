@@ -25,7 +25,6 @@ struct DrawInstance {
     uint MeshletCount;
     uint MaterialIndex;
     uint MeshIndex;
-    uint _pad;
 };
 
 struct MeshAddrs {

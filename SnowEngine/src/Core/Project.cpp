@@ -8,13 +8,13 @@
 
 #include "Assets/AssetManifest.h"
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/EnginePaths.h"
-#include "Core/TransformPropagationSystem.h"
 #include "Core/FileUtils.h"
 #include "Core/Logger.h"
 #include "Core/Scene.h"
+#include "Core/TransformPropagationSystem.h"
 #include "Graphics/Material.h"
 #include "Graphics/Model.h"
 
@@ -66,8 +66,9 @@ std::string ToProjectRelativePosix(const std::filesystem::path &projectRoot,
     return rel.generic_string();
 }
 
-std::filesystem::path ResolveProjectPath(
-    const std::filesystem::path &projectRoot, const std::string &storedPath) {
+std::filesystem::path
+ResolveProjectPath(const std::filesystem::path &projectRoot,
+                   const std::string &storedPath) {
     std::filesystem::path p(storedPath);
     if (p.is_absolute()) {
         return p.lexically_normal();
@@ -146,7 +147,8 @@ void EmitRenderConfig(YAML::Emitter &out, const SceneRenderConfig &config) {
     out << YAML::Key << "sky" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "sunPosition" << YAML::Value;
     EmitVec3(out, config.Sky.SunPosition);
-    out << YAML::Key << "sunIntensity" << YAML::Value << config.Sky.SunIntensity;
+    out << YAML::Key << "sunIntensity" << YAML::Value
+        << config.Sky.SunIntensity;
     out << YAML::Key << "time" << YAML::Value << config.Sky.Time;
     out << YAML::EndMap;
 
@@ -168,7 +170,8 @@ void EmitRenderConfig(YAML::Emitter &out, const SceneRenderConfig &config) {
     out << YAML::EndMap;
 
     out << YAML::Key << "shadows" << YAML::Value << YAML::BeginMap;
-    out << YAML::Key << "splitLambda" << YAML::Value << config.ShadowSplitLambda;
+    out << YAML::Key << "splitLambda" << YAML::Value
+        << config.ShadowSplitLambda;
     out << YAML::EndMap;
 
     out << YAML::Key << "rendering" << YAML::Value << YAML::BeginMap;
@@ -288,8 +291,7 @@ std::unique_ptr<Project> Project::Create(const std::filesystem::path &path,
 
     std::unique_ptr<Project> project(new Project());
     project->mRootPath = root;
-    project->mName =
-        name.empty() ? root.filename().string() : name;
+    project->mName = name.empty() ? root.filename().string() : name;
     if (project->mName.empty()) {
         project->mName = "SnowProject";
     }
@@ -325,7 +327,8 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
         return nullptr;
     }
 
-    // Allow passing either the project directory or the .snow/project.yaml file.
+    // Allow passing either the project directory or the .snow/project.yaml
+    // file.
     if (std::filesystem::is_regular_file(root, ec) &&
         root.filename() == "project.yaml" &&
         root.parent_path().filename() == ".snow") {
@@ -348,8 +351,7 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
 
     std::unique_ptr<Project> project(new Project());
     project->mRootPath = root;
-    project->mName =
-        config["name"].as<std::string>(root.filename().string());
+    project->mName = config["name"].as<std::string>(root.filename().string());
 
     const YAML::Node scenesNode = config["scenes"];
     if (scenesNode && scenesNode.IsSequence() && scenesNode.size() > 0) {
@@ -368,7 +370,8 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
                     continue;
                 }
                 const YAML::Node modelNode = entityNode["model"];
-                if (!modelNode || !modelNode.IsMap() || !modelNode["manifest"]) {
+                if (!modelNode || !modelNode.IsMap() ||
+                    !modelNode["manifest"]) {
                     continue;
                 }
                 const std::string manifestRel =
@@ -415,7 +418,7 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
 
             if (const YAML::Node entitiesNode = sceneNode["entities"];
                 entitiesNode && entitiesNode.IsSequence()) {
-                std::vector<std::pair<entt::entity, u64>> pendingParents;
+                std::vector<std::pair<Entity, u64>> pendingParents;
                 for (const auto &entityNode : entitiesNode) {
                     if (!entityNode.IsMap()) {
                         continue;
@@ -425,8 +428,7 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
                     Entity entity = entry.ScenePtr->CreateEntityWithUUID(uuid);
                     if (const u64 parentUuid = entityNode["parent"].as<u64>(0);
                         parentUuid != 0) {
-                        pendingParents.emplace_back(entity.GetHandle(),
-                                                    parentUuid);
+                        pendingParents.emplace_back(entity, parentUuid);
                     }
 
                     TagComponent &tag = entity.AddComponent<TagComponent>();
@@ -473,7 +475,8 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
                                         continue;
                                     }
                                     ModelMaterialOverride ov;
-                                    ov.Node = ovNode["node"].as<std::string>("");
+                                    ov.Node =
+                                        ovNode["node"].as<std::string>("");
                                     ov.Slot = ovNode["slot"].as<u32>(0);
                                     ov.Material =
                                         ovNode["material"].as<std::string>("");
@@ -547,13 +550,11 @@ std::unique_ptr<Project> Project::Load(const std::filesystem::path &path,
                     }
                 }
 
-                for (const auto &[childHandle, parentUuid] : pendingParents) {
-                    const entt::entity parentHandle =
+                for (const auto &[childEntity, parentUuid] : pendingParents) {
+                    const Entity parentEntity =
                         entry.ScenePtr->FindEntityByUUID(parentUuid);
-                    if (parentHandle != entt::null) {
-                        entry.ScenePtr->SetParent(
-                            entry.ScenePtr->GetEntity(childHandle),
-                            entry.ScenePtr->GetEntity(parentHandle));
+                    if (parentEntity.IsValid()) {
+                        entry.ScenePtr->SetParent(childEntity, parentEntity);
                     }
                 }
                 TransformPropagationSystem::Propagate(*entry.ScenePtr);
@@ -598,8 +599,7 @@ void Project::CaptureActiveSceneState(const Graphics *graphics,
         active.RenderConfig.Sky = graphics->GetSkySettings();
         active.RenderConfig.Bloom = graphics->GetBloomSettings();
         active.RenderConfig.Composite = graphics->GetCompositeSettings();
-        active.RenderConfig.GpuCullingEnabled =
-            graphics->IsGpuCullingEnabled();
+        active.RenderConfig.GpuCullingEnabled = graphics->IsGpuCullingEnabled();
         active.RenderConfig.OcclusionCullingEnabled =
             graphics->IsOcclusionCullingEnabled();
         if (auto *nonConstGraphics = const_cast<Graphics *>(graphics);
@@ -658,134 +658,124 @@ b8 Project::Save(const Graphics *graphics, const EditorCameraState &camera,
 
         out << YAML::Key << "entities" << YAML::Value << YAML::BeginSeq;
         if (entry.ScenePtr) {
-            entry.ScenePtr->ForEach<TagComponent>(
-                [&](Entity entity, TagComponent &tag) {
-                    out << YAML::BeginMap;
-                    if (entity.HasComponent<UUIDComponent>()) {
-                        out << YAML::Key << "uuid" << YAML::Value
-                            << entity.GetComponent<UUIDComponent>().Id;
+            entry.ScenePtr->ForEach<TagComponent>([&](Entity entity,
+                                                      TagComponent &tag) {
+                out << YAML::BeginMap;
+                if (entity.HasComponent<UUIDComponent>()) {
+                    out << YAML::Key << "uuid" << YAML::Value
+                        << entity.GetComponent<UUIDComponent>().Id;
+                }
+                if (entity.HasComponent<RelationshipComponent>()) {
+                    const auto &parent =
+                        entity.GetComponent<RelationshipComponent>().Parent;
+                    if (parent && parent->IsValid() &&
+                        parent->HasComponent<UUIDComponent>()) {
+                        out << YAML::Key << "parent" << YAML::Value
+                            << parent->GetComponent<UUIDComponent>().Id;
                     }
-                    if (entity.HasComponent<RelationshipComponent>()) {
-                        const entt::entity parentHandle =
-                            entity.GetComponent<RelationshipComponent>().Parent;
-                        if (parentHandle != entt::null &&
-                            entry.ScenePtr->IsValid(parentHandle)) {
-                            Entity parentEntity =
-                                entry.ScenePtr->GetEntity(parentHandle);
-                            if (parentEntity.HasComponent<UUIDComponent>()) {
-                                out << YAML::Key << "parent" << YAML::Value
-                                    << parentEntity
-                                           .GetComponent<UUIDComponent>()
-                                           .Id;
-                            }
-                        }
-                    }
-                    out << YAML::Key << "tag" << YAML::Value << tag.Tag;
-                    if (!tag.Visible) {
-                        out << YAML::Key << "visible" << YAML::Value << false;
-                    }
+                }
+                out << YAML::Key << "tag" << YAML::Value << tag.Tag;
+                if (!tag.Visible) {
+                    out << YAML::Key << "visible" << YAML::Value << false;
+                }
 
-                    if (entity.HasComponent<TransformComponent>()) {
-                        const auto &tf =
-                            entity.GetComponent<TransformComponent>();
-                        out << YAML::Key << "transform" << YAML::Value
-                            << YAML::BeginMap;
-                        out << YAML::Key << "position" << YAML::Value;
-                        EmitVec3(out, tf.Position);
-                        out << YAML::Key << "rotation" << YAML::Value;
-                        EmitVec3(out, tf.GetEulerDegrees());
-                        out << YAML::Key << "scale" << YAML::Value;
-                        EmitVec3(out, tf.Scale);
-                        out << YAML::EndMap;
-                    }
-
-                    if (entity.HasComponent<ModelComponent>()) {
-                        const auto &mc = entity.GetComponent<ModelComponent>();
-                        if (!mc.Path.empty()) {
-                            out << YAML::Key << "model" << YAML::Value
-                                << YAML::BeginMap;
-                            out << YAML::Key << "manifest" << YAML::Value
-                                << ToProjectRelativePosix(mRootPath, mc.Path);
-
-                            if (!mc.MaterialOverrides.empty()) {
-                                out << YAML::Key << "overrides" << YAML::Value
-                                    << YAML::BeginSeq;
-                                for (const auto &ov : mc.MaterialOverrides) {
-                                    out << YAML::BeginMap;
-                                    out << YAML::Key << "node" << YAML::Value
-                                        << ov.Node;
-                                    out << YAML::Key << "slot" << YAML::Value
-                                        << ov.Slot;
-                                    out << YAML::Key << "material"
-                                        << YAML::Value
-                                        << ToProjectRelativePosix(mRootPath,
-                                                                  ov.Material);
-                                    out << YAML::EndMap;
-                                }
-                                out << YAML::EndSeq;
-                            }
-                            out << YAML::EndMap;
-                        }
-                    }
-
-                    if (entity.HasComponent<DirectionalLightComponent>()) {
-                        const auto &dl =
-                            entity.GetComponent<DirectionalLightComponent>();
-                        out << YAML::Key << "directionalLight" << YAML::Value
-                            << YAML::BeginMap;
-                        out << YAML::Key << "direction" << YAML::Value;
-                        EmitVec3(out, dl.Light.Direction);
-                        out << YAML::Key << "color" << YAML::Value;
-                        EmitVec3(out, dl.Light.Color);
-                        out << YAML::Key << "intensity" << YAML::Value
-                            << dl.Light.Intensity;
-                        out << YAML::EndMap;
-                    }
-
-                    if (entity.HasComponent<PointLightComponent>()) {
-                        const auto &pl =
-                            entity.GetComponent<PointLightComponent>();
-                        out << YAML::Key << "pointLight" << YAML::Value
-                            << YAML::BeginMap;
-                        out << YAML::Key << "position" << YAML::Value;
-                        EmitVec3(out, pl.Light.Position);
-                        out << YAML::Key << "color" << YAML::Value;
-                        EmitVec3(out, pl.Light.Color);
-                        out << YAML::Key << "radius" << YAML::Value
-                            << pl.Light.Radius;
-                        out << YAML::Key << "intensity" << YAML::Value
-                            << pl.Light.Intensity;
-                        out << YAML::Key << "falloff" << YAML::Value
-                            << pl.Light.Falloff;
-                        out << YAML::EndMap;
-                    }
-
-                    if (entity.HasComponent<SpotLightComponent>()) {
-                        const auto &sl =
-                            entity.GetComponent<SpotLightComponent>();
-                        out << YAML::Key << "spotLight" << YAML::Value
-                            << YAML::BeginMap;
-                        out << YAML::Key << "position" << YAML::Value;
-                        EmitVec3(out, sl.Light.Position);
-                        out << YAML::Key << "direction" << YAML::Value;
-                        EmitVec3(out, sl.Light.Direction);
-                        out << YAML::Key << "color" << YAML::Value;
-                        EmitVec3(out, sl.Light.Color);
-                        out << YAML::Key << "innerCutoff" << YAML::Value
-                            << sl.Light.InnerCutoff;
-                        out << YAML::Key << "outerCutoff" << YAML::Value
-                            << sl.Light.OuterCutoff;
-                        out << YAML::Key << "intensity" << YAML::Value
-                            << sl.Light.Intensity;
-                        out << YAML::Key << "radius" << YAML::Value
-                            << sl.Light.Radius;
-                        out << YAML::Key << "falloff" << YAML::Value
-                            << sl.Light.Falloff;
-                        out << YAML::EndMap;
-                    }
-
+                if (entity.HasComponent<TransformComponent>()) {
+                    const auto &tf = entity.GetComponent<TransformComponent>();
+                    out << YAML::Key << "transform" << YAML::Value
+                        << YAML::BeginMap;
+                    out << YAML::Key << "position" << YAML::Value;
+                    EmitVec3(out, tf.Position);
+                    out << YAML::Key << "rotation" << YAML::Value;
+                    EmitVec3(out, tf.GetEulerDegrees());
+                    out << YAML::Key << "scale" << YAML::Value;
+                    EmitVec3(out, tf.Scale);
                     out << YAML::EndMap;
-                });
+                }
+
+                if (entity.HasComponent<ModelComponent>()) {
+                    const auto &mc = entity.GetComponent<ModelComponent>();
+                    if (!mc.Path.empty()) {
+                        out << YAML::Key << "model" << YAML::Value
+                            << YAML::BeginMap;
+                        out << YAML::Key << "manifest" << YAML::Value
+                            << ToProjectRelativePosix(mRootPath, mc.Path);
+
+                        if (!mc.MaterialOverrides.empty()) {
+                            out << YAML::Key << "overrides" << YAML::Value
+                                << YAML::BeginSeq;
+                            for (const auto &ov : mc.MaterialOverrides) {
+                                out << YAML::BeginMap;
+                                out << YAML::Key << "node" << YAML::Value
+                                    << ov.Node;
+                                out << YAML::Key << "slot" << YAML::Value
+                                    << ov.Slot;
+                                out << YAML::Key << "material" << YAML::Value
+                                    << ToProjectRelativePosix(mRootPath,
+                                                              ov.Material);
+                                out << YAML::EndMap;
+                            }
+                            out << YAML::EndSeq;
+                        }
+                        out << YAML::EndMap;
+                    }
+                }
+
+                if (entity.HasComponent<DirectionalLightComponent>()) {
+                    const auto &dl =
+                        entity.GetComponent<DirectionalLightComponent>();
+                    out << YAML::Key << "directionalLight" << YAML::Value
+                        << YAML::BeginMap;
+                    out << YAML::Key << "direction" << YAML::Value;
+                    EmitVec3(out, dl.Light.Direction);
+                    out << YAML::Key << "color" << YAML::Value;
+                    EmitVec3(out, dl.Light.Color);
+                    out << YAML::Key << "intensity" << YAML::Value
+                        << dl.Light.Intensity;
+                    out << YAML::EndMap;
+                }
+
+                if (entity.HasComponent<PointLightComponent>()) {
+                    const auto &pl = entity.GetComponent<PointLightComponent>();
+                    out << YAML::Key << "pointLight" << YAML::Value
+                        << YAML::BeginMap;
+                    out << YAML::Key << "position" << YAML::Value;
+                    EmitVec3(out, pl.Light.Position);
+                    out << YAML::Key << "color" << YAML::Value;
+                    EmitVec3(out, pl.Light.Color);
+                    out << YAML::Key << "radius" << YAML::Value
+                        << pl.Light.Radius;
+                    out << YAML::Key << "intensity" << YAML::Value
+                        << pl.Light.Intensity;
+                    out << YAML::Key << "falloff" << YAML::Value
+                        << pl.Light.Falloff;
+                    out << YAML::EndMap;
+                }
+
+                if (entity.HasComponent<SpotLightComponent>()) {
+                    const auto &sl = entity.GetComponent<SpotLightComponent>();
+                    out << YAML::Key << "spotLight" << YAML::Value
+                        << YAML::BeginMap;
+                    out << YAML::Key << "position" << YAML::Value;
+                    EmitVec3(out, sl.Light.Position);
+                    out << YAML::Key << "direction" << YAML::Value;
+                    EmitVec3(out, sl.Light.Direction);
+                    out << YAML::Key << "color" << YAML::Value;
+                    EmitVec3(out, sl.Light.Color);
+                    out << YAML::Key << "innerCutoff" << YAML::Value
+                        << sl.Light.InnerCutoff;
+                    out << YAML::Key << "outerCutoff" << YAML::Value
+                        << sl.Light.OuterCutoff;
+                    out << YAML::Key << "intensity" << YAML::Value
+                        << sl.Light.Intensity;
+                    out << YAML::Key << "radius" << YAML::Value
+                        << sl.Light.Radius;
+                    out << YAML::Key << "falloff" << YAML::Value
+                        << sl.Light.Falloff;
+                    out << YAML::EndMap;
+                }
+
+                out << YAML::EndMap;
+            });
         }
         out << YAML::EndSeq;
         out << YAML::EndMap;
@@ -811,9 +801,8 @@ b8 Project::Save(const Graphics *graphics, const EditorCameraState &camera,
 
 u32 Project::AddScene(const std::string &name) {
     ProjectSceneEntry entry;
-    entry.Name = name.empty()
-                     ? ("Scene " + std::to_string(mScenes.size() + 1))
-                     : name;
+    entry.Name =
+        name.empty() ? ("Scene " + std::to_string(mScenes.size() + 1)) : name;
     entry.ScenePtr = std::make_shared<Scene>();
     mScenes.push_back(std::move(entry));
     return static_cast<u32>(mScenes.size() - 1);

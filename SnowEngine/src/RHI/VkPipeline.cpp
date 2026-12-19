@@ -285,10 +285,10 @@ void VkPipeline::CreateGraphicsPipeline(
 
     if (!hasMeshShader) {
         vertexInputInfo.vertexBindingDescriptionCount =
-            bindingDescriptions.size();
+            static_cast<u32>(bindingDescriptions.size());
         vertexInputInfo.pVertexBindingDescriptions = bindingDescriptions.data();
         vertexInputInfo.vertexAttributeDescriptionCount =
-            attributeDescriptions.size();
+            static_cast<u32>(attributeDescriptions.size());
         vertexInputInfo.pVertexAttributeDescriptions =
             attributeDescriptions.data();
     }
@@ -315,8 +315,8 @@ void VkPipeline::CreateGraphicsPipeline(
         .pScissors = &scissor,
     };
 
-    const b8 hasDepthBias = settings.DepthBiasConstant != 0.0f ||
-                            settings.DepthBiasSlope != 0.0f;
+    const b8 hasDepthBias =
+        settings.DepthBiasConstant != 0.0f || settings.DepthBiasSlope != 0.0f;
     VkPipelineRasterizationStateCreateInfo rasterizer{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .depthClampEnable = settings.DepthClampEnable ? VK_TRUE : VK_FALSE,
@@ -817,8 +817,10 @@ void VkRayTracingPipeline::CreateRayTracingPipeline(
         mVkCore->GetDevice(), VK_NULL_HANDLE, mVkCore->GetPipelineCache(), 1,
         &pipelineInfo, nullptr, &mPipeline));
 
-    CreateShaderBindingTable(groups, raygenGroups.size(), missGroups.size(),
-                             hitGroups.size(), callableGroups.size());
+    CreateShaderBindingTable(groups, static_cast<u32>(raygenGroups.size()),
+                             static_cast<u32>(missGroups.size()),
+                             static_cast<u32>(hitGroups.size()),
+                             static_cast<u32>(callableGroups.size()));
 }
 
 void VkRayTracingPipeline::CreateShaderBindingTable(

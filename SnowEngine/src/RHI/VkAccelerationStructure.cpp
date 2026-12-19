@@ -65,8 +65,8 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
             vertexBuffer =
                 static_cast<const VkVertexBuffer *>(input.VertexBuffer);
         } else if (input.VertexStorageBuffer) {
-            vertexBuffer = static_cast<const VkStorageBuffer *>(
-                input.VertexStorageBuffer);
+            vertexBuffer =
+                static_cast<const VkStorageBuffer *>(input.VertexStorageBuffer);
         }
         if (vertexBuffer) {
             vertexAddress = vertexBuffer->GetDeviceAddress();
@@ -82,8 +82,8 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
     u32 vertexCount = input.VertexCount;
     if (vertexCount == 0) {
         if (input.VertexBuffer && vertexBuffer) {
-            vertexCount = static_cast<const VkVertexBuffer *>(vertexBuffer)
-                              ->GetCount();
+            vertexCount =
+                static_cast<const VkVertexBuffer *>(vertexBuffer)->GetCount();
         } else {
             LOG_ERROR("BLAS input requires a vertex count when using a storage "
                       "buffer or device address");
@@ -99,8 +99,7 @@ VkBottomLevelAccelerationStructure::VkBottomLevelAccelerationStructure(
     const VkBuffer *indexBuffer = nullptr;
     if (indexAddress == 0) {
         if (input.IndexBuffer) {
-            indexBuffer =
-                static_cast<const VkIndexBuffer *>(input.IndexBuffer);
+            indexBuffer = static_cast<const VkIndexBuffer *>(input.IndexBuffer);
         } else if (input.IndexStorageBuffer) {
             indexBuffer =
                 static_cast<const VkStorageBuffer *>(input.IndexStorageBuffer);
@@ -292,9 +291,8 @@ VkTopLevelAccelerationStructure::VkTopLevelAccelerationStructure(
 
     mSizeInfo = CreateAccelerationStructure(mBuildInfo, mInstanceCount);
 
-    const VkDeviceSize scratchSize =
-        std::max<VkDeviceSize>(1, std::max(mSizeInfo.buildScratchSize,
-                                           mSizeInfo.updateScratchSize));
+    const VkDeviceSize scratchSize = std::max<VkDeviceSize>(
+        1, std::max(mSizeInfo.buildScratchSize, mSizeInfo.updateScratchSize));
     mScratchBuffer = std::make_unique<VkBuffer>(
         mCore, scratchSize,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
@@ -384,9 +382,8 @@ void VkTopLevelAccelerationStructure::RecordBuildCommands(
 
     VkAccelerationStructureBuildGeometryInfoKHR buildInfo = mBuildInfo;
     const b8 canUpdate = mBuiltOnce && instanceCount == mLastBuiltCount;
-    buildInfo.mode = canUpdate
-                         ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
-                         : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    buildInfo.mode = canUpdate ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
+                               : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
     buildInfo.srcAccelerationStructure =
         canUpdate ? mAccelerationStructure : VK_NULL_HANDLE;
     buildInfo.dstAccelerationStructure = mAccelerationStructure;
@@ -406,10 +403,11 @@ void VkTopLevelAccelerationStructure::RecordBuildCommands(
     // and host writes to the instance buffer are visible to the AS builder.
     VkMemoryBarrier2 inputBarrier{
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_HOST_BIT |
-                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
-                        VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
-                        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+        .srcStageMask =
+            VK_PIPELINE_STAGE_2_HOST_BIT |
+            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+            VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
+            VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
         .srcAccessMask = VK_ACCESS_2_HOST_WRITE_BIT |
                          VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR |
                          VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
@@ -500,9 +498,8 @@ void VkTopLevelAccelerationStructure::BuildAccelerationStructure(
     VkAccelerationStructureBuildGeometryInfoKHR buildInfo, u32 instanceCount) {
     (void)sizeInfo;
     const b8 canUpdate = mBuiltOnce && instanceCount == mLastBuiltCount;
-    buildInfo.mode = canUpdate
-                         ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
-                         : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    buildInfo.mode = canUpdate ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
+                               : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
     buildInfo.srcAccelerationStructure =
         canUpdate ? mAccelerationStructure : VK_NULL_HANDLE;
     buildInfo.dstAccelerationStructure = mAccelerationStructure;

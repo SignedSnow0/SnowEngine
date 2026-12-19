@@ -1,4 +1,4 @@
-#include "Assets/AssetManifest.h"
+#include "AssetManifest.h"
 
 #include <algorithm>
 #include <cctype>
@@ -7,8 +7,9 @@
 namespace SnowEngine {
 namespace {
 std::string ToLower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::transform(
+        value.begin(), value.end(), value.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
 }
 
@@ -69,8 +70,9 @@ b8 IsTextureFile(const std::filesystem::path &path) {
     return false;
 }
 
-std::filesystem::path ResolveAssetPath(const std::filesystem::path &manifestPath,
-                                       const std::string &storedPath) {
+std::filesystem::path
+ResolveAssetPath(const std::filesystem::path &manifestPath,
+                 const std::string &storedPath) {
     std::filesystem::path value(storedPath);
     if (value.is_absolute()) {
         return value.lexically_normal();
@@ -82,8 +84,8 @@ std::filesystem::path ResolveAssetPath(const std::filesystem::path &manifestPath
 std::string RelativeAssetPath(const std::filesystem::path &manifestPath,
                               const std::filesystem::path &target) {
     std::error_code ec;
-    std::filesystem::path relative = std::filesystem::relative(
-        target, manifestPath.parent_path(), ec);
+    std::filesystem::path relative =
+        std::filesystem::relative(target, manifestPath.parent_path(), ec);
     if (ec || relative.empty()) {
         relative = target.filename();
     }
@@ -97,8 +99,8 @@ std::string SanitizeAssetName(const std::string &name) {
     b8 lastWasSeparator = false;
     for (const char character : name) {
         const unsigned char value = static_cast<unsigned char>(character);
-        const b8 allowed = std::isalnum(value) || character == '_' ||
-                           character == '-';
+        const b8 allowed =
+            std::isalnum(value) || character == '_' || character == '-';
         if (allowed) {
             result.push_back(character);
             lastWasSeparator = false;
@@ -108,8 +110,7 @@ std::string SanitizeAssetName(const std::string &name) {
         }
     }
 
-    while (!result.empty() &&
-           (result.back() == '_' || result.back() == '-')) {
+    while (!result.empty() && (result.back() == '_' || result.back() == '-')) {
         result.pop_back();
     }
     while (!result.empty() &&

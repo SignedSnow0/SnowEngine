@@ -17,11 +17,22 @@ class Scene;
  */
 class TransformPropagationSystem final : public ISystem {
 public:
+    /**
+     * @brief Gets the system name used for diagnostics.
+     *
+     * @return const char* The system name.
+     */
     const char *GetName() const override { return "TransformPropagation"; }
 
+    /**
+     * @brief Runs transform propagation during the PostUpdate phase.
+     *
+     * @param ctx The frame step context.
+     */
     void OnPostUpdate(const StepContext &ctx) override;
 
-    /** Immediately updates WorldTransformComponent for all entities in @p scene. */
+    /** Immediately updates WorldTransformComponent for all entities in @p
+     * scene. */
     static void Propagate(Scene &scene);
 };
 } // namespace SnowEngine

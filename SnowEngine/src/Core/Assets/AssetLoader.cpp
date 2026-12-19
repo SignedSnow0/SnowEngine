@@ -17,9 +17,10 @@
 #include <assimp/scene.h>
 #include <stb_image.h>
 
-#include "Assets/AssetManifest.h"
-#include "Assets/MaterialManifest.h"
 #include "Core/Application.h"
+#include "Core/Assets/AssetManifest.h"
+#include "Core/Assets/MaterialManifest.h"
+#include "Core/Assets/ModelManifest.h"
 #include "Core/Logger.h"
 #include "Graphics/Material.h"
 #include "Graphics/MaterialManager.h"
@@ -46,7 +47,7 @@ constexpr DefaultTexture kDefaultTextures[] = {
 };
 
 JobSystem *GetAssetJobSystem() {
-    Application *app = Application::Get();
+    const auto &app = Application::Get();
     return app ? app->GetJobSystem() : nullptr;
 }
 
@@ -60,8 +61,8 @@ u32 ComputeMipLevels(u32 width, u32 height) {
     if (width == 0 || height == 0) {
         return 1u;
     }
-    return static_cast<u32>(
-               std::floor(std::log2(static_cast<f64>(std::max(width, height))))) +
+    return static_cast<u32>(std::floor(
+               std::log2(static_cast<f64>(std::max(width, height))))) +
            1u;
 }
 
@@ -211,8 +212,7 @@ struct BindingResolver {
         return resolver;
     }
 
-    const ModelMaterialBinding *Find(const std::string &nodePath,
-                                     u32 meshIndex,
+    const ModelMaterialBinding *Find(const std::string &nodePath, u32 meshIndex,
                                      const std::string &sourceMaterial) const {
         if (const auto slot =
                 BySlot.find(nodePath + "|" + std::to_string(meshIndex));
@@ -249,7 +249,9 @@ struct DecodedImage {
         return RawPixels.empty() ? nullptr : RawPixels.data();
     }
 
-    b8 HasPixels() const { return Data() != nullptr && Width > 0 && Height > 0; }
+    b8 HasPixels() const {
+        return Data() != nullptr && Width > 0 && Height > 0;
+    }
 };
 
 struct TextureDecodeRequest {
@@ -534,7 +536,8 @@ void CollectMaterialManifestCpu(
         for (const auto &binding : instance->Textures) {
             const std::filesystem::path texPath =
                 ResolveAssetPath(manifestPath, binding.Path);
-            const b8 isSrgb = AssetLoader::IsColorTextureBinding(binding.Binding);
+            const b8 isSrgb =
+                AssetLoader::IsColorTextureBinding(binding.Binding);
             const std::string texKey = MakeTextureKey(texPath, isSrgb);
             prep.Textures.push_back(PreparedMaterialTextureRef{
                 .Binding = binding.Binding,
@@ -566,7 +569,8 @@ void CollectMaterialManifestCpu(
         for (const auto &binding : manifest->Textures) {
             const std::filesystem::path texPath =
                 ResolveAssetPath(manifestPath, binding.Path);
-            const b8 isSrgb = AssetLoader::IsColorTextureBinding(binding.Binding);
+            const b8 isSrgb =
+                AssetLoader::IsColorTextureBinding(binding.Binding);
             const std::string texKey = MakeTextureKey(texPath, isSrgb);
             prep.Textures.push_back(PreparedMaterialTextureRef{
                 .Binding = binding.Binding,
@@ -605,7 +609,8 @@ std::string CollectLegacyMaterialCpu(
 
     const std::string materialKey =
         assetKey + "#material:" + materialName.C_Str();
-    if (materialPool.Contains(materialKey) || outLegacy.count(materialKey) > 0) {
+    if (materialPool.Contains(materialKey) ||
+        outLegacy.count(materialKey) > 0) {
         return materialKey;
     }
 
@@ -643,9 +648,9 @@ std::string CollectLegacyMaterialCpu(
                 continue;
             }
             const aiTexture *embedded = scene->mTextures[textureIndex];
-            const std::string embeddedKey =
-                materialKey + "#texture:" + str.C_Str() +
-                (isSrgb ? "#srgb" : "");
+            const std::string embeddedKey = materialKey +
+                                            "#texture:" + str.C_Str() +
+                                            (isSrgb ? "#srgb" : "");
             prep.Textures.push_back(PreparedLegacyTextureRef{
                 .Binding = binding,
                 .TextureKey = embeddedKey,
@@ -696,9 +701,9 @@ PreparedModelData PrepareModelStage1Cpu(const std::string &path,
 
     std::optional<ModelManifest> manifest;
     std::filesystem::path manifestPath;
-    unsigned int importFlags =
-        aiProcess_Triangulate | aiProcess_FlipUVs |
-        aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace;
+    unsigned int importFlags = aiProcess_Triangulate | aiProcess_FlipUVs |
+                               aiProcess_GenSmoothNormals |
+                               aiProcess_CalcTangentSpace;
 
     if (isManifest) {
         manifest = LoadModelManifest(path);
@@ -771,10 +776,10 @@ PreparedModelData PrepareModelStage1Cpu(const std::string &path,
                     slot.UsesManifestMaterial = true;
                     slot.MaterialKey = matKey;
                     slot.MaterialPath = matPath;
-                    CollectMaterialManifestCpu(
-                        matPath, data.ManifestMaterials, visitingMaterials,
-                        data.TextureTasks, seenTexKeys, materialPool,
-                        texturePool);
+                    CollectMaterialManifestCpu(matPath, data.ManifestMaterials,
+                                               visitingMaterials,
+                                               data.TextureTasks, seenTexKeys,
+                                               materialPool, texturePool);
 
                     // If manifest material was not already cached and failed to
                     // parse, prepare legacy fallback material too.
@@ -936,10 +941,9 @@ Asset<Texture> CommitDecodedTexture(const DecodedImage &img,
     }
     if (img.HasPixels()) {
         return texturePool.Add(
-            img.Key,
-            std::make_shared<Texture>(img.Data(), img.Width, img.Height,
-                                      img.Format, img.MipLevels,
-                                      img.DebugName));
+            img.Key, std::make_shared<Texture>(img.Data(), img.Width,
+                                               img.Height, img.Format,
+                                               img.MipLevels, img.DebugName));
     }
     if (img.IsEmbedded) {
         return Asset<Texture>();
@@ -1088,9 +1092,9 @@ Asset<Model> AssetLoader::LoadManifestModel(const std::string &manifestPath) {
         }
 
         const std::string poolKey =
-            nodeInfo.IsRoot
-                ? prepared.ManifestKey
-                : prepared.ManifestKey + "#node:" + std::to_string(nodeCounter++);
+            nodeInfo.IsRoot ? prepared.ManifestKey
+                            : prepared.ManifestKey +
+                                  "#node:" + std::to_string(nodeCounter++);
         return sModelPool.Add(poolKey, model);
     };
 
@@ -1182,9 +1186,9 @@ Asset<Model> AssetLoader::LoadLegacyModel(const std::string &path) {
         }
 
         const std::string poolKey =
-            nodeInfo.IsRoot
-                ? prepared.ManifestKey
-                : prepared.ManifestKey + "#node:" + std::to_string(nodeCounter++);
+            nodeInfo.IsRoot ? prepared.ManifestKey
+                            : prepared.ManifestKey +
+                                  "#node:" + std::to_string(nodeCounter++);
         return sModelPool.Add(poolKey, model);
     };
 
@@ -1240,8 +1244,8 @@ AssetLoader::PreloadModels(std::span<const std::string> paths) {
     // Stage 1: Parse manifests & run Assimp::Importer::ReadFile in parallel
     // across all uncached models.
     if (jobSystem) {
-        JobHandle stage1 = jobSystem->ParallelFor(
-            modelCount, 1u, [&](u32 begin, u32 end) {
+        JobHandle stage1 =
+            jobSystem->ParallelFor(modelCount, 1u, [&](u32 begin, u32 end) {
                 for (u32 i = begin; i < end; ++i) {
                     preparedModels[i] = PrepareModelStage1Cpu(
                         uniquePaths[i], sMeshPool, sMaterialPool, sTexturePool);
@@ -1384,8 +1388,8 @@ AssetLoader::PreloadModels(std::span<const std::string> paths) {
                 }
                 Asset<Texture> tex = sTexturePool.Get(texRef.TextureKey);
                 if (!tex.IsValid() && !texRef.ExternalPath.empty()) {
-                    tex = LoadTextureInternal(texRef.ExternalPath,
-                                              texRef.IsSrgb);
+                    tex =
+                        LoadTextureInternal(texRef.ExternalPath, texRef.IsSrgb);
                 }
                 if (tex.IsValid()) {
                     mat->SetTexture(texRef.Binding, tex);
@@ -1437,10 +1441,9 @@ AssetLoader::PreloadModels(std::span<const std::string> paths) {
             }
 
             const std::string poolKey =
-                nodeInfo.IsRoot
-                    ? prepared.ManifestKey
-                    : prepared.ManifestKey + "#node:" +
-                          std::to_string(nodeCounter++);
+                nodeInfo.IsRoot ? prepared.ManifestKey
+                                : prepared.ManifestKey +
+                                      "#node:" + std::to_string(nodeCounter++);
             return sModelPool.Add(poolKey, model);
         };
 
@@ -1531,8 +1534,9 @@ AssetLoader::PreloadMaterials(std::span<const std::string> manifestPaths) {
     return loadedMaterials;
 }
 
-JobHandle AssetLoader::LoadModelAsync(
-    const std::string &path, std::function<void(Asset<Model>)> onComplete) {
+JobHandle
+AssetLoader::LoadModelAsync(const std::string &path,
+                            std::function<void(Asset<Model>)> onComplete) {
     const std::string key = CanonicalKey(path);
     if (sModelPool.Contains(key)) {
         CompletedAsyncItem item;
@@ -1548,9 +1552,9 @@ JobHandle AssetLoader::LoadModelAsync(
     JobSystem *jobSystem = GetAssetJobSystem();
     auto prepareAndEnqueue = [path, jobSystem,
                               cb = std::move(onComplete)]() mutable {
-        auto prepared = std::make_shared<PreparedModelData>(
-            PrepareModelStage1Cpu(path, sMeshPool, sMaterialPool,
-                                  sTexturePool));
+        auto prepared =
+            std::make_shared<PreparedModelData>(PrepareModelStage1Cpu(
+                path, sMeshPool, sMaterialPool, sTexturePool));
         if (prepared->Valid) {
             PrepareModelStage2Cpu(*prepared, jobSystem);
         }
@@ -1577,9 +1581,9 @@ JobHandle AssetLoader::LoadModelAsync(
     return handle;
 }
 
-JobHandle AssetLoader::LoadTextureAsync(
-    const std::string &path, b8 srgb,
-    std::function<void(Asset<Texture>)> onComplete) {
+JobHandle
+AssetLoader::LoadTextureAsync(const std::string &path, b8 srgb,
+                              std::function<void(Asset<Texture>)> onComplete) {
     const std::filesystem::path fsPath(path);
     const std::string key = MakeTextureKey(fsPath, srgb);
     if (sTexturePool.Contains(key)) {
@@ -1689,9 +1693,8 @@ u32 AssetLoader::ProcessCompletedAsyncLoads(u32 maxUploadsPerFrame) {
                 for (const auto &[meshKey, meshData] : prepared.BuiltMeshes) {
                     if (!sMeshPool.Contains(meshKey)) {
                         pinnedMeshes.push_back(sMeshPool.Add(
-                            meshKey,
-                            std::make_shared<Mesh>(meshData,
-                                                   defaultPipeline.Get())));
+                            meshKey, std::make_shared<Mesh>(
+                                         meshData, defaultPipeline.Get())));
                     }
                 }
 
@@ -1712,7 +1715,8 @@ u32 AssetLoader::ProcessCompletedAsyncLoads(u32 maxUploadsPerFrame) {
                             mat->SetTexturePath(texRef.Binding,
                                                 texRef.ExternalPath);
                         }
-                        Asset<Texture> tex = sTexturePool.Get(texRef.TextureKey);
+                        Asset<Texture> tex =
+                            sTexturePool.Get(texRef.TextureKey);
                         if (!tex.IsValid() && !texRef.ExternalPath.empty()) {
                             tex = LoadTextureInternal(texRef.ExternalPath,
                                                       texRef.IsSrgb);
@@ -1730,8 +1734,9 @@ u32 AssetLoader::ProcessCompletedAsyncLoads(u32 maxUploadsPerFrame) {
                     const PreparedModelNode &nodeInfo = prepared.Nodes[nodeIdx];
                     auto model = std::shared_ptr<Model>(new Model());
                     model->mLocalTransform = nodeInfo.LocalTransform;
-                    model->mManifestPath =
-                        prepared.IsLegacy ? std::string{} : prepared.ManifestKey;
+                    model->mManifestPath = prepared.IsLegacy
+                                               ? std::string{}
+                                               : prepared.ManifestKey;
                     model->mSourcePath = prepared.SourcePath;
                     model->mNodePath = nodeInfo.NodePath;
                     model->mName = nodeInfo.Name;
@@ -1766,8 +1771,8 @@ u32 AssetLoader::ProcessCompletedAsyncLoads(u32 maxUploadsPerFrame) {
                     const std::string poolKey =
                         nodeInfo.IsRoot
                             ? prepared.ManifestKey
-                            : prepared.ManifestKey + "#node:" +
-                                  std::to_string(nodeCounter++);
+                            : prepared.ManifestKey +
+                                  "#node:" + std::to_string(nodeCounter++);
                     return sModelPool.Add(poolKey, model);
                 };
 
@@ -2006,8 +2011,8 @@ Asset<Texture> AssetLoader::LoadTexture(const std::string &path, b8 srgb) {
     return LoadTextureInternal(path, srgb);
 }
 
-Asset<Texture> AssetLoader::LoadTextureInternal(
-    const std::filesystem::path &path, b8 srgb) {
+Asset<Texture>
+AssetLoader::LoadTextureInternal(const std::filesystem::path &path, b8 srgb) {
     const std::string key = MakeTextureKey(path, srgb);
     if (sTexturePool.Contains(key)) {
         return sTexturePool.Get(key);
@@ -2021,8 +2026,8 @@ Asset<Texture> AssetLoader::LoadTextureInternal(
 
     const ImageFormat format =
         srgb ? ImageFormat::R8G8B8A8_SRGB : ImageFormat::R8G8B8A8_UNORM;
-    return sTexturePool.Add(key, std::make_shared<Texture>(path.string(),
-                                                           format));
+    return sTexturePool.Add(key,
+                            std::make_shared<Texture>(path.string(), format));
 }
 
 Asset<Shader> AssetLoader::LoadShader(const std::string &path,
@@ -2167,7 +2172,8 @@ Asset<Model> AssetLoader::ReloadModel(const std::string &manifestPath) {
     }
 
     AssetPool<Model> temporaryPool;
-    AssetPool<Model> &targetPool = existing.IsValid() ? temporaryPool : sModelPool;
+    AssetPool<Model> &targetPool =
+        existing.IsValid() ? temporaryPool : sModelPool;
     u32 nodeCounter = 0;
 
     std::function<Asset<Model>(u32)> buildModel =
@@ -2209,9 +2215,9 @@ Asset<Model> AssetLoader::ReloadModel(const std::string &manifestPath) {
         }
 
         const std::string poolKey =
-            nodeInfo.IsRoot
-                ? prepared.ManifestKey
-                : prepared.ManifestKey + "#node:" + std::to_string(nodeCounter++);
+            nodeInfo.IsRoot ? prepared.ManifestKey
+                            : prepared.ManifestKey +
+                                  "#node:" + std::to_string(nodeCounter++);
         return targetPool.Add(poolKey, model);
     };
 
@@ -2248,8 +2254,8 @@ Asset<Material> AssetLoader::CreatePbrMaterial(const std::string &assetKey,
         return Asset<Material>();
     }
 
-    Asset<Material> materialAsset = sMaterialPool.Add(
-        assetKey, std::make_shared<Material>(pipeline, 0));
+    Asset<Material> materialAsset =
+        sMaterialPool.Add(assetKey, std::make_shared<Material>(pipeline, 0));
     materialAsset->mName = name;
     SetDefaultTextures(materialAsset);
     return materialAsset;
@@ -2263,8 +2269,8 @@ Asset<Pipeline> AssetLoader::GetOrCreateDefaultPbrPipeline() {
 
     Asset<Shader> taskShader = LoadShader(
         "SnowEngine/assets/shaders/meshletCuller.task", ShaderStage::Task);
-    Asset<Shader> meshShader = LoadShader(
-        "SnowEngine/assets/shaders/default.mesh", ShaderStage::Mesh);
+    Asset<Shader> meshShader =
+        LoadShader("SnowEngine/assets/shaders/default.mesh", ShaderStage::Mesh);
     Asset<Shader> fragmentShader = LoadShader(
         "SnowEngine/assets/shaders/gBuffers.frag", ShaderStage::Fragment);
 
@@ -2284,10 +2290,9 @@ Asset<Pipeline> AssetLoader::GetOrCreateDefaultPbrPipeline() {
     settings.DepthTest = DepthTest::GreaterEqual;
 
     return sGraphicsPipelinePool.Add(
-        pipelineKey,
-        std::shared_ptr<Pipeline>(Pipeline::CreateDynamic(
-            {taskShader, meshShader, fragmentShader}, dynamicInfo, settings,
-            "GPassPipeline")));
+        pipelineKey, std::shared_ptr<Pipeline>(Pipeline::CreateDynamic(
+                         {taskShader, meshShader, fragmentShader}, dynamicInfo,
+                         settings, "GPassPipeline")));
 }
 
 Asset<Texture> AssetLoader::GetDefaultTexture(const std::string &binding) {
@@ -2325,7 +2330,7 @@ Asset<Texture> AssetLoader::GetDefaultTexture(const std::string &binding) {
 
 void AssetLoader::SetDefaultTextures(Asset<Material> &materialAsset) {
     static constexpr const char *kBindings[] = {
-        "uAlbedoMap", "uNormalMap", "uMetallicRoughnessMap",
+        "uAlbedoMap",           "uNormalMap",   "uMetallicRoughnessMap",
         "uAmbientOcclusionMap", "uEmissionMap",
     };
 

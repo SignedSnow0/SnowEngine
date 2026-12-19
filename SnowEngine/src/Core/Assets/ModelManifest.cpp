@@ -5,7 +5,7 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include "Assets/AssetManifest.h"
+#include "Core/Assets/AssetManifest.h"
 #include "Core/FileUtils.h"
 #include "Core/Logger.h"
 
@@ -14,8 +14,8 @@ std::filesystem::path ModelManifest::SourcePath() const {
     return ResolveAssetPath(ManifestPath, Source);
 }
 
-std::optional<ModelManifest> LoadModelManifest(
-    const std::filesystem::path &path) {
+std::optional<ModelManifest>
+LoadModelManifest(const std::filesystem::path &path) {
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) {
         LOG_ERROR("Model manifest does not exist: {}", path.string());
@@ -48,10 +48,9 @@ std::optional<ModelManifest> LoadModelManifest(
             return std::nullopt;
         }
 
-        if (const YAML::Node import = root["import"]; import &&
-                                                   import.IsMap()) {
-            manifest.Import.Triangulate =
-                import["triangulate"].as<b8>(true);
+        if (const YAML::Node import = root["import"];
+            import && import.IsMap()) {
+            manifest.Import.Triangulate = import["triangulate"].as<b8>(true);
             manifest.Import.FlipUVs = import["flip_uvs"].as<b8>(true);
             manifest.Import.SmoothNormals =
                 import["smooth_normals"].as<b8>(true);
@@ -93,12 +92,11 @@ b8 SaveModelManifest(const ModelManifest &manifest,
         << YAML::Key << "source" << YAML::Value << manifest.Source;
 
     if (!manifest.SourceHash.empty()) {
-        out << YAML::Key << "source_hash" << YAML::Value
-            << manifest.SourceHash;
+        out << YAML::Key << "source_hash" << YAML::Value << manifest.SourceHash;
     }
 
-    out << YAML::Key << "import" << YAML::Value << YAML::BeginMap
-        << YAML::Key << "triangulate" << YAML::Value
+    out << YAML::Key << "import" << YAML::Value << YAML::BeginMap << YAML::Key
+        << "triangulate" << YAML::Value
         << static_cast<bool>(manifest.Import.Triangulate) << YAML::Key
         << "flip_uvs" << YAML::Value
         << static_cast<bool>(manifest.Import.FlipUVs) << YAML::Key
@@ -112,8 +110,8 @@ b8 SaveModelManifest(const ModelManifest &manifest,
         out << YAML::BeginMap << YAML::Key << "node" << YAML::Value
             << binding.Node << YAML::Key << "mesh" << YAML::Value
             << binding.Mesh << YAML::Key << "source_material" << YAML::Value
-            << binding.SourceMaterial << YAML::Key << "material"
-            << YAML::Value << binding.Material << YAML::EndMap;
+            << binding.SourceMaterial << YAML::Key << "material" << YAML::Value
+            << binding.Material << YAML::EndMap;
     }
     out << YAML::EndSeq << YAML::EndMap;
 

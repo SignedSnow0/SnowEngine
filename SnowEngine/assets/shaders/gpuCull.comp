@@ -27,7 +27,6 @@ struct MeshDrawInstance {
     uint MeshletCount;
     uint MaterialIndex;
     uint MeshIndex;
-    uint _padding;
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer GpuEntities {
@@ -60,7 +59,6 @@ layout(set = 0, binding = 4) uniform GpuCullCamera {
     uint EntityCount;
     uint HzbMipCount;
     uint EnableOcclusion;
-    uint _padding;
 } uCamera;
 
 layout(set = 0, binding = 5) uniform sampler2D uHzb;
@@ -174,7 +172,6 @@ void main() {
     instance.MeshletCount = entity.MeshletCount;
     instance.MaterialIndex = entity.MaterialIndex;
     instance.MeshIndex = entity.MeshIndex;
-    instance._padding = 0;
 
     Instances[slot] = instance;
     // The task shader's local_size_x is 32, so the task workgroup count is

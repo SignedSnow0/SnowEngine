@@ -19,16 +19,15 @@
 
 #include "Api/EditorCamera.h"
 #include "Api/FrameMailbox.h"
-#include "Assets/AssetImporter.h"
-#include "Assets/AssetManifest.h"
-#include "Assets/MaterialManifest.h"
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetImporter.h"
+#include "Core/Assets/AssetLoader.h"
+#include "Core/Assets/AssetManifest.h"
+#include "Core/Assets/MaterialManifest.h"
 #include "Core/Components.h"
 #include "Core/EnginePaths.h"
 #include "Core/ICamera.h"
 #include "Core/Logger.h"
-#include "Core/Profiler.h"
 #include "Core/Project.h"
 #include "Core/Scene.h"
 #include "Graphics/Graphics.h"
@@ -209,8 +208,8 @@ std::string GetTexturePathFromMaterial(const SnowEngine::Material &material,
     return it != paths.end() ? it->second : std::string{};
 }
 
-SnowEngine::MaterialSettings ResolveMaterialBaseSettings(
-    const std::filesystem::path &basePath) {
+SnowEngine::MaterialSettings
+ResolveMaterialBaseSettings(const std::filesystem::path &basePath) {
     // Walk up any chain of .instance.yaml files to compute the effective
     // inherited settings from the root .material.yaml.
     std::vector<SnowEngine::MaterialSettingsOverride> overrides;
@@ -228,8 +227,7 @@ SnowEngine::MaterialSettings ResolveMaterialBaseSettings(
             return result;
         }
         if (kind == SnowEngine::AssetKind::MaterialInstance) {
-            auto parentInst =
-                SnowEngine::LoadMaterialInstanceManifest(current);
+            auto parentInst = SnowEngine::LoadMaterialInstanceManifest(current);
             if (!parentInst) {
                 break;
             }
@@ -321,15 +319,7 @@ bool SaveMaterialManifestTextureToDisk(
 }
 } // namespace
 
-class SnowEngineEditorApplication : public SnowEngine::Application {
-public:
-    void AttachGraphicsSystem(SnowEngine::Graphics *graphics) {
-        AddSystem(graphics);
-    }
-};
-
 struct SnowEngine_Engine {
-    std::unique_ptr<SnowEngineEditorApplication> app;
     SnowEngine::SceneResizedEvent resizedEvent;
     SnowEngine::Graphics *graphics{nullptr};
     std::shared_ptr<SnowEngine::Api::EditorCamera> camera;
@@ -391,8 +381,8 @@ SnowEngine_Result GuardApi(const char *fnName, SnowEngine_Engine *engine,
         if (result == SE_OK || result == SE_NO_FRAME) {
             ClearLastError(engine);
         } else {
-            RecordLastError(engine,
-                            std::string(fnName) + ": " + ResultToString(result));
+            RecordLastError(engine, std::string(fnName) + ": " +
+                                        ResultToString(result));
         }
         return result;
     } catch (const std::bad_alloc &) {
@@ -413,20 +403,20 @@ SnowEngine_Result GuardApi(const char *fnName, SnowEngine_Engine *engine,
 
 SnowEngine_Result ResolveEntity(SnowEngine_Engine *engine, uint32_t entityId,
                                 SnowEngine::Scene *&outScene,
-                                entt::entity &outHandle) {
-    if (!engine || !engine->app) {
+                                SnowEngine::Entity &outEntity) {
+    if (!engine || !SnowEngine::Application::Get()) {
         return SE_ERROR_NOT_INITIALIZED;
     }
     auto scene = engine->GetActiveScene();
     if (!scene) {
         return SE_ERROR_NOT_INITIALIZED;
     }
-    const auto handle = static_cast<entt::entity>(entityId);
-    if (!scene->IsValid(handle)) {
+    SnowEngine::Entity entity = scene->GetEntity(entityId);
+    if (!entity.IsValid()) {
         return SE_ERROR_NOT_FOUND;
     }
     outScene = scene.get();
-    outHandle = handle;
+    outEntity = entity;
     return SE_OK;
 }
 
@@ -553,12 +543,10 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EngineCreate(
         (config->Flags & SE_ENGINE_FLAG_VALIDATION) != 0;
 
     try {
-        engine->app = std::make_unique<SnowEngineEditorApplication>();
-        if (!engine->app->InitHeadless(config->InitialWidth,
-                                       config->InitialHeight, framesInFlight,
-                                       enableValidation)) {
-            engine->app->Shutdown();
-            engine->app.reset();
+        if (!SnowEngine::Application::Initialize(
+                uvec2{config->InitialWidth, config->InitialHeight},
+                framesInFlight, enableValidation)) {
+            SnowEngine::Application::Shutdown();
             SnowEngine::EnginePaths::Reset();
             return SE_ERROR_DEVICE;
         }
@@ -569,23 +557,22 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EngineCreate(
 
         engine->graphics = new SnowEngine::Graphics(&engine->resizedEvent);
         engine->graphics->SetCamera(engine->camera);
-        engine->app->AttachGraphicsSystem(engine->graphics);
+        SnowEngine::Application::Get()->AddSystem(engine->graphics);
 
         engine->defaultScene = std::make_shared<SnowEngine::Scene>();
-        engine->app->SetActiveScene(engine->defaultScene);
+        SnowEngine::Application::Get()->SetActiveScene(engine->defaultScene);
     } catch (const std::exception &e) {
         LOG_ERROR("SnowEngine_EngineCreate: unhandled exception: {}", e.what());
-        if (engine->app) {
-            engine->app->Shutdown();
-            engine->app.reset();
+        if (SnowEngine::Application::Get()) {
+            SnowEngine::Application::Shutdown();
         }
         SnowEngine::EnginePaths::Reset();
         return SE_ERROR_INTERNAL;
     } catch (...) {
         LOG_ERROR("SnowEngine_EngineCreate: unknown exception");
-        if (engine->app) {
-            engine->app->Shutdown();
-            engine->app.reset();
+        if (SnowEngine::Application::Get()) {
+            SnowEngine::Application::Shutdown();
+            SnowEngine::Application::Get().reset();
         }
         SnowEngine::EnginePaths::Reset();
         return SE_ERROR_INTERNAL;
@@ -608,8 +595,8 @@ SnowEngine_EngineDestroy(SnowEngine_Engine *engine) {
 
         // Drain all in-flight GPU work before releasing scenes, materials,
         // meshes, and readback images, while the render device is still alive.
-        if (engine->app) {
-            engine->app->WaitGpuIdle();
+        if (SnowEngine::Application::Get()) {
+            SnowEngine::Application::Get()->WaitGpuIdle();
         }
 
         engine->dirtyMaterials.clear();
@@ -617,9 +604,9 @@ SnowEngine_EngineDestroy(SnowEngine_Engine *engine) {
         engine->project.reset();
         engine->defaultScene.reset();
 
-        if (engine->app) {
-            engine->app->Shutdown();
-            engine->app.reset();
+        if (SnowEngine::Application::Get()) {
+            SnowEngine::Application::Get()->Shutdown();
+            SnowEngine::Application::Get().reset();
         }
         engine->graphics = nullptr;
         engine->camera.reset();
@@ -643,20 +630,20 @@ SnowEngine_EngineDestroy(SnowEngine_Engine *engine) {
 SNOWENGINE_API SnowEngine_Result SnowEngine_SetViewport(
     SnowEngine_Engine *engine, uint32_t width, uint32_t height) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app) {
+        if (!engine || !SnowEngine::Application::Get()) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!IsValidViewport(width, height)) {
             return SE_ERROR_INVALID_ARGUMENT;
         }
 
-        engine->app->WaitGpuIdle();
+        SnowEngine::Application::Get()->WaitGpuIdle();
         engine->mailbox.Invalidate();
 
         engine->viewportWidth = width;
         engine->viewportHeight = height;
 
-        engine->app->SetViewportExtent(uvec2{width, height});
+        SnowEngine::Application::Get()->SetViewportExtent(uvec2{width, height});
         if (engine->camera) {
             engine->camera->SetExtent(uvec2{width, height});
         }
@@ -669,7 +656,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_SetViewport(
 SNOWENGINE_API SnowEngine_Result SnowEngine_Step(SnowEngine_Engine *engine,
                                                  float dt_seconds) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app || !engine->graphics) {
+        if (!engine || !SnowEngine::Application::Get() || !engine->graphics) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!std::isfinite(dt_seconds) || dt_seconds < 0.0f) {
@@ -682,14 +669,14 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_Step(SnowEngine_Engine *engine,
 
         // Wait for this slot's previous submission to complete on the GPU, then
         // harvest its completed pipelined readback into the mailbox.
-        engine->app->WaitForFrame(frameIndex);
+        SnowEngine::Application::Get()->WaitForFrame(frameIndex);
         engine->mailbox.HarvestCompleted(frameIndex);
 
         // Record the new frame plus its composite readback copy into the same
         // command buffer and submit asynchronously with frameIndex's fence.
         std::shared_ptr<SnowEngine::Image> composite;
         b8 readbackRecorded = false;
-        engine->app->Step(
+        SnowEngine::Application::Get()->Step(
             frameIndex, dt,
             [&](const std::shared_ptr<SnowEngine::CommandBuffer> &cmd) {
                 composite =
@@ -715,7 +702,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_Step(SnowEngine_Engine *engine,
         // Non-blocking harvest of any other in-flight slot whose GPU fence has
         // already signaled so completed frames are published with minimal
         // display latency (kept on the render thread for Vulkan fence safety).
-        if (auto cmd = engine->app->GetCommandBuffer()) {
+        if (auto cmd = SnowEngine::Application::Get()->GetCommandBuffer()) {
             engine->mailbox.HarvestAnyReady(frameIndex, [&](uint32_t fi) {
                 return cmd->IsFrameComplete(fi);
             });
@@ -808,7 +795,8 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GetLastError(
 SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectCreate(
     SnowEngine_Engine *engine, const char *directoryPath, const char *name) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app || !engine->graphics || !engine->camera) {
+        if (!engine || !SnowEngine::Application::Get() || !engine->graphics ||
+            !engine->camera) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!directoryPath || !*directoryPath) {
@@ -823,10 +811,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectCreate(
             return SE_ERROR_IO;
         }
 
-        engine->app->WaitGpuIdle();
+        SnowEngine::Application::Get()->WaitGpuIdle();
         engine->dirtyMaterials.clear();
         engine->project = std::move(project);
-        engine->app->SetActiveScene(engine->project->ActiveScene());
+        SnowEngine::Application::Get()->SetActiveScene(
+            engine->project->ActiveScene());
         engine->project->ApplyActiveSceneState(engine->graphics,
                                                engine->camera->GetState());
         engine->camera->SetExtent(
@@ -838,14 +827,15 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_ProjectCreate(
 SNOWENGINE_API SnowEngine_Result
 SnowEngine_ProjectLoad(SnowEngine_Engine *engine, const char *directoryPath) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app || !engine->graphics || !engine->camera) {
+        if (!engine || !SnowEngine::Application::Get() || !engine->graphics ||
+            !engine->camera) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!directoryPath || !*directoryPath) {
             return SE_ERROR_INVALID_ARGUMENT;
         }
 
-        engine->app->WaitGpuIdle();
+        SnowEngine::Application::Get()->WaitGpuIdle();
         engine->dirtyMaterials.clear();
 
         std::string error;
@@ -857,7 +847,8 @@ SnowEngine_ProjectLoad(SnowEngine_Engine *engine, const char *directoryPath) {
         }
 
         engine->project = std::move(project);
-        engine->app->SetActiveScene(engine->project->ActiveScene());
+        SnowEngine::Application::Get()->SetActiveScene(
+            engine->project->ActiveScene());
         engine->project->ApplyActiveSceneState(engine->graphics,
                                                engine->camera->GetState());
         engine->camera->SetExtent(
@@ -869,7 +860,8 @@ SnowEngine_ProjectLoad(SnowEngine_Engine *engine, const char *directoryPath) {
 SNOWENGINE_API SnowEngine_Result
 SnowEngine_ProjectSave(SnowEngine_Engine *engine) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app || !engine->graphics || !engine->camera) {
+        if (!engine || !SnowEngine::Application::Get() || !engine->graphics ||
+            !engine->camera) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!engine->project) {
@@ -908,15 +900,15 @@ SnowEngine_ProjectSave(SnowEngine_Engine *engine) {
 SNOWENGINE_API SnowEngine_Result
 SnowEngine_ProjectClose(SnowEngine_Engine *engine) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app) {
+        if (!engine || !SnowEngine::Application::Get()) {
             return SE_ERROR_NOT_INITIALIZED;
         }
 
-        engine->app->WaitGpuIdle();
+        SnowEngine::Application::Get()->WaitGpuIdle();
         engine->dirtyMaterials.clear();
         engine->project.reset();
         engine->defaultScene = std::make_shared<SnowEngine::Scene>();
-        engine->app->SetActiveScene(engine->defaultScene);
+        SnowEngine::Application::Get()->SetActiveScene(engine->defaultScene);
         return SE_OK;
     });
 }
@@ -1000,7 +992,8 @@ SNOWENGINE_API SnowEngine_Result
 SnowEngine_SceneCreate(SnowEngine_Engine *engine, const char *name,
                        uint32_t flags, uint32_t *outIndex) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app || !engine->graphics || !engine->camera) {
+        if (!engine || !SnowEngine::Application::Get() || !engine->graphics ||
+            !engine->camera) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!engine->project) {
@@ -1025,7 +1018,8 @@ SnowEngine_SceneCreate(SnowEngine_Engine *engine, const char *name,
 SNOWENGINE_API SnowEngine_Result
 SnowEngine_SceneSetActive(SnowEngine_Engine *engine, uint32_t index) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app || !engine->graphics || !engine->camera) {
+        if (!engine || !SnowEngine::Application::Get() || !engine->graphics ||
+            !engine->camera) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!engine->project) {
@@ -1194,7 +1188,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_SceneGetEntities(
         scene->ForEach<SnowEngine::TagComponent>(
             [&](SnowEngine::Entity entity, SnowEngine::TagComponent &tag) {
                 SnowEngine_EntityInfo info{};
-                info.Id = static_cast<uint32_t>(entity.GetHandle());
+                info.Id = entity.GetId();
                 info.ComponentMask = BuildComponentMask(entity);
                 info.Visible = tag.Visible ? 1u : 0u;
                 CopyStringToFixed(info.Tag, sizeof(info.Tag), tag.Tag);
@@ -1227,7 +1221,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_SceneGetEntities(
 SNOWENGINE_API SnowEngine_Result SnowEngine_EntityCreate(
     SnowEngine_Engine *engine, const char *tag, uint32_t *outEntityId) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app) {
+        if (!engine || !SnowEngine::Application::Get()) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         auto scene = engine->GetActiveScene();
@@ -1241,7 +1235,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityCreate(
         entity.AddComponent<SnowEngine::TransformComponent>();
 
         if (outEntityId) {
-            *outEntityId = static_cast<uint32_t>(entity.GetHandle());
+            *outEntityId = entity.GetId();
         }
         return SE_OK;
     });
@@ -1251,14 +1245,14 @@ SNOWENGINE_API SnowEngine_Result
 SnowEngine_EntityDestroy(SnowEngine_Engine *engine, uint32_t entityId) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
 
-        engine->app->WaitGpuIdle();
-        scene->RemoveEntity(scene->GetEntity(handle));
+        SnowEngine::Application::Get()->WaitGpuIdle();
+        scene->RemoveEntity(entity);
         return SE_OK;
     });
 }
@@ -1267,13 +1261,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityDuplicate(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t *outNewEntityId) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         SnowEngine::Scene *scene = nullptr;
-        entt::entity srcHandle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, srcHandle);
+        SnowEngine::Entity src;
+        const auto res = ResolveEntity(engine, entityId, scene, src);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity src = scene->GetEntity(srcHandle);
         SnowEngine::Entity dst = scene->CreateEntity();
 
         if (src.HasComponent<SnowEngine::TagComponent>()) {
@@ -1328,7 +1320,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityDuplicate(
         }
 
         if (outNewEntityId) {
-            *outNewEntityId = static_cast<uint32_t>(dst.GetHandle());
+            *outNewEntityId = dst.GetId();
         }
         return SE_OK;
     });
@@ -1341,13 +1333,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetTag(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::TagComponent>()) {
             entity.AddComponent<SnowEngine::TagComponent>(tag, true);
         } else {
@@ -1362,13 +1352,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetVisible(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t visible) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::TagComponent>()) {
             entity.AddComponent<SnowEngine::TagComponent>("Entity",
                                                           visible != 0);
@@ -1385,13 +1373,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityAddComponent(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t componentType) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         switch (static_cast<SnowEngine_Component>(componentType)) {
         case SE_COMP_TRANSFORM:
             if (!entity.HasComponent<SnowEngine::TransformComponent>()) {
@@ -1459,13 +1445,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityRemoveComponent(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t componentType) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         switch (static_cast<SnowEngine_Component>(componentType)) {
         case SE_COMP_TRANSFORM:
             if (entity.HasComponent<SnowEngine::TransformComponent>()) {
@@ -1474,7 +1458,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityRemoveComponent(
             return SE_OK;
         case SE_COMP_MODEL:
             if (entity.HasComponent<SnowEngine::ModelComponent>()) {
-                engine->app->WaitGpuIdle();
+                SnowEngine::Application::Get()->WaitGpuIdle();
                 entity.RemoveComponent<SnowEngine::ModelComponent>();
             }
             return SE_OK;
@@ -1509,13 +1493,11 @@ SnowEngine_EntityGetTransform(SnowEngine_Engine *engine, uint32_t entityId,
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::TransformComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1536,13 +1518,11 @@ SnowEngine_EntitySetTransform(SnowEngine_Engine *engine, uint32_t entityId,
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::TransformComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1566,13 +1546,11 @@ SnowEngine_EntityGetModelPath(SnowEngine_Engine *engine, uint32_t entityId,
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1589,8 +1567,8 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetModel(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
@@ -1614,8 +1592,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetModel(
             return SE_ERROR_IO;
         }
 
-        engine->app->WaitGpuIdle();
-        SnowEngine::Entity entity = scene->GetEntity(handle);
+        SnowEngine::Application::Get()->WaitGpuIdle();
         if (entity.HasComponent<SnowEngine::ModelComponent>()) {
             auto &mc = entity.GetComponent<SnowEngine::ModelComponent>();
             mc.Model = model;
@@ -1638,13 +1615,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetMaterialSlots(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             *inOutCount = 0;
             return SE_ERROR_NOT_FOUND;
@@ -1680,13 +1655,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetMaterialTexturePath(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1718,13 +1691,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetMaterialSettings(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1770,13 +1741,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetMaterialTexture(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1834,13 +1803,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityCreateMaterialInstance(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -1923,13 +1890,11 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityAssignMaterial(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         if (!entity.HasComponent<SnowEngine::ModelComponent>()) {
             return SE_ERROR_NOT_FOUND;
         }
@@ -2030,9 +1995,8 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_MaterialGetManifestTexturePath(
             return SE_ERROR_IO;
         }
 
-        return WriteStringOut(
-            buffer, inOutSize,
-            GetTexturePathFromMaterial(*mat, bindingName));
+        return WriteStringOut(buffer, inOutSize,
+                              GetTexturePathFromMaterial(*mat, bindingName));
     });
 }
 
@@ -2122,27 +2086,25 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_MaterialSetManifestTexture(
 
 /* ── Lights ─────────────────────────────────────────────────────────────── */
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetLight(
-    SnowEngine_Engine *engine, uint32_t entityId, uint32_t type,
-    SnowEngine_LightData *outData) {
+SNOWENGINE_API SnowEngine_Result
+SnowEngine_EntityGetLight(SnowEngine_Engine *engine, uint32_t entityId,
+                          uint32_t type, SnowEngine_LightData *outData) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         if (!outData) {
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
         std::memset(outData, 0, sizeof(*outData));
         outData->Type = type;
 
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         switch (static_cast<SnowEngine_Component>(type)) {
         case SE_COMP_DIRECTIONAL_LIGHT: {
-            if (!entity
-                     .HasComponent<SnowEngine::DirectionalLightComponent>()) {
+            if (!entity.HasComponent<SnowEngine::DirectionalLightComponent>()) {
                 return SE_ERROR_NOT_FOUND;
             }
             const auto &l =
@@ -2190,25 +2152,22 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityGetLight(
     });
 }
 
-SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetLight(
-    SnowEngine_Engine *engine, uint32_t entityId,
-    const SnowEngine_LightData *data) {
+SNOWENGINE_API SnowEngine_Result
+SnowEngine_EntitySetLight(SnowEngine_Engine *engine, uint32_t entityId,
+                          const SnowEngine_LightData *data) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
         if (!data) {
             return SE_ERROR_INVALID_ARGUMENT;
         }
         SnowEngine::Scene *scene = nullptr;
-        entt::entity handle = entt::null;
-        const auto res = ResolveEntity(engine, entityId, scene, handle);
+        SnowEngine::Entity entity;
+        const auto res = ResolveEntity(engine, entityId, scene, entity);
         if (res != SE_OK) {
             return res;
         }
-
-        SnowEngine::Entity entity = scene->GetEntity(handle);
         switch (static_cast<SnowEngine_Component>(data->Type)) {
         case SE_COMP_DIRECTIONAL_LIGHT: {
-            if (!entity
-                     .HasComponent<SnowEngine::DirectionalLightComponent>()) {
+            if (!entity.HasComponent<SnowEngine::DirectionalLightComponent>()) {
                 return SE_ERROR_NOT_FOUND;
             }
             auto &l =
@@ -2304,7 +2263,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_AssetImportModel(
 SNOWENGINE_API SnowEngine_Result SnowEngine_AssetReimportModel(
     SnowEngine_Engine *engine, const char *manifestPath) {
     return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
-        if (!engine || !engine->app) {
+        if (!engine || !SnowEngine::Application::Get()) {
             return SE_ERROR_NOT_INITIALIZED;
         }
         if (!manifestPath || !*manifestPath) {
@@ -2317,7 +2276,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_AssetReimportModel(
                 (engine->project->RootPath() / resolved).lexically_normal();
         }
 
-        engine->app->WaitGpuIdle();
+        SnowEngine::Application::Get()->WaitGpuIdle();
         const SnowEngine::ModelImportResult result =
             SnowEngine::AssetImporter::ReimportModel(resolved);
         if (!result.Success) {
@@ -2422,17 +2381,6 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsGetPerformanceStats(
             return SE_ERROR_INVALID_ARGUMENT;
         }
         std::memset(outStats, 0, sizeof(*outStats));
-
-        auto &profiler = SnowEngine::Profiler::Get();
-        outStats->GpuWaitMs = profiler.GetElapsed("GPU wait") * 1000.0f;
-        outStats->GlobalUpdateMs =
-            profiler.GetElapsed("Global Update") * 1000.0f;
-        outStats->GlobalRenderMs =
-            profiler.GetElapsed("Global Render") * 1000.0f;
-        outStats->GraphicsUpdateMs =
-            profiler.GetElapsed("Graphics Update") * 1000.0f;
-        outStats->GraphicsRenderMs =
-            profiler.GetElapsed("Graphics Render") * 1000.0f;
 
         outStats->GpuCullingEnabled =
             engine->graphics->IsGpuCullingEnabled() ? 1u : 0u;

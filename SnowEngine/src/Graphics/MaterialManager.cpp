@@ -1,7 +1,6 @@
 #include "MaterialManager.h"
 
 #include <algorithm>
-#include <cstddef>
 
 #include "Core/Application.h"
 #include "Core/Logger.h"
@@ -118,7 +117,8 @@ MaterialManager::GetOrCreateDescriptorSet(const Asset<Pipeline> &pipeline) {
 
 std::shared_ptr<DescriptorSet>
 MaterialManager::CreateDescriptorSetFor(const Asset<Pipeline> &pipeline) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureFrameBuffers(imageCount);
 
     auto descriptorSet = std::shared_ptr<DescriptorSet>(
@@ -132,8 +132,7 @@ MaterialManager::CreateDescriptorSetFor(const Asset<Pipeline> &pipeline) {
     return descriptorSet;
 }
 
-std::shared_ptr<DescriptorSet>
-MaterialManager::GetOrCreateBindlessTextureSet(
+std::shared_ptr<DescriptorSet> MaterialManager::GetOrCreateBindlessTextureSet(
     const Asset<Pipeline> &pipeline) {
     if (!pipeline.IsValid() || !pipeline->HasDescriptorSet(1)) {
         return nullptr;
@@ -157,8 +156,8 @@ MaterialManager::CreateBindlessTextureSetFor(const Asset<Pipeline> &pipeline) {
     // PARTIALLY_BOUND + VARIABLE_DESCRIPTOR_COUNT). Slots are only recycled
     // after GPU completion via EnqueueDeletion, so updating newly allocated
     // slots never races with in-flight frames.
-    auto descriptorSet = std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
-        pipeline.Get(), 1, 1, mBindlessTextureCapacity));
+    auto descriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(pipeline.Get(), 1, 1, mBindlessTextureCapacity));
 
     if (descriptorSet->HasBinding("uTextures")) {
         descriptorSet->BindTexture("uTextures", 0, mFallbackWhiteTexture.get(),
@@ -185,7 +184,7 @@ void MaterialManager::GrowBindlessTextureSets(u32 newCapacity) {
     LOG_INFO("MaterialManager: growing bindless texture table from {} to {}.",
              mBindlessTextureCapacity, newCapacity);
 
-    if (auto *app = Application::Get()) {
+    if (const auto &app = Application::Get()) {
         app->WaitGpuIdle();
     }
 
@@ -264,12 +263,11 @@ void MaterialManager::ReleaseTextureSlot(u32 slot) {
     Asset<Texture> oldTexture = std::move(entry.TextureAsset);
     entry.TextureAsset = Asset<Texture>();
 
-    if (auto *app = Application::Get();
+    if (const auto &app = Application::Get();
         app && app->GetRenderDevice() && app->GetCommandBuffer()) {
         const u32 frameIndex = app->GetCommandBuffer()->GetCurrentFrameIndex();
         app->GetRenderDevice()->EnqueueDeletion(
-            frameIndex,
-            [oldTex = std::move(oldTexture), slot]() mutable {
+            frameIndex, [oldTex = std::move(oldTexture), slot]() mutable {
                 oldTex = Asset<Texture>();
                 if (MaterialManager::IsAlive()) {
                     MaterialManager::Get().RecycleTextureSlot(slot);
@@ -299,7 +297,8 @@ void MaterialManager::RecycleMaterialIndex(u32 index) {
 
 StorageBuffer<GpuMaterial> *
 MaterialManager::GetMaterialsBuffer(u32 frameIndex) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureFrameBuffers(imageCount);
     const u32 slot = frameIndex % static_cast<u32>(mMaterialsBuffers.size());
     return mMaterialsBuffers[slot].get();
@@ -313,7 +312,8 @@ u64 MaterialManager::GetMaterialsBufferGeneration(u32 frameIndex) const {
 }
 
 void MaterialManager::SyncFrame(u32 frameIndex) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureFrameBuffers(imageCount);
     if (frameIndex >= mMaterialsBuffers.size()) {
         return;
@@ -324,7 +324,8 @@ void MaterialManager::SyncFrame(u32 frameIndex) {
     b8 reallocated = false;
 
     if (count > buffer->GetCapacity()) {
-        u32 newCapacity = std::max(buffer->GetCapacity(), InitialMaterialCapacity);
+        u32 newCapacity =
+            std::max(buffer->GetCapacity(), InitialMaterialCapacity);
         while (newCapacity < count) {
             newCapacity *= 2;
         }
@@ -334,9 +335,9 @@ void MaterialManager::SyncFrame(u32 frameIndex) {
         // WaitForFrame(frameIndex) has guaranteed the GPU is done with it —
         // no global WaitIdle() stall is needed.
         buffer = std::shared_ptr<StorageBuffer<GpuMaterial>>(
-            StorageBuffer<GpuMaterial>::Create(
-                newCapacity, GetMaterialPool(),
-                "MaterialsBuffer_" + std::to_string(frameIndex)));
+            StorageBuffer<GpuMaterial>::Create(newCapacity, GetMaterialPool(),
+                                               "MaterialsBuffer_" +
+                                                   std::to_string(frameIndex)));
         mFrameBufferGenerations[frameIndex]++;
         mFrameDirty[frameIndex] = 1;
         reallocated = true;
@@ -411,7 +412,7 @@ void MaterialManager::UnregisterMaterial(u32 index) {
 
     // Defer recycling the material slot index until in-flight GPU frames
     // finish reading the old material record.
-    if (auto *app = Application::Get();
+    if (const auto &app = Application::Get();
         app && app->GetRenderDevice() && app->GetCommandBuffer()) {
         const u32 frameIndex = app->GetCommandBuffer()->GetCurrentFrameIndex();
         app->GetRenderDevice()->EnqueueDeletion(frameIndex, [index]() {

@@ -4,6 +4,7 @@
 
 #include "Core/Application.h"
 #include "Core/Logger.h"
+#include "Graphics/Mesh.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/RenderDevice.h"
 #include "Graphics/Renderer/Vertex.h"
@@ -140,8 +141,8 @@ u32 MeshManager::RegisterMesh(const MeshGeometryInput &input) {
     u64 totalAlignedBytes = 0;
     for (u64 sz : streamSizes) {
         if (sz > 0) {
-            totalAlignedBytes +=
-                (sz + kGeometrySliceAlignment - 1) & ~(kGeometrySliceAlignment - 1);
+            totalAlignedBytes += (sz + kGeometrySliceAlignment - 1) &
+                                 ~(kGeometrySliceAlignment - 1);
         }
     }
 
@@ -165,7 +166,8 @@ u32 MeshManager::RegisterMesh(const MeshGeometryInput &input) {
                 std::max(GeometryMegaBufferSize, totalAlignedBytes + 4096ull);
             auto newBuffer = VirtualBuffer::Create(
                 mGeometryPool, blockCapacity,
-                "GeometryMegaBuffer_" + std::to_string(mGeometryBuffers.size()));
+                "GeometryMegaBuffer_" +
+                    std::to_string(mGeometryBuffers.size()));
             mGeometryBuffers.push_back(newBuffer);
             if (!TryAllocateInMegaBuffer(newBuffer, streamSizes, slices)) {
                 LOG_ERROR("MeshManager: failed to allocate {} bytes in fresh "
@@ -268,7 +270,7 @@ void MeshManager::UnregisterMesh(u32 meshIndex) {
 
     // Defer freeing the mega-buffer slices and recycling meshIndex until
     // in-flight frames finish reading them.
-    if (auto *app = Application::Get();
+    if (const auto &app = Application::Get();
         app && app->GetRenderDevice() && app->GetCommandBuffer()) {
         const u32 frameIndex = app->GetCommandBuffer()->GetCurrentFrameIndex();
         app->GetRenderDevice()->EnqueueDeletion(frameIndex,
@@ -279,7 +281,8 @@ void MeshManager::UnregisterMesh(u32 meshIndex) {
 }
 
 void MeshManager::SyncFrame(u32 frameIndex) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureAddressBuffers(imageCount);
     if (frameIndex >= mAddressBuffers.size()) {
         return;
@@ -311,13 +314,15 @@ void MeshManager::SyncFrame(u32 frameIndex) {
 
 StorageBuffer<MeshBufferAddresses> *
 MeshManager::GetAddressBuffer(u32 frameIndex) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureAddressBuffers(imageCount);
     return mAddressBuffers[frameIndex % mAddressBuffers.size()].get();
 }
 
 void MeshManager::EnsureAddressBuffer() {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureAddressBuffers(imageCount);
 }
 

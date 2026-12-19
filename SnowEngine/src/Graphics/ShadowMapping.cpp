@@ -8,7 +8,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/ICamera.h"
 #include "Core/Scene.h"
@@ -31,10 +31,10 @@ struct ShadowMeshPush {
 void ShadowMapping::EnsureCapacity(u32 frameIndex, u32 imageCount,
                                    u32 drawCount) {
     mShadowDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount);
-    EnsureResources(frameIndex, imageCount);
+    EnsureResources(imageCount);
 }
 
-void ShadowMapping::EnsureResources(u32 frameIndex, u32 imageCount) {
+void ShadowMapping::EnsureResources(u32 imageCount) {
     if (mTaskCameraBuffers.size() < imageCount) {
         mTaskCameraBuffers.resize(imageCount);
     }
@@ -178,7 +178,6 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
                 instances[i].MaterialIndex = 0;
                 instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
-                instances[i]._padding = 0;
                 commands[i].GroupCountX =
                     (draws[i].mesh->GetMeshletCount() + 31) / 32;
                 commands[i].GroupCountY = 1;
@@ -192,7 +191,7 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
     } else {
         // The GPU scene was uploaded once for the frame; only per-cascade
         // resources (UBOs, descriptor sets) are needed here.
-        EnsureResources(frameIndex, imageCount);
+        EnsureResources(imageCount);
     }
 
     StorageBuffer<MeshBufferAddresses> *meshAddresses =
@@ -213,11 +212,10 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
         if (useGpuCulling) {
             u32 viewIndex = GpuCulling::kFirstCascadeView + cascadeIndex;
-            gpuCulling->Record(commandBuffer, viewIndex, frameIndex,
-                               lightSpaceMatrix, mat4(1.0f), mat4(1.0f),
-                               taskCamera.FrustumPlanes, *gpuScene,
-                               gpuScene->GetEntityCount(), nullptr, {0, 0}, 0,
-                               false);
+            gpuCulling->Record(
+                commandBuffer, viewIndex, frameIndex, lightSpaceMatrix,
+                mat4(1.0f), mat4(1.0f), taskCamera.FrustumPlanes, *gpuScene,
+                gpuScene->GetEntityCount(), nullptr, {0, 0}, 0, false);
         }
     }
 
@@ -284,7 +282,8 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         if (useGpuCulling) {
             descriptorSet->BindIndirectBuffer(17, drawCount, frameIndex);
         } else if (gpuCulling) {
-            if (auto *fallbackStats = gpuCulling->GetFallbackStats(frameIndex)) {
+            if (auto *fallbackStats =
+                    gpuCulling->GetFallbackStats(frameIndex)) {
                 descriptorSet->BindIndirectBuffer(17, fallbackStats,
                                                   frameIndex);
             }

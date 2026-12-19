@@ -4,23 +4,31 @@
 #include <string>
 #include <vector>
 
-#include "Assets/MaterialManifest.h"
-#include "Assets/ModelManifest.h"
+#include "Core/Assets/MaterialManifest.h"
+#include "Core/Assets/ModelManifest.h"
 
 namespace SnowEngine {
+/**
+ * @brief Options controlling how a source model is imported.
+ */
 struct ModelImportOptions {
-    std::string Name;
-};
-
-struct ModelImportResult {
-    b8 Success{false};
-    std::string Error;
-    std::filesystem::path ManifestPath;
-    std::vector<std::filesystem::path> GeneratedMaterials;
+    std::string
+        Name; ///< Overrides the asset name; empty derives it from the source.
 };
 
 /**
- * Imports source models into a project asset tree.
+ * @brief Outcome of a model import or reimport operation.
+ */
+struct ModelImportResult {
+    b8 Success{false}; ///< True if the import completed successfully.
+    std::string Error; ///< Error description when Success is false.
+    std::filesystem::path ManifestPath; ///< Path to the written model manifest.
+    std::vector<std::filesystem::path>
+        GeneratedMaterials; ///< Material manifests written.
+};
+
+/**
+ * @brief Imports source models into a project asset tree.
  *
  * ImportModel copies the source (and companion files) into
  * Assets/Models/<Name>/Source, extracts or copies textures into
@@ -29,6 +37,14 @@ struct ModelImportResult {
  */
 class AssetImporter {
 public:
+    /**
+     * @brief Imports a model file into the project's asset tree.
+     *
+     * @param sourcePath The source model file to import.
+     * @param projectRoot The root directory of the target project.
+     * @param options Optional import settings.
+     * @return ModelImportResult The import result and generated manifests.
+     */
     static ModelImportResult
     ImportModel(const std::filesystem::path &sourcePath,
                 const std::filesystem::path &projectRoot,

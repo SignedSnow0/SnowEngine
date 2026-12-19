@@ -23,7 +23,7 @@ class Texture;
  * (std140: three mat4 at 0, planes at 192, HZB size at 288, counters at 304,
  * padded to 320).
  */
-struct GpuCullCameraData {
+struct alignas(16) GpuCullCameraData {
     mat4 ViewProj;
     mat4 View;
     mat4 Proj;
@@ -33,7 +33,7 @@ struct GpuCullCameraData {
     u32 EntityCount{0};
     u32 HzbMipCount{0};
     u32 EnableOcclusion{0};
-    u32 _padding{0};
+    u32 _pad0{0};
 };
 static_assert(sizeof(GpuCullCameraData) == 320,
               "GpuCullCameraData layout must match gpuCull.comp");
@@ -81,6 +81,11 @@ public:
     static constexpr u32 kStatsElementVertices = 2;
     static constexpr u32 kStatsElementCount = 4;
 
+    /**
+     * @brief Creates the per-image culling resources.
+     *
+     * @param imageCount The number of images in flight.
+     */
     void Initialize(u32 imageCount);
 
     /**
@@ -101,13 +106,34 @@ public:
                 u32 viewIndex, u32 frameIndex, const mat4 &viewProj,
                 const mat4 &view, const mat4 &proj,
                 const std::array<vec4, 6> &frustumPlanes, GpuScene &gpuScene,
-                u32 entityCount, Texture *hzb, uvec2 hzbExtent,
-                u32 hzbMipCount, b8 occlusion);
+                u32 entityCount, Texture *hzb, uvec2 hzbExtent, u32 hzbMipCount,
+                b8 occlusion);
 
+    /**
+     * @brief Gets a view's culled draw instance buffer.
+     *
+     * @param viewIndex The view slot index.
+     * @param frameIndex The frame-in-flight index.
+     * @return StorageBuffer<MeshDrawInstance>* The draw instance buffer.
+     */
     StorageBuffer<MeshDrawInstance> *GetDrawInstances(u32 viewIndex,
                                                       u32 frameIndex) const;
+    /**
+     * @brief Gets a view's indirect mesh task command buffer.
+     *
+     * @param viewIndex The view slot index.
+     * @param frameIndex The frame-in-flight index.
+     * @return IndirectBuffer<MeshTasksIndirectCommand>* The indirect buffer.
+     */
     IndirectBuffer<MeshTasksIndirectCommand> *GetIndirect(u32 viewIndex,
                                                           u32 frameIndex) const;
+    /**
+     * @brief Gets a view's draw count buffer.
+     *
+     * @param viewIndex The view slot index.
+     * @param frameIndex The frame-in-flight index.
+     * @return IndirectBuffer<u32>* The draw count buffer.
+     */
     IndirectBuffer<u32> *GetDrawCount(u32 viewIndex, u32 frameIndex) const;
 
     /**

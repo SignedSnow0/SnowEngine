@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Pipeline.h"
@@ -75,9 +75,9 @@ void BloomPass::Setup(
         for (u32 mip = mBloomMipLevels - 1; mip > 0; mip--) {
             const u32 targetMip = mip - 1;
             auto &descriptorSet = mBloomUpsampleDescriptorSets[targetMip];
-            descriptorSet = std::shared_ptr<DescriptorSet>(
-                DescriptorSet::Create(mBloomUpsamplePipeline.get(), 0,
-                                      frameCount));
+            descriptorSet =
+                std::shared_ptr<DescriptorSet>(DescriptorSet::Create(
+                    mBloomUpsamplePipeline.get(), 0, frameCount));
 
             for (u32 frameIndex = 0; frameIndex < imageCount; ++frameIndex) {
                 descriptorSet->BindTexture(

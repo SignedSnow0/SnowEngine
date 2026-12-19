@@ -25,141 +25,147 @@ Entity Scene::CreateEntityWithUUID(u64 uuid) {
     entt::entity entityHandle = mRegistry.create();
     mRegistry.emplace<UUIDComponent>(entityHandle, UUIDComponent{.Id = uuid});
     mUuidMap[uuid] = entityHandle;
-    return Entity(entityHandle, mRegistry);
+    return Entity(entityHandle, &mRegistry);
 }
 
-entt::entity Scene::FindEntityByUUID(u64 uuid) const {
+Entity Scene::FindEntityByUUID(u64 uuid) const {
     auto it = mUuidMap.find(uuid);
     if (it == mUuidMap.end() || !mRegistry.valid(it->second)) {
-        return entt::null;
+        return Entity{};
     }
-    return it->second;
+    return Entity(it->second, const_cast<entt::registry *>(&mRegistry));
 }
 
-b8 Scene::IsAncestorOf(entt::entity candidateAncestor,
-                       entt::entity node) const {
-    if (candidateAncestor == entt::null || node == entt::null) {
-        return false;
-    }
-    entt::entity curr = node;
+b8 Scene::IsAncestorOf(Entity candidateAncestor, Entity node) const {
+    Entity curr = node;
     u32 guard = 0;
-    while (curr != entt::null && mRegistry.valid(curr) && guard++ < 4096) {
+    while (curr.IsValid() && guard++ < 4096) {
         if (curr == candidateAncestor) {
             return true;
         }
-        const auto *rel = mRegistry.try_get<RelationshipComponent>(curr);
-        curr = rel ? rel->Parent : entt::null;
+        const auto *rel =
+            mRegistry.try_get<RelationshipComponent>(curr.GetHandle());
+
+        if (!rel || !rel->Parent.has_value()) {
+            return false;
+        }
+        curr = rel->Parent.value();
     }
     return false;
 }
 
-void Scene::UnlinkFromParent(entt::entity childHandle) {
-    auto *childRel = mRegistry.try_get<RelationshipComponent>(childHandle);
+void Scene::UnlinkFromParent(Entity child) {
+    auto *childRel =
+        mRegistry.try_get<RelationshipComponent>(child.GetHandle());
     if (!childRel) {
         return;
     }
 
-    const entt::entity parentHandle = childRel->Parent;
-    const entt::entity prevSib = childRel->PrevSibling;
-    const entt::entity nextSib = childRel->NextSibling;
+    const auto parentHandle = childRel->Parent;
+    const auto prevSib = childRel->PrevSibling;
+    const auto nextSib = childRel->NextSibling;
 
-    if (parentHandle != entt::null && mRegistry.valid(parentHandle)) {
-        if (auto *parentRel =
-                mRegistry.try_get<RelationshipComponent>(parentHandle)) {
-            if (parentRel->FirstChild == childHandle) {
+    if (parentHandle && parentHandle->IsValid()) {
+        if (auto *parentRel = mRegistry.try_get<RelationshipComponent>(
+                parentHandle->GetHandle())) {
+            if (parentRel->FirstChild == child) {
                 parentRel->FirstChild = nextSib;
             }
         }
     }
 
-    if (prevSib != entt::null && mRegistry.valid(prevSib)) {
-        if (auto *prevRel = mRegistry.try_get<RelationshipComponent>(prevSib)) {
+    if (prevSib && prevSib->IsValid()) {
+        if (auto *prevRel = mRegistry.try_get<RelationshipComponent>(
+                prevSib->GetHandle())) {
             prevRel->NextSibling = nextSib;
         }
     }
-    if (nextSib != entt::null && mRegistry.valid(nextSib)) {
-        if (auto *nextRel = mRegistry.try_get<RelationshipComponent>(nextSib)) {
+    if (nextSib && nextSib->IsValid()) {
+        if (auto *nextRel = mRegistry.try_get<RelationshipComponent>(
+                nextSib->GetHandle())) {
             nextRel->PrevSibling = prevSib;
         }
     }
 
-    childRel->Parent = entt::null;
-    childRel->PrevSibling = entt::null;
-    childRel->NextSibling = entt::null;
+    childRel->Parent = std::nullopt;
+    childRel->PrevSibling = std::nullopt;
+    childRel->NextSibling = std::nullopt;
 }
 
 b8 Scene::SetParent(Entity child, Entity parent) {
-    const entt::entity childHandle = child.mHandle;
-    const entt::entity parentHandle = parent.mHandle;
-
-    if (!mRegistry.valid(childHandle)) {
+    if (!child.IsValid()) {
         return false;
     }
-    if (parentHandle == entt::null) {
-        UnlinkFromParent(childHandle);
+    if (parent.GetHandle() == entt::null) {
+        UnlinkFromParent(child);
         return true;
     }
-    if (!mRegistry.valid(parentHandle) || childHandle == parentHandle) {
+    if (!parent.IsValid() || child == parent) {
         return false;
     }
-    if (IsAncestorOf(childHandle, parentHandle)) {
+    if (IsAncestorOf(child, parent)) {
         return false;
     }
 
-    UnlinkFromParent(childHandle);
+    UnlinkFromParent(child);
 
-    auto &childRel = mRegistry.get_or_emplace<RelationshipComponent>(childHandle);
+    auto &childRel =
+        mRegistry.get_or_emplace<RelationshipComponent>(child.GetHandle());
     auto &parentRel =
-        mRegistry.get_or_emplace<RelationshipComponent>(parentHandle);
+        mRegistry.get_or_emplace<RelationshipComponent>(parent.GetHandle());
 
-    childRel.Parent = parentHandle;
-    childRel.PrevSibling = entt::null;
+    childRel.Parent = parent;
+    childRel.PrevSibling = std::nullopt;
     childRel.NextSibling = parentRel.FirstChild;
 
-    if (parentRel.FirstChild != entt::null &&
-        mRegistry.valid(parentRel.FirstChild)) {
-        auto &oldFirstRel =
-            mRegistry.get_or_emplace<RelationshipComponent>(parentRel.FirstChild);
-        oldFirstRel.PrevSibling = childHandle;
+    if (parentRel.FirstChild && parentRel.FirstChild->IsValid()) {
+        auto &oldFirstRel = mRegistry.get_or_emplace<RelationshipComponent>(
+            parentRel.FirstChild->GetHandle());
+        oldFirstRel.PrevSibling = child;
     }
-    parentRel.FirstChild = childHandle;
+    parentRel.FirstChild = child;
     return true;
 }
 
 void Scene::Unparent(Entity child) {
-    if (mRegistry.valid(child.mHandle)) {
-        UnlinkFromParent(child.mHandle);
+    if (child.IsValid()) {
+        UnlinkFromParent(child);
     }
 }
 
 void Scene::RemoveEntity(Entity entity, b8 destroyChildren) {
-    const entt::entity handle = entity.mHandle;
+    const entt::entity handle = entity.GetHandle();
     if (!mRegistry.valid(handle)) {
         return;
     }
 
-    // Collect children first because destroying/unlinking mutates sibling links.
-    std::vector<entt::entity> children;
+    // Collect children first because destroying/unlinking mutates sibling
+    // links.
+    std::vector<Entity> children;
     if (const auto *rel = mRegistry.try_get<RelationshipComponent>(handle)) {
-        entt::entity curr = rel->FirstChild;
-        u32 guard = 0;
-        while (curr != entt::null && mRegistry.valid(curr) && guard++ < 65536) {
-            children.push_back(curr);
-            const auto *cRel = mRegistry.try_get<RelationshipComponent>(curr);
-            curr = cRel ? cRel->NextSibling : entt::null;
+        if (rel->FirstChild) {
+            Entity curr = *rel->FirstChild;
+            u32 guard = 0;
+            while (curr.IsValid() && guard++ < 65536) {
+                children.push_back(curr);
+                const auto *cRel =
+                    mRegistry.try_get<RelationshipComponent>(curr.GetHandle());
+                curr =
+                    (cRel && cRel->NextSibling) ? *cRel->NextSibling : Entity{};
+            }
         }
     }
 
-    UnlinkFromParent(handle);
+    UnlinkFromParent(entity);
 
-    for (entt::entity childHandle : children) {
-        if (!mRegistry.valid(childHandle)) {
+    for (Entity child : children) {
+        if (!child.IsValid()) {
             continue;
         }
         if (destroyChildren) {
-            RemoveEntity(Entity(childHandle, mRegistry), true);
+            RemoveEntity(child, true);
         } else {
-            UnlinkFromParent(childHandle);
+            UnlinkFromParent(child);
         }
     }
 
@@ -173,7 +179,7 @@ void Scene::RemoveEntity(Entity entity, b8 destroyChildren) {
 std::shared_ptr<Scene> Scene::Clone() const {
     auto cloned = std::make_shared<Scene>();
 
-    std::unordered_map<entt::entity, entt::entity> handleMap;
+    std::unordered_map<entt::entity, Entity> handleMap;
     if (const auto *entityStorage = mRegistry.storage<entt::entity>()) {
         for (auto srcHandle : *entityStorage) {
             if (!mRegistry.valid(srcHandle)) {
@@ -184,7 +190,7 @@ std::shared_ptr<Scene> Scene::Clone() const {
                 uuid = u->Id;
             }
             Entity dst = cloned->CreateEntityWithUUID(uuid);
-            handleMap[srcHandle] = dst.GetHandle();
+            handleMap.emplace(srcHandle, dst);
 
             if (const auto *tag = mRegistry.try_get<TagComponent>(srcHandle)) {
                 dst.AddComponent<TagComponent>(*tag);
@@ -219,15 +225,14 @@ std::shared_ptr<Scene> Scene::Clone() const {
     }
 
     // Reconstruct parent-child hierarchy with remapped handles.
-    for (const auto &[srcHandle, dstHandle] : handleMap) {
+    for (const auto &[srcHandle, dstEntity] : handleMap) {
         const auto *rel = mRegistry.try_get<RelationshipComponent>(srcHandle);
-        if (!rel || rel->Parent == entt::null) {
+        if (!rel || !rel->Parent) {
             continue;
         }
-        auto parentIt = handleMap.find(rel->Parent);
+        auto parentIt = handleMap.find(rel->Parent->GetHandle());
         if (parentIt != handleMap.end()) {
-            cloned->SetParent(cloned->GetEntity(dstHandle),
-                              cloned->GetEntity(parentIt->second));
+            cloned->SetParent(dstEntity, parentIt->second);
         }
     }
 

@@ -1,8 +1,18 @@
 #include "VkCore.h"
 
+#include <cstdarg>
+#include <cstdio>
+
+namespace SnowEngine::Vulkan {
+void LogVmaLeak(const char *format, ...);
+} // namespace SnowEngine::Vulkan
+
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
+#ifndef VMA_VULKAN_VERSION
 #define VMA_VULKAN_VERSION 1004000
+#endif
+#define VMA_LEAK_LOG_FORMAT(...) ::SnowEngine::Vulkan::LogVmaLeak(__VA_ARGS__)
 #include <volk.h>
 #define VMA_IMPLEMENTATION
 #include <vk_mem_alloc.h>
@@ -101,7 +111,34 @@ VkCore::~VkCore() {
     }
 
     if (mAllocator != nullptr) {
+        VmaTotalStatistics stats{};
+        vmaCalculateStatistics(mAllocator, &stats);
+        if (stats.total.statistics.allocationCount > 0) {
+            LOG_ERROR("VMA memory leak detected before vmaDestroyAllocator: "
+                      "{} unfreed allocation(s), {} bytes total",
+                      stats.total.statistics.allocationCount,
+                      stats.total.statistics.allocationBytes);
+
+            char *statsString = nullptr;
+            vmaBuildStatsString(mAllocator, &statsString, VK_TRUE);
+            if (statsString != nullptr) {
+                constexpr const char *kDumpPath = "vma_leak_dump.json";
+                std::ofstream dumpFile(kDumpPath,
+                                       std::ios::out | std::ios::trunc);
+                if (dumpFile.is_open()) {
+                    dumpFile << statsString;
+                    LOG_ERROR("Wrote detailed VMA allocation map to '{}'",
+                              kDumpPath);
+                } else {
+                    LOG_ERROR("Failed to write VMA leak dump to '{}'",
+                              kDumpPath);
+                }
+                vmaFreeStatsString(mAllocator, statsString);
+            }
+        }
+
         vmaDestroyAllocator(mAllocator);
+        mAllocator = nullptr;
     }
 
     if (mDevice != VK_NULL_HANDLE) {
@@ -302,8 +339,8 @@ void VkCore::CreatePipelineCache() {
         .pInitialData = initialData.empty() ? nullptr : initialData.data(),
     };
 
-    VkResult result = vkCreatePipelineCache(mDevice, &cacheInfo, nullptr,
-                                            &mPipelineCache);
+    VkResult result =
+        vkCreatePipelineCache(mDevice, &cacheInfo, nullptr, &mPipelineCache);
     if (result != VK_SUCCESS && !initialData.empty()) {
         cacheInfo.initialDataSize = 0;
         cacheInfo.pInitialData = nullptr;
@@ -349,8 +386,8 @@ void VkCore::SubmitAndWait(::VkCommandBuffer commandBuffer) {
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &commandBuffer;
 
-    VK_CHECK(vkQueueSubmit(mGraphicsQueue.Handle, 1, &submitInfo,
-                           VK_NULL_HANDLE));
+    VK_CHECK(
+        vkQueueSubmit(mGraphicsQueue.Handle, 1, &submitInfo, VK_NULL_HANDLE));
     vkQueueWaitIdle(mGraphicsQueue.Handle);
 }
 
@@ -640,7 +677,8 @@ void VkCore::CreateLogicalDevice(
     const VkResult result =
         vkCreateDevice(mPhysicalDevice, &createInfo, nullptr, &mDevice);
     if (result != VK_SUCCESS) {
-        LOG_ERROR("Failed to create Vulkan device: {}", string_VkResult(result));
+        LOG_ERROR("Failed to create Vulkan device: {}",
+                  string_VkResult(result));
         mDevice = VK_NULL_HANDLE;
         return;
     }
@@ -849,5 +887,31 @@ u32 VkCore::FindQueueFamilies(VkPhysicalDevice device,
     }
 
     return UINT32_MAX;
+}
+} // namespace SnowEngine::Vulkan
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace SnowEngine::Vulkan {
+void LogVmaLeak(const char *format, ...) {
+    char buffer[2048];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+
+    const std::string msg = std::string("[VMA Leak] ") + buffer;
+    SnowEngine::Logger::LogError(msg);
+#ifdef _WIN32
+    OutputDebugStringA((msg + "\n").c_str());
+#endif
 }
 } // namespace SnowEngine::Vulkan

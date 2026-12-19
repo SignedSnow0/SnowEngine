@@ -20,8 +20,7 @@ layout(set = 0, binding = 4, rgba16f) uniform image2D outRadianceAtlas;
 
 layout(set = 0, binding = 5, std430) readonly buffer ProbesBuffer {
     uint count;
-    uvec3 _padding;
-    uvec2 probeCoords[];
+    layout(offset = 32) uvec2 probeCoords[];
 } inProbes;
 
 struct Material {
@@ -35,8 +34,6 @@ struct Material {
     uint MetallicRoughnessTexIndex;
     uint AmbientOcclusionTexIndex;
     uint EmissionTexIndex;
-    uint _pad0;
-    uint _pad1;
 };
 
 struct DirectionalLight {

@@ -6,7 +6,6 @@
 #include "Core/Application.h"
 #include "Core/Components.h"
 #include "Core/JobSystem.h"
-#include "Core/Profiler.h"
 #include "Core/Scene.h"
 
 namespace SnowEngine {
@@ -17,8 +16,8 @@ constexpr u32 kParallelRootBatchSize = 32;
 
 // Disjoint subtree propagation: only reads stable component storage and writes
 // WorldTransformComponent belonging to nodes in this root's subtree. Safe to
-// execute concurrently across independent roots once all WorldTransformComponents
-// have been emplaced on the main thread.
+// execute concurrently across independent roots once all
+// WorldTransformComponents have been emplaced on the main thread.
 void PropagateSubtree(entt::registry &registry, entt::entity handle,
                       const mat4 &parentWorld, u32 depth) {
     if (handle == entt::null || !registry.valid(handle) ||
@@ -49,14 +48,20 @@ void PropagateSubtree(entt::registry &registry, entt::entity handle,
     }
 
     if (const auto *rel = registry.try_get<RelationshipComponent>(handle)) {
-        entt::entity child = rel->FirstChild;
+        entt::entity child =
+            rel->FirstChild
+                ? static_cast<entt::entity>(rel->FirstChild->GetId())
+                : entt::null;
         u32 siblingGuard = 0;
         while (child != entt::null && registry.valid(child) &&
                siblingGuard++ < 65536) {
             PropagateSubtree(registry, child, currentWorld, depth + 1);
             const auto *childRel =
                 registry.try_get<RelationshipComponent>(child);
-            child = childRel ? childRel->NextSibling : entt::null;
+            child =
+                (childRel && childRel->NextSibling)
+                    ? static_cast<entt::entity>(childRel->NextSibling->GetId())
+                    : entt::null;
         }
     }
 }
@@ -66,7 +71,6 @@ void TransformPropagationSystem::OnPostUpdate(const StepContext &ctx) {
     if (!ctx.ActiveScene) {
         return;
     }
-    auto scope = Profiler::Get().StartScoped("Transform Propagation");
     Propagate(*ctx.ActiveScene);
 }
 
@@ -82,7 +86,7 @@ void TransformPropagationSystem::Propagate(Scene &scene) {
     for (entt::entity handle : tfView) {
         (void)registry.get_or_emplace<WorldTransformComponent>(handle);
         const auto *rel = registry.try_get<RelationshipComponent>(handle);
-        if (!rel || rel->Parent == entt::null || !registry.valid(rel->Parent)) {
+        if (!rel || !rel->Parent || !rel->Parent->IsValid()) {
             roots.push_back(handle);
         }
     }
@@ -95,13 +99,13 @@ void TransformPropagationSystem::Propagate(Scene &scene) {
             continue;
         }
         const auto &rel = relView.get<RelationshipComponent>(handle);
-        if (rel.Parent == entt::null || !registry.valid(rel.Parent)) {
+        if (!rel.Parent || !rel.Parent->IsValid()) {
             roots.push_back(handle);
         }
     }
 
     const mat4 identity(1.0f);
-    auto *app = Application::Get();
+    const auto &app = Application::Get();
     JobSystem *jobs = app ? app->GetJobSystem() : nullptr;
 
     if (jobs && roots.size() >= kParallelRootThreshold) {

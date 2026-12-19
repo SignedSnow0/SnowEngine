@@ -7,7 +7,7 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include "Assets/AssetManifest.h"
+#include "Core/Assets/AssetManifest.h"
 #include "Core/FileUtils.h"
 #include "Core/Logger.h"
 
@@ -29,8 +29,8 @@ b8 ReadVec3(const YAML::Node &node, vec3 &value) {
 }
 
 void EmitSettings(YAML::Emitter &out, const MaterialSettings &settings) {
-    out << YAML::Key << "settings" << YAML::Value << YAML::BeginMap
-        << YAML::Key << "color" << YAML::Value;
+    out << YAML::Key << "settings" << YAML::Value << YAML::BeginMap << YAML::Key
+        << "color" << YAML::Value;
     EmitVec3(out, settings.Color);
     out << YAML::Key << "metallic" << YAML::Value << settings.MetallicFactor
         << YAML::Key << "emissive_color" << YAML::Value;
@@ -158,8 +158,8 @@ LoadMaterialManifest(const std::filesystem::path &path) {
         const YAML::Node root = YAML::LoadFile(path.string());
         const u32 version = root["version"].as<u32>(0);
         if (version != kAssetManifestVersion) {
-            LOG_ERROR("Unsupported material manifest version {} in {}",
-                      version, path.string());
+            LOG_ERROR("Unsupported material manifest version {} in {}", version,
+                      path.string());
             return std::nullopt;
         }
 
@@ -239,8 +239,7 @@ b8 SaveMaterialInstanceManifest(const MaterialInstanceManifest &manifest,
     out << YAML::BeginMap << YAML::Key << "version" << YAML::Value
         << kAssetManifestVersion << YAML::Key << "kind" << YAML::Value
         << "material_instance" << YAML::Key << "name" << YAML::Value
-        << manifest.Name << YAML::Key << "base" << YAML::Value
-        << manifest.Base;
+        << manifest.Name << YAML::Key << "base" << YAML::Value << manifest.Base;
     EmitSettingsOverride(out, manifest.Settings);
     EmitTextureBindings(out, manifest.Textures);
     out << YAML::EndMap;
@@ -252,8 +251,9 @@ b8 SaveMaterialInstanceManifest(const MaterialInstanceManifest &manifest,
     return WriteTextFileAtomic(path, out.c_str());
 }
 
-MaterialSettings ApplyMaterialSettingsOverride(
-    const MaterialSettings &base, const MaterialSettingsOverride &override) {
+MaterialSettings
+ApplyMaterialSettingsOverride(const MaterialSettings &base,
+                              const MaterialSettingsOverride &override) {
     MaterialSettings settings = base;
     if (override.Color) {
         settings.Color = *override.Color;
@@ -278,9 +278,7 @@ MakeMaterialSettingsOverride(const MaterialSettings &base,
                              const MaterialSettings &settings) {
     MaterialSettingsOverride override;
 
-    const auto differs = [](f32 a, f32 b) {
-        return std::abs(a - b) > 0.0001f;
-    };
+    const auto differs = [](f32 a, f32 b) { return std::abs(a - b) > 0.0001f; };
 
     if (differs(base.Color.r, settings.Color.r) ||
         differs(base.Color.g, settings.Color.g) ||
@@ -341,8 +339,8 @@ b8 ReadAssimpMaterialSettings(const aiMaterial *material,
     } else {
         aiColor3D specular;
         if (material->Get(AI_MATKEY_COLOR_SPECULAR, specular) == AI_SUCCESS) {
-            const f32 luminance = 0.299f * specular.r + 0.587f * specular.g +
-                                  0.114f * specular.b;
+            const f32 luminance =
+                0.299f * specular.r + 0.587f * specular.g + 0.114f * specular.b;
             settings.MetallicFactor = std::clamp(luminance, 0.0f, 1.0f);
             found = true;
         } else {

@@ -377,8 +377,6 @@ void VkDescriptorSet::BindIndirectBuffer(u32 binding,
 }
 
 void VkDescriptorSet::CreateDescriptorPool(u32 count) {
-    const auto descriptorSetLayout =
-        mPipeline->GetDescriptorSetLayout(mSetIndex);
     const auto descriptorSetLayoutBindings =
         mPipeline->GetDescriptorSetLayoutBindings(mSetIndex);
 

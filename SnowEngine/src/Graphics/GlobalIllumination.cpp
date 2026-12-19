@@ -1,7 +1,7 @@
 #include "Graphics/GlobalIllumination.h"
 
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Core/ICamera.h"
 #include "Graphics/MaterialManager.h"
 #include "Graphics/Renderer/CommandBuffer.h"
@@ -285,7 +285,8 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             passData.indirectionIn = mProbeIndirectionHandle;
             passData.extent = extent;
         },
-        [this](FloodFillPassData &passData, const RgContext &ctx,
+        [this](FloodFillPassData &passData,
+               [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             u32 frameIndex = cmd->GetCurrentFrameIndex();
 
@@ -345,9 +346,8 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                 return;
             }
 
-            if (mLightManager &&
-                mBoundLightGeneration[frameIndex] !=
-                    mLightManager->GetGeneration(frameIndex)) {
+            if (mLightManager && mBoundLightGeneration[frameIndex] !=
+                                     mLightManager->GetGeneration(frameIndex)) {
                 mLightManager->BindToDescriptorSet(
                     mRayTraceDescriptorSet, frameIndex, "DirectionalLights",
                     "PointLights", "SpotLights");
@@ -417,10 +417,9 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             mSHBufferHandle = passData.shBuffer;
             passData.probesBuffer = mProbesBufferHandle;
         },
-        [this](ProjectToSHData &passData, const RgContext &ctx,
+        [this]([[maybe_unused]] ProjectToSHData &passData,
+               [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
-            u32 frameIndex = cmd->GetCurrentFrameIndex();
-
             if (!mProjectToSHDescriptorSet) {
                 return;
             }
@@ -464,7 +463,8 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             mFilteredSHBufferHandle = passData.filteredSHBuffer;
             passData.probesBuffer = mProbesBufferHandle;
         },
-        [this](FilterProbeSHData &passData, const RgContext &ctx,
+        [this]([[maybe_unused]] FilterProbeSHData &passData,
+               [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             if (!mFilterProbeSHDescriptorSet) {
                 return;
@@ -510,10 +510,8 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             mGatherRadianceHandle = passData.radiance;
             passData.extent = extent;
         },
-        [this](LightGatherData &passData, const RgContext &ctx,
+        [this](LightGatherData &passData, [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
-            u32 frameIndex = cmd->GetCurrentFrameIndex();
-
             if (!mEvaluateRadianceDescriptorSet) {
                 return;
             }
@@ -558,7 +556,8 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             mTemporalRadianceHandle = passData.temporalRadiance;
             passData.extent = extent;
         },
-        [this](TemporalAccumulatePassData &passData, const RgContext &ctx,
+        [this](TemporalAccumulatePassData &passData,
+               [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             if (!mTemporalAccumulatePipeline) {
                 return;
@@ -867,9 +866,9 @@ void GlobalIllumination::Rebuild(
     }
 
     for (u32 i = 0; i < imageCount; ++i) {
-        std::shared_ptr<Image> temporalImage =
+        std::shared_ptr<Image> frameTemporalImage =
             graph.GetTexture(mTemporalRadianceHandle, i);
-        if (!temporalImage || !mCurrentRadianceTextures[i] ||
+        if (!frameTemporalImage || !mCurrentRadianceTextures[i] ||
             !mHistory.Images[0] || !mHistory.Images[1]) {
             continue;
         }
@@ -903,7 +902,7 @@ void GlobalIllumination::Rebuild(
             descriptorSet->BindTexture("uHistoryNormal",
                                        mHistory.NormalTextures[readIndex].get(),
                                        i, ImageLayout::ShaderReadOnly);
-            descriptorSet->BindImage("outRadiance", temporalImage.get(), i,
+            descriptorSet->BindImage("outRadiance", frameTemporalImage.get(), i,
                                      ImageLayout::General);
             descriptorSet->BindImage("outHistory",
                                      mHistory.Images[writeIndex].get(), i,

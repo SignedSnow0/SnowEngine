@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Graphics/GpuScene.h"
 #include "Graphics/MeshManager.h"
 #include "Graphics/Renderer/CommandBuffer.h"
@@ -29,8 +29,8 @@ void GpuCulling::Initialize(u32 imageCount) {
         // descriptor layout always declares the HZB sampler.
         f32 one = 1.0f;
         mDummyHzbImage = std::shared_ptr<Image>(Image::Create(
-            1, 1, ImageFormat::R32_SFLOAT, &one,
-            ImageLayout::ShaderReadOnly, 1, false, "GpuCullDummyHzb"));
+            1, 1, ImageFormat::R32_SFLOAT, &one, ImageLayout::ShaderReadOnly, 1,
+            false, "GpuCullDummyHzb"));
         mDummyHzbTexture = std::make_shared<Texture>(
             mDummyHzbImage,
             ImageSampler::Create(AddressMode::ClampToEdge, FilterMode::Nearest,
@@ -45,10 +45,10 @@ void GpuCulling::Initialize(u32 imageCount) {
     // draw-list path, so keep a valid zeroed binding for every image slot.
     mFallbackStats.clear();
     for (u32 i = 0; i < imageCount; ++i) {
-        auto stats = std::unique_ptr<IndirectBuffer<u32>>(
-            IndirectBuffer<u32>::Create(kStatsElementCount,
-                                        MeshManager::Get().GetFramePool(),
-                                        "GpuCullingFallbackStats"));
+        auto stats =
+            std::unique_ptr<IndirectBuffer<u32>>(IndirectBuffer<u32>::Create(
+                kStatsElementCount, MeshManager::Get().GetFramePool(),
+                "GpuCullingFallbackStats"));
         u32 zeros[kStatsElementCount]{};
         stats->Update(zeros, 0, kStatsElementCount);
         mFallbackStats.push_back(std::move(stats));
@@ -97,10 +97,10 @@ void GpuCulling::Record(const std::shared_ptr<CommandBuffer> &commandBuffer,
         .View = view,
         .Proj = proj,
         .FrustumPlanes = frustumPlanes,
-        .HzbSize = vec4(static_cast<f32>(hzbExtent.x),
-                        static_cast<f32>(hzbExtent.y),
-                        hzbExtent.x > 0 ? 1.0f / hzbExtent.x : 0.0f,
-                        hzbExtent.y > 0 ? 1.0f / hzbExtent.y : 0.0f),
+        .HzbSize =
+            vec4(static_cast<f32>(hzbExtent.x), static_cast<f32>(hzbExtent.y),
+                 hzbExtent.x > 0 ? 1.0f / hzbExtent.x : 0.0f,
+                 hzbExtent.y > 0 ? 1.0f / hzbExtent.y : 0.0f),
         .EntityCount = entityCount,
         .HzbMipCount = hzb ? hzbMipCount : 0u,
         .EnableOcclusion = (occlusion && hzb) ? 1u : 0u,
@@ -121,12 +121,10 @@ void GpuCulling::Record(const std::shared_ptr<CommandBuffer> &commandBuffer,
     descriptorSet->BindStorageBuffer(1, instances, frameIndex);
     descriptorSet->BindIndirectBuffer(2, commands, frameIndex);
     descriptorSet->BindIndirectBuffer(3, count, frameIndex);
-    descriptorSet->BindUniformBuffer(4,
-                                     viewSlot.cameraBuffers[frameIndex].get(),
-                                     frameIndex);
-    descriptorSet->BindTexture(
-        5, hzb ? hzb : mDummyHzbTexture.get(), frameIndex,
-        ImageLayout::ShaderReadOnly);
+    descriptorSet->BindUniformBuffer(
+        4, viewSlot.cameraBuffers[frameIndex].get(), frameIndex);
+    descriptorSet->BindTexture(5, hzb ? hzb : mDummyHzbTexture.get(),
+                               frameIndex, ImageLayout::ShaderReadOnly);
 
     mPipeline->BindDescriptorSet(commandBuffer, descriptorSet);
 
@@ -145,8 +143,7 @@ GpuCulling::View &GpuCulling::EnsureView(u32 viewIndex) {
     return mViews[viewIndex];
 }
 
-void GpuCulling::EnsureCapacity(View &view, u32 frameIndex,
-                                u32 maxDrawCount) {
+void GpuCulling::EnsureCapacity(View &view, u32 frameIndex, u32 maxDrawCount) {
     if (view.drawInstances.size() < mImageCount) {
         view.drawInstances.resize(mImageCount);
         view.drawCommands.resize(mImageCount);
@@ -166,8 +163,8 @@ void GpuCulling::EnsureCapacity(View &view, u32 frameIndex,
 
         view.drawInstances[frameIndex] =
             std::shared_ptr<StorageBuffer<MeshDrawInstance>>(
-                StorageBuffer<MeshDrawInstance>::Create(
-                    capacity, framePool, "GpuCulledInstances"));
+                StorageBuffer<MeshDrawInstance>::Create(capacity, framePool,
+                                                        "GpuCulledInstances"));
 
         view.drawCommands[frameIndex] =
             std::unique_ptr<IndirectBuffer<MeshTasksIndirectCommand>>(
@@ -182,8 +179,8 @@ void GpuCulling::EnsureCapacity(View &view, u32 frameIndex,
         view.cameraBuffers[frameIndex] =
             std::unique_ptr<UniformBuffer<GpuCullCameraData>>(
                 UniformBuffer<GpuCullCameraData>::Create(
-                    nullptr, nullptr, "GpuCullCameraUBO_" +
-                                          std::to_string(frameIndex)));
+                    nullptr, nullptr,
+                    "GpuCullCameraUBO_" + std::to_string(frameIndex)));
     } else if (view.drawInstances[frameIndex]->GetCapacity() < maxDrawCount) {
         u32 capacity = std::max(
             maxDrawCount, view.drawInstances[frameIndex]->GetCapacity() * 2);
@@ -218,7 +215,7 @@ GpuCulling::GetIndirect(u32 viewIndex, u32 frameIndex) const {
 }
 
 IndirectBuffer<u32> *GpuCulling::GetDrawCount(u32 viewIndex,
-                                             u32 frameIndex) const {
+                                              u32 frameIndex) const {
     if (viewIndex >= mViews.size() ||
         frameIndex >= mViews[viewIndex].drawCounts.size()) {
         return nullptr;
@@ -233,7 +230,8 @@ bool GpuCulling::ConsumeViewStats(u32 viewIndex, u32 frameIndex,
     }
     View &view = mViews[viewIndex];
     if (frameIndex >= view.drawCounts.size() ||
-        frameIndex >= view.statsPending.size() || !view.statsPending[frameIndex]) {
+        frameIndex >= view.statsPending.size() ||
+        !view.statsPending[frameIndex]) {
         return false;
     }
 

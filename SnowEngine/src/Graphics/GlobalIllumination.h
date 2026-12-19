@@ -4,14 +4,12 @@
 #include <random>
 #include <vector>
 
-#include "Core/AssetPool.hpp"
 #include "Core/Types.h"
 #include "Graphics/LightManager.h"
 #include "Graphics/Lights.h"
 #include "Graphics/RayTracing.h"
 #include "Graphics/RenderGraph.h"
 #include "Graphics/Renderer/Buffers.hpp"
-#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
 class CommandBuffer;
@@ -22,33 +20,94 @@ class Image;
 class Scene;
 class Texture;
 
+/**
+ * @brief Screen-space global illumination driven by ray-traced irradiance
+ * probes and spherical harmonics.
+ *
+ * Owns the probe placement, flood-fill, ray tracing, SH projection/filtering,
+ * radiance evaluation, and temporal accumulation compute passes, and exposes
+ * the resulting radiance textures to the render graph.
+ */
 class GlobalIllumination {
 public:
     GlobalIllumination() = default;
 
+    /**
+     * @brief Initializes per-image GI resources.
+     *
+     * @param imageCount The number of images in flight.
+     */
     void OnAttach(u32 imageCount);
+    /**
+     * @brief Rebinds the GI pipeline to a new scene.
+     *
+     * @param scene The new active scene.
+     */
     void OnSceneChanged(const std::shared_ptr<Scene> &scene);
+    /**
+     * @brief Advances the probe grid, jitter, and history for a frame.
+     *
+     * @param camera The active camera.
+     * @param frameIndex The frame-in-flight index.
+     */
     void OnUpdate(const std::shared_ptr<ICamera> &camera, u32 frameIndex);
 
+    /**
+     * @brief Registers the GI passes and resources with a render graph.
+     *
+     * @param graph The render graph to add passes to.
+     * @param extent The render extent.
+     * @param gNormal The G-buffer normal resource.
+     * @param gDepth The G-buffer depth resource.
+     * @param gMotion The motion vector resource.
+     */
     void AddPasses(RenderGraph &graph, uvec2 extent, ResourceHandle gNormal,
                    ResourceHandle gDepth, ResourceHandle gMotion);
 
+    /**
+     * @brief Rebuilds the GI descriptor sets and pipeline bindings.
+     *
+     * @param imageCount The number of images in flight.
+     * @param graph The render graph owning the GI resources.
+     * @param lightManager The light manager to bind.
+     * @param lightCountsBuffers Per-frame light count uniform buffers.
+     * @param skyUniformBuffers Per-frame sky uniform buffers.
+     */
     void Rebuild(u32 imageCount, RenderGraph &graph, LightManager &lightManager,
                  const std::vector<std::unique_ptr<UniformBuffer<LightCounts>>>
                      &lightCountsBuffers,
                  const std::vector<std::unique_ptr<UniformBuffer<SkySettings>>>
                      &skyUniformBuffers);
 
+    /**
+     * @brief Gets the ray tracing subsystem.
+     *
+     * @return RayTracing& The ray tracing instance.
+     */
     RayTracing &GetRayTracing() { return mRayTracing; }
 
+    /**
+     * @brief Gets the render graph handle of the gathered radiance texture.
+     *
+     * @return ResourceHandle The gather radiance resource.
+     */
     ResourceHandle GetGatherRadianceHandle() const {
         return mGatherRadianceHandle;
     }
 
+    /**
+     * @brief Gets the render graph handle of the temporally accumulated
+     * radiance texture.
+     *
+     * @return ResourceHandle The temporal radiance resource.
+     */
     ResourceHandle GetTemporalRadianceHandle() const {
         return mTemporalRadianceHandle;
     }
 
+    /**
+     * @brief Invalidates the temporal history (e.g. after a camera change).
+     */
     void ResetHistory();
 
 private:

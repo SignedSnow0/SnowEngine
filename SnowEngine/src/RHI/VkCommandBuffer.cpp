@@ -398,11 +398,11 @@ void VkCommandBuffer::PipelineBarrier(
             vkMemoryBarriers.push_back(VkMemoryBarrier2{
                 .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                 .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT |
-                                 VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .srcAccessMask =
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
                 .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT |
-                                 VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstAccessMask =
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
             });
             if (info.Image) {
                 auto *aliasedImage = static_cast<VkImage *>(info.Image);
@@ -494,8 +494,7 @@ void VkCommandBuffer::PipelineBarrier(
             continue;
         }
 
-        const auto *vkBuffer =
-            static_cast<const VkStorageBuffer *>(buffer);
+        const auto *vkBuffer = static_cast<const VkStorageBuffer *>(buffer);
 
         vkBufferBarriers.push_back(VkBufferMemoryBarrier2{
             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
@@ -511,11 +510,10 @@ void VkCommandBuffer::PipelineBarrier(
                             VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
                             VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT |
                             VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
-                             VK_ACCESS_2_SHADER_WRITE_BIT |
-                             VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT |
-                             VK_ACCESS_2_TRANSFER_READ_BIT |
-                             VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstAccessMask =
+                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
+                VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT |
+                VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .buffer = vkBuffer->GetBuffer(),

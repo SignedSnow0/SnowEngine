@@ -20,6 +20,7 @@ namespace SnowEngine::Api {
  */
 class FrameMailbox {
 public:
+    /// Number of pixel buffers in the triple-buffered mailbox.
     static constexpr uint32_t kMailboxSlots = 3u;
 
     /** Harvests any completed pipelined readback for @p frameIndex directly
@@ -44,7 +45,21 @@ public:
     /** Releases all pending image references (call before GPU shutdown). */
     void ClearPending();
 
+    /**
+     * @brief Tries to lease a completed frame buffer for presentation.
+     *
+     * The caller must eventually return the lease with Release().
+     *
+     * @param outFrame Receives the acquired frame view on success.
+     * @return SnowEngine_Result The result status.
+     */
     SnowEngine_Result TryAcquire(SnowEngine_FrameView *outFrame);
+    /**
+     * @brief Releases a previously acquired frame lease.
+     *
+     * @param leaseId The lease identifier returned by TryAcquire().
+     * @return SnowEngine_Result The result status.
+     */
     SnowEngine_Result Release(uint64_t leaseId);
 
 private:

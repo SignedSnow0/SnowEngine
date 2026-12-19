@@ -14,7 +14,6 @@ struct MeshletBounds {
     vec3 coneApex;
     float coneCutoff;
     vec3 coneAxis;
-    float _pad;
 };
 
 struct Meshlet {
@@ -31,7 +30,6 @@ struct DrawInstance {
     uint MeshletCount;
     uint MaterialIndex;
     uint MeshIndex;
-    uint _pad;
 };
 
 struct MeshAddrs {
@@ -75,7 +73,6 @@ layout(std430, set = 0, binding = 17) buffer RenderStats {
     uint DrawnInstances;
     uint DrawnMeshlets;
     uint DrawnVertices;
-    uint _padding;
 } uStats;
 
 struct TaskPayload {

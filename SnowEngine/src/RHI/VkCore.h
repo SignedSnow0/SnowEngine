@@ -14,6 +14,11 @@
 #include "Core/Types.h"
 
 namespace SnowEngine::Vulkan {
+/**
+ * @brief Checks the result of a Vulkan call and logs an error on failure.
+ *
+ * @param f The Vulkan expression whose result is checked.
+ */
 #define VK_CHECK(f)                                                            \
     do {                                                                       \
         VkResult res = (f);                                                    \
@@ -22,36 +27,100 @@ namespace SnowEngine::Vulkan {
         }                                                                      \
     } while (0)
 
+/**
+ * @brief A Vulkan queue handle together with its queue family index.
+ */
 struct Queue {
-    u32 Index{UINT32_MAX};
-    VkQueue Handle{VK_NULL_HANDLE};
+    u32 Index{UINT32_MAX};          ///< Queue family index.
+    VkQueue Handle{VK_NULL_HANDLE}; ///< Vulkan queue handle.
 };
 
+/**
+ * @brief Owns the Vulkan instance, physical and logical devices, queues,
+ * allocator, and pipeline cache used by the Vulkan backend.
+ */
 class VkCore {
 public:
+    /**
+     * @brief Initializes Vulkan and creates the device and supporting objects.
+     *
+     * @param enableValidation Enables Vulkan validation layers.
+     */
     explicit VkCore(b8 enableValidation = false);
+    /** @brief Shuts down Vulkan and releases all resources. */
     ~VkCore();
 
+    /** @brief Copying is disabled; the core owns Vulkan resources. */
     VkCore(const VkCore &) = delete;
+    /** @brief Copy assignment is disabled. */
     VkCore &operator=(const VkCore &) = delete;
 
+    /**
+     * @brief Gets the Vulkan instance.
+     *
+     * @return VkInstance The instance handle.
+     */
     inline VkInstance GetInstance() const { return mInstance; }
+    /**
+     * @brief Gets the selected physical device.
+     *
+     * @return VkPhysicalDevice The physical device handle.
+     */
     inline VkPhysicalDevice GetPhysicalDevice() const {
         return mPhysicalDevice;
     }
+    /**
+     * @brief Gets the logical device.
+     *
+     * @return VkDevice The logical device handle.
+     */
     inline VkDevice GetDevice() const { return mDevice; }
 
+    /**
+     * @brief Gets the graphics queue.
+     *
+     * @return Queue The graphics queue and its family index.
+     */
     inline Queue GetGraphicsQueue() const { return mGraphicsQueue; }
+    /**
+     * @brief Gets the compute queue.
+     *
+     * @return Queue The compute queue and its family index.
+     */
     inline Queue GetComputeQueue() const { return mComputeQueue; }
 
+    /**
+     * @brief Gets the VMA allocator.
+     *
+     * @return VmaAllocator The allocator handle.
+     */
     inline VmaAllocator GetAllocator() const { return mAllocator; }
+    /**
+     * @brief Gets the Vulkan pipeline cache.
+     *
+     * @return VkPipelineCache The pipeline cache handle.
+     */
     inline VkPipelineCache GetPipelineCache() const { return mPipelineCache; }
 
+    /**
+     * @brief Checks whether the device and allocator were created successfully.
+     *
+     * @return b8 True if the core is valid.
+     */
     b8 IsValid() const {
         return mDevice != VK_NULL_HANDLE && mAllocator != nullptr;
     }
 
+    /**
+     * @brief Blocks until all GPU work has completed.
+     */
     void WaitIdle();
+    /**
+     * @brief Runs a callback with a temporary command buffer and submits it
+     * synchronously.
+     *
+     * @param fn Callback that records commands into the command buffer.
+     */
     void SubmitInstantCommand(std::function<void(::VkCommandBuffer)> fn);
     /** Submits a recorded command buffer to the graphics queue asynchronously
      * and signals @p fence upon GPU completion. */
@@ -79,10 +148,10 @@ public:
 
 private:
     void CreateInstance(u32 apiVersion, b8 enableValidation);
-    void PickPhysicalDevice(
-        const std::vector<const char *> &requiredExtensions);
-    void CreateLogicalDevice(
-        const std::vector<const char *> &requiredExtensions);
+    void
+    PickPhysicalDevice(const std::vector<const char *> &requiredExtensions);
+    void
+    CreateLogicalDevice(const std::vector<const char *> &requiredExtensions);
     void CreateInstantCommandBuffer();
     void CreateAllocator(u32 apiVersion);
     void CreatePipelineCache();

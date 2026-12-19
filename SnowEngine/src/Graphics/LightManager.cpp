@@ -12,9 +12,9 @@ LightManager::LightManager() = default;
 
 LightManager::~LightManager() {
     if (auto prevScene = mScene.lock()) {
-        prevScene->GlobalDisconnect<DirectionalLightComponent>(this);
-        prevScene->GlobalDisconnect<PointLightComponent>(this);
-        prevScene->GlobalDisconnect<SpotLightComponent>(this);
+        prevScene->RemoveGlobalCallback<DirectionalLightComponent>(this);
+        prevScene->RemoveGlobalCallback<PointLightComponent>(this);
+        prevScene->RemoveGlobalCallback<SpotLightComponent>(this);
     }
 }
 
@@ -55,13 +55,13 @@ void LightManager::EnsureFrameBuffers(u32 frameCount) {
                         dirCap, mLightPool.get(),
                         "DirectionalLights_" + std::to_string(i)));
             mPointLights[i] = std::unique_ptr<StorageBuffer<PointLight>>(
-                StorageBuffer<PointLight>::Create(
-                    pointCap, mLightPool.get(),
-                    "PointLights_" + std::to_string(i)));
+                StorageBuffer<PointLight>::Create(pointCap, mLightPool.get(),
+                                                  "PointLights_" +
+                                                      std::to_string(i)));
             mSpotLights[i] = std::unique_ptr<StorageBuffer<SpotLight>>(
-                StorageBuffer<SpotLight>::Create(
-                    spotCap, mLightPool.get(),
-                    "SpotLights_" + std::to_string(i)));
+                StorageBuffer<SpotLight>::Create(spotCap, mLightPool.get(),
+                                                 "SpotLights_" +
+                                                     std::to_string(i)));
             mFrameGenerations[i] = 1;
             mFrameDirty[i] = 1;
         }
@@ -82,7 +82,8 @@ u64 LightManager::GetGeneration(u32 frameIndex) const {
 }
 
 void LightManager::SyncFrame(u32 frameIndex) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureFrameBuffers(imageCount);
     if (frameIndex >= mDirectionalLights.size()) {
         return;
@@ -112,9 +113,9 @@ void LightManager::SyncFrame(u32 frameIndex) {
             newCap *= 2;
         }
         mPointLights[frameIndex] = std::unique_ptr<StorageBuffer<PointLight>>(
-            StorageBuffer<PointLight>::Create(
-                newCap, mLightPool.get(),
-                "PointLights_" + std::to_string(frameIndex)));
+            StorageBuffer<PointLight>::Create(newCap, mLightPool.get(),
+                                              "PointLights_" +
+                                                  std::to_string(frameIndex)));
         reallocated = true;
     }
 
@@ -125,9 +126,9 @@ void LightManager::SyncFrame(u32 frameIndex) {
             newCap *= 2;
         }
         mSpotLights[frameIndex] = std::unique_ptr<StorageBuffer<SpotLight>>(
-            StorageBuffer<SpotLight>::Create(
-                newCap, mLightPool.get(),
-                "SpotLights_" + std::to_string(frameIndex)));
+            StorageBuffer<SpotLight>::Create(newCap, mLightPool.get(),
+                                             "SpotLights_" +
+                                                 std::to_string(frameIndex)));
         reallocated = true;
     }
 
@@ -158,9 +159,9 @@ void LightManager::SyncFrame(u32 frameIndex) {
 
 void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
     if (auto prevScene = mScene.lock()) {
-        prevScene->GlobalDisconnect<DirectionalLightComponent>(this);
-        prevScene->GlobalDisconnect<PointLightComponent>(this);
-        prevScene->GlobalDisconnect<SpotLightComponent>(this);
+        prevScene->RemoveGlobalCallback<DirectionalLightComponent>(this);
+        prevScene->RemoveGlobalCallback<PointLightComponent>(this);
+        prevScene->RemoveGlobalCallback<SpotLightComponent>(this);
     }
 
     mScene = scene;
@@ -178,9 +179,9 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
         return;
     }
 
-    scene->GlobalDisconnect<DirectionalLightComponent>(this);
-    scene->GlobalDisconnect<PointLightComponent>(this);
-    scene->GlobalDisconnect<SpotLightComponent>(this);
+    scene->RemoveGlobalCallback<DirectionalLightComponent>(this);
+    scene->RemoveGlobalCallback<PointLightComponent>(this);
+    scene->RemoveGlobalCallback<SpotLightComponent>(this);
 
     scene->GlobalOnUpdate<DirectionalLightComponent,
                           &LightManager::OnDirectionalLightModified>(this);
@@ -210,20 +211,19 @@ void LightManager::ChangeScene(const std::shared_ptr<Scene> &scene) {
             lightComponent.Index =
                 static_cast<u32>(mDirectionalLightData.size());
             mDirectionalLightData.push_back(lightComponent.Light);
-            mDirectionalLightEntities[lightComponent.Index] =
-                entity.GetHandle();
+            mDirectionalLightEntities[lightComponent.Index] = entity;
         });
     scene->ForEach<PointLightComponent>(
         [this](Entity entity, PointLightComponent &lightComponent) {
             lightComponent.Index = static_cast<u32>(mPointLightData.size());
             mPointLightData.push_back(lightComponent.Light);
-            mPointLightEntities[lightComponent.Index] = entity.GetHandle();
+            mPointLightEntities[lightComponent.Index] = entity;
         });
     scene->ForEach<SpotLightComponent>(
         [this](Entity entity, SpotLightComponent &lightComponent) {
             lightComponent.Index = static_cast<u32>(mSpotLightData.size());
             mSpotLightData.push_back(lightComponent.Light);
-            mSpotLightEntities[lightComponent.Index] = entity.GetHandle();
+            mSpotLightEntities[lightComponent.Index] = entity;
         });
 
     MarkAllFramesDirty();
@@ -233,7 +233,8 @@ void LightManager::BindToDescriptorSet(
     const std::shared_ptr<DescriptorSet> &descriptorSet, u32 frameIndex,
     const std::string &directionalLightBinding,
     const std::string &pointLightBinding, const std::string &spotLightBinding) {
-    u32 imageCount = Application::Get() ? Application::Get()->GetFrameCount() : 1;
+    u32 imageCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1;
     EnsureFrameBuffers(imageCount);
     const u32 slot = frameIndex % static_cast<u32>(mDirectionalLights.size());
 
@@ -268,7 +269,8 @@ LightManager::AddDirectionalLight(const DirectionalLight &light) {
 }
 
 PointLightComponent LightManager::AddPointLight(const PointLight &light) {
-    PointLightComponent lightComponent{static_cast<u32>(mPointLightData.size())};
+    PointLightComponent lightComponent{
+        static_cast<u32>(mPointLightData.size())};
     lightComponent.Light = light;
 
     mPointLightData.push_back(light);
@@ -338,12 +340,11 @@ void LightManager::RemoveDirectionalLight(
 
     auto it = mDirectionalLightEntities.find(lastIndex);
     if (it != mDirectionalLightEntities.end()) {
-        entt::entity movedHandle = it->second;
+        Entity movedEntity = it->second;
         mDirectionalLightEntities.erase(it);
-        mDirectionalLightEntities[removedIndex] = movedHandle;
+        mDirectionalLightEntities[removedIndex] = movedEntity;
 
-        if (auto scene = mScene.lock(); scene && scene->IsValid(movedHandle)) {
-            Entity movedEntity = scene->GetEntity(movedHandle);
+        if (auto scene = mScene.lock(); scene && movedEntity.IsValid()) {
             movedEntity.GetComponent<DirectionalLightComponent>().Index =
                 removedIndex;
         }
@@ -374,12 +375,11 @@ void LightManager::RemovePointLight(const PointLightComponent &lightComponent) {
 
     auto it = mPointLightEntities.find(lastIndex);
     if (it != mPointLightEntities.end()) {
-        entt::entity movedHandle = it->second;
+        Entity movedEntity = it->second;
         mPointLightEntities.erase(it);
-        mPointLightEntities[removedIndex] = movedHandle;
+        mPointLightEntities[removedIndex] = movedEntity;
 
-        if (auto scene = mScene.lock(); scene && scene->IsValid(movedHandle)) {
-            Entity movedEntity = scene->GetEntity(movedHandle);
+        if (auto scene = mScene.lock(); scene && movedEntity.IsValid()) {
             movedEntity.GetComponent<PointLightComponent>().Index =
                 removedIndex;
         }
@@ -407,12 +407,11 @@ void LightManager::RemoveSpotLight(const SpotLightComponent &lightComponent) {
 
     auto it = mSpotLightEntities.find(lastIndex);
     if (it != mSpotLightEntities.end()) {
-        entt::entity movedHandle = it->second;
+        Entity movedEntity = it->second;
         mSpotLightEntities.erase(it);
-        mSpotLightEntities[removedIndex] = movedHandle;
+        mSpotLightEntities[removedIndex] = movedEntity;
 
-        if (auto scene = mScene.lock(); scene && scene->IsValid(movedHandle)) {
-            Entity movedEntity = scene->GetEntity(movedHandle);
+        if (auto scene = mScene.lock(); scene && movedEntity.IsValid()) {
             movedEntity.GetComponent<SpotLightComponent>().Index = removedIndex;
         }
     }
@@ -422,21 +421,21 @@ void LightManager::OnDirectionalLightCreated(Entity entity) {
     DirectionalLightComponent &lightComponent =
         entity.GetComponent<DirectionalLightComponent>();
 
-    mDirectionalLightEntities[lightComponent.Index] = entity.GetHandle();
+    mDirectionalLightEntities[lightComponent.Index] = entity;
 }
 
 void LightManager::OnPointLightCreated(Entity entity) {
     PointLightComponent &lightComponent =
         entity.GetComponent<PointLightComponent>();
 
-    mPointLightEntities[lightComponent.Index] = entity.GetHandle();
+    mPointLightEntities[lightComponent.Index] = entity;
 }
 
 void LightManager::OnSpotLightCreated(Entity entity) {
     SpotLightComponent &lightComponent =
         entity.GetComponent<SpotLightComponent>();
 
-    mSpotLightEntities[lightComponent.Index] = entity.GetHandle();
+    mSpotLightEntities[lightComponent.Index] = entity;
 }
 
 void LightManager::OnDirectionalLightRemoved(Entity entity) {

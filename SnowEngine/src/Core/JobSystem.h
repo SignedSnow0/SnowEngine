@@ -2,8 +2,6 @@
 
 #include <atomic>
 #include <condition_variable>
-#include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <functional>
 #include <initializer_list>
@@ -49,15 +47,50 @@ struct JobTask {
  */
 class JobHandle {
 public:
+    /// Constructs an invalid handle that refers to no task.
     JobHandle() = default;
+    /** @brief Releases the job handle. */
     ~JobHandle();
 
+    /**
+     * @brief Copies a handle, incrementing the underlying task's reference
+     * count.
+     *
+     * @param other The handle to copy from.
+     */
     JobHandle(const JobHandle &other);
+    /**
+     * @brief Copy-assigns a handle, releasing the previously referenced task.
+     *
+     * @param other The handle to copy from.
+     * @return JobHandle& A reference to this handle.
+     */
     JobHandle &operator=(const JobHandle &other);
+    /**
+     * @brief Moves a handle, leaving @p other invalid.
+     *
+     * @param other The handle to move from.
+     */
     JobHandle(JobHandle &&other) noexcept;
+    /**
+     * @brief Move-assigns a handle, releasing the previously referenced task.
+     *
+     * @param other The handle to move from.
+     * @return JobHandle& A reference to this handle.
+     */
     JobHandle &operator=(JobHandle &&other) noexcept;
 
+    /**
+     * @brief Checks whether the handle refers to a task.
+     *
+     * @return b8 True if the handle is valid.
+     */
     b8 IsValid() const { return mTask != nullptr; }
+    /**
+     * @brief Checks whether the referenced task has finished executing.
+     *
+     * @return b8 True if the task is complete (or the handle is invalid).
+     */
     b8 IsComplete() const;
 
     /** Helps execute ready jobs on the calling thread until this task
@@ -65,6 +98,9 @@ public:
      *  worker thread). */
     void Wait() const;
 
+    /**
+     * @brief Releases the referenced task and makes the handle invalid.
+     */
     void Reset();
 
 private:
@@ -77,7 +113,8 @@ private:
 
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4324) // Intentional cache-line padding via alignas(64)
+#pragma warning(                                                               \
+    disable : 4324) // Intentional cache-line padding via alignas(64)
 #endif
 
 /**
@@ -89,11 +126,14 @@ struct JobWorkerStats {
     alignas(kJobCacheLineBytes) std::atomic<u64> JobsStolen{0};
 };
 
+/**
+ * @brief Aggregate snapshot of job system counters for diagnostics.
+ */
 struct JobSystemStatsSnapshot {
-    u32 WorkerCount{0};
-    u64 TotalJobsCompleted{0};
-    u64 TotalJobsStolen{0};
-    i32 InFlightJobs{0};
+    u32 WorkerCount{0};        ///< Number of worker threads.
+    u64 TotalJobsCompleted{0}; ///< Jobs completed by workers.
+    u64 TotalJobsStolen{0};    ///< Jobs stolen by idle workers.
+    i32 InFlightJobs{0};       ///< Jobs still pending or running.
 };
 
 /**
@@ -105,17 +145,39 @@ struct JobSystemStatsSnapshot {
  */
 class WorkStealingDeque {
 public:
-    static constexpr i64 kCapacity = 1024;
+    static constexpr i64 kCapacity =
+        1024; ///< Number of slots in the ring buffer.
     static_assert((kCapacity & (kCapacity - 1)) == 0,
                   "WorkStealingDeque::kCapacity must be a power of two");
-    static constexpr i64 kMask = kCapacity - 1;
+    static constexpr i64 kMask =
+        kCapacity - 1; ///< Index mask for the ring buffer.
 
+    /** @brief Creates an empty work-stealing deque. */
     WorkStealingDeque() = default;
+    /** @brief Copying is disabled; the deque is move/cache-line sensitive. */
     WorkStealingDeque(const WorkStealingDeque &) = delete;
+    /** @brief Copy assignment is disabled. */
     WorkStealingDeque &operator=(const WorkStealingDeque &) = delete;
 
+    /**
+     * @brief Pushes a task onto the bottom of the deque (owner thread only).
+     *
+     * @param task The task to push.
+     * @return b8 True if the task was pushed, false if the deque is full.
+     */
     b8 Push(JobTask *task);
+    /**
+     * @brief Pops a task from the bottom of the deque (owner thread only).
+     *
+     * @return JobTask* The popped task, or nullptr if the deque is empty.
+     */
     JobTask *PopOwner();
+    /**
+     * @brief Steals a task from the top of the deque (thief threads).
+     *
+     * @return JobTask* The stolen task, or nullptr if the deque is empty or
+     * the steal lost a race.
+     */
     JobTask *Steal();
 
 private:
@@ -143,22 +205,37 @@ public:
     /** Spawns `workerCount` worker threads. When `workerCount < 0`, leaves one
      *  hardware thread for the main/render thread and the OS. */
     explicit JobSystem(i32 workerCount = -1);
+    /** @brief Stops the worker threads and releases the scheduler. */
     ~JobSystem();
 
+    /** @brief Copying is disabled; the scheduler owns worker threads. */
     JobSystem(const JobSystem &) = delete;
+    /** @brief Copy assignment is disabled. */
     JobSystem &operator=(const JobSystem &) = delete;
 
-    u32 GetWorkerCount() const {
-        return static_cast<u32>(mWorkers.size());
-    }
+    /**
+     * @brief Gets the number of worker threads owned by the scheduler.
+     *
+     * @return u32 The worker thread count.
+     */
+    u32 GetWorkerCount() const { return static_cast<u32>(mWorkers.size()); }
 
     /** Returns the calling thread's worker index, or -1 for non-worker
      *  threads (such as the main thread). */
     i32 GetCurrentWorkerIndex() const;
 
-    /** Submits a task that runs once every prerequisite in @p prereqs finishes. */
+    /**
+     * Submits a task that runs once every prerequisite in @p prereqs finishes.
+     */
     JobHandle Submit(std::function<void()> body,
                      std::initializer_list<JobHandle> prereqs = {});
+    /**
+     * @brief Submits a task that runs once every prerequisite finishes.
+     *
+     * @param body The function to execute on a worker thread.
+     * @param prereqs The tasks that must complete before @p body runs.
+     * @return JobHandle A handle to the submitted task.
+     */
     JobHandle Submit(std::function<void()> body,
                      std::span<const JobHandle> prereqs);
 
@@ -168,6 +245,15 @@ public:
     JobHandle ParallelFor(u32 count, u32 batchSize,
                           std::function<void(u32, u32)> fn,
                           std::initializer_list<JobHandle> prereqs = {});
+    /**
+     * @brief Runs a batch-parallel loop with a span of prerequisites.
+     *
+     * @param count The number of elements to process.
+     * @param batchSize The maximum number of elements per batch.
+     * @param fn The function called with each batch's `[begin, end)` range.
+     * @param prereqs The tasks that must complete before the loop starts.
+     * @return JobHandle A handle that completes when all batches finish.
+     */
     JobHandle ParallelFor(u32 count, u32 batchSize,
                           std::function<void(u32, u32)> fn,
                           std::span<const JobHandle> prereqs);
@@ -178,6 +264,11 @@ public:
     /** Helps run ready work until every submitted task has finished. */
     void WaitAll();
 
+    /**
+     * @brief Captures a point-in-time snapshot of scheduler statistics.
+     *
+     * @return JobSystemStatsSnapshot The current statistics.
+     */
     JobSystemStatsSnapshot GetStats() const;
 
 private:

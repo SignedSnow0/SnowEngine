@@ -6,29 +6,46 @@
 #include "Core/Types.h"
 
 namespace SnowEngine {
+/// Current version of the on-disk asset manifest format.
 constexpr u32 kAssetManifestVersion = 1;
 
+/**
+ * @brief Kinds of assets recognized by the manifest pipeline.
+ */
 enum class AssetKind {
-    Unknown,
-    ModelManifest,
-    MaterialManifest,
-    MaterialInstance,
-    Texture,
-    SourceModel,
-    Other,
+    Unknown,          ///< Unrecognized file type.
+    ModelManifest,    ///< A `.model.yaml` model manifest.
+    MaterialManifest, ///< A `.material.yaml` material manifest.
+    MaterialInstance, ///< A material instance manifest.
+    Texture,          ///< An image file used as a texture.
+    SourceModel,      ///< A source model file (e.g. glTF, OBJ).
+    Other,            ///< A recognized but uncategorized file.
 };
 
 /** Classifies an asset by its filename. Manifest suffixes are checked first,
  *  so a texture named "foo.material.yaml.png" still resolves as a texture. */
 AssetKind ClassifyAsset(const std::filesystem::path &path);
 
+/**
+ * @brief Checks whether a file is a supported model source format.
+ *
+ * @param path The file path to check.
+ * @return b8 True if the model format is supported.
+ */
 b8 IsSupportedModelSource(const std::filesystem::path &path);
+/**
+ * @brief Checks whether a file is a supported texture image format.
+ *
+ * @param path The file path to check.
+ * @return b8 True if the image format is supported.
+ */
 b8 IsTextureFile(const std::filesystem::path &path);
 
 /** Resolves a manifest-stored path relative to the manifest that contains it.
  *  Absolute paths are returned unchanged. */
-std::filesystem::path ResolveAssetPath(const std::filesystem::path &manifestPath,
-                                       const std::string &storedPath);
+std::filesystem::path
+ResolveAssetPath(const std::filesystem::path &manifestPath,
+                 const std::string &storedPath);
 
 /** Converts a target path to a string relative to the folder that contains the
  *  given manifest file. Falls back to the filename if a relative path cannot be

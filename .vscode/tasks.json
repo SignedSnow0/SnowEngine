@@ -9,21 +9,21 @@
         "args": [
           "/d",
           "/c",
-          "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") && (if not exist build\\Debug\\CMakeCache.txt cmake --preset windows-debug) && cmake --build --preset windows-debug"
+          "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") && (if not exist SnowEngine\\obj\\Debug\\CMakeCache.txt cmake --preset windows-debug) && cmake --build --preset windows-debug"
         ]
       },
       "linux": {
         "command": "bash",
         "args": [
           "-lc",
-          "if [ ! -f build/Debug/CMakeCache.txt ]; then cmake --preset linux-debug; fi && cmake --build --preset linux-debug"
+          "if [ ! -f SnowEngine/obj/Debug/CMakeCache.txt ]; then cmake --preset linux-debug; fi && cmake --build --preset linux-debug"
         ]
       },
       "osx": {
         "command": "bash",
         "args": [
           "-lc",
-          "if [ ! -f build/Debug/CMakeCache.txt ]; then cmake --preset macos-debug; fi && cmake --build --preset macos-debug"
+          "if [ ! -f SnowEngine/obj/Debug/CMakeCache.txt ]; then cmake --preset macos-debug; fi && cmake --build --preset macos-debug"
         ]
       },
       "options": {
@@ -40,21 +40,21 @@
         "args": [
           "/d",
           "/c",
-          "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") && (if not exist build\\Release\\CMakeCache.txt cmake --preset windows-release) && cmake --build --preset windows-release"
+          "where cl >nul 2>nul || (for /f \"usebackq tokens=*\" %i in (`\"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call \"%i\\VC\\Auxiliary\\Build\\vcvars64.bat\") && (if not exist SnowEngine\\obj\\Release\\CMakeCache.txt cmake --preset windows-release) && cmake --build --preset windows-release"
         ]
       },
       "linux": {
         "command": "bash",
         "args": [
           "-lc",
-          "if [ ! -f build/Release/CMakeCache.txt ]; then cmake --preset linux-release; fi && cmake --build --preset linux-release"
+          "if [ ! -f SnowEngine/obj/Release/CMakeCache.txt ]; then cmake --preset linux-release; fi && cmake --build --preset linux-release"
         ]
       },
       "osx": {
         "command": "bash",
         "args": [
           "-lc",
-          "if [ ! -f build/Release/CMakeCache.txt ]; then cmake --preset macos-release; fi && cmake --build --preset macos-release"
+          "if [ ! -f SnowEngine/obj/Release/CMakeCache.txt ]; then cmake --preset macos-release; fi && cmake --build --preset macos-release"
         ]
       },
       "options": {

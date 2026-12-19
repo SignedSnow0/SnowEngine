@@ -5,11 +5,10 @@
 #include <unordered_map>
 
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/ICamera.h"
 #include "Core/Logger.h"
-#include "Core/Profiler.h"
 #include "Core/Scene.h"
 #include "Graphics/GpuCulling.h"
 #include "Graphics/Material.h"
@@ -67,7 +66,6 @@ void FillIndirectBuffers(
         instances[i].MeshletCount = data.mesh->GetMeshletCount();
         instances[i].MaterialIndex = data.material->GetMaterialIndex();
         instances[i].MeshIndex = data.mesh->GetMeshIndex();
-        instances[i]._padding = 0;
         // meshletCuller.task runs with local_size_x = 32: one task workgroup
         // covers up to 32 meshlets.
         commands[i].GroupCountX = (data.mesh->GetMeshletCount() + 31) / 32;
@@ -109,7 +107,7 @@ void Graphics::SetSkySettings(const SkySettings &skySettings) {
 }
 
 void Graphics::OnAttach() {
-    auto *app = Application::Get();
+    const auto &app = Application::Get();
     u32 imageCount = app->GetFrameCount();
     uvec2 framebufferSize = app->GetViewportExtent();
 
@@ -151,12 +149,12 @@ void Graphics::OnAttach() {
     mGpuCulling.Initialize(imageCount);
 
     mDefaultSampler = std::shared_ptr<ImageSampler>(ImageSampler::Create());
-    mLinearClampSampler = std::shared_ptr<ImageSampler>(ImageSampler::Create(
-        AddressMode::ClampToEdge, FilterMode::Linear,
-        BorderColor::OpaqueBlack, CompareOp::Never));
-    mNearestClampSampler = std::shared_ptr<ImageSampler>(ImageSampler::Create(
-        AddressMode::ClampToEdge, FilterMode::Nearest,
-        BorderColor::OpaqueBlack, CompareOp::Never));
+    mLinearClampSampler = std::shared_ptr<ImageSampler>(
+        ImageSampler::Create(AddressMode::ClampToEdge, FilterMode::Linear,
+                             BorderColor::OpaqueBlack, CompareOp::Never));
+    mNearestClampSampler = std::shared_ptr<ImageSampler>(
+        ImageSampler::Create(AddressMode::ClampToEdge, FilterMode::Nearest,
+                             BorderColor::OpaqueBlack, CompareOp::Never));
     mShadowSampler =
         std::shared_ptr<ImageSampler>(mShadowMapping.GetShadowSampler());
 
@@ -210,7 +208,6 @@ void Graphics::OnDetach() {
 }
 
 void Graphics::OnUpdate(const StepContext &ctx) {
-    auto profileScope = Profiler::Get().StartScoped("Graphics Update");
     if (ctx.DeltaTime > 0.0f) {
         mSkySettings.Time += ctx.DeltaTime;
     }
@@ -239,7 +236,8 @@ void Graphics::OnUpdate(const StepContext &ctx) {
     const f32 zFar = std::max(mCamera->GetFarPlane(), zNear + 1e-3f);
     const f32 logRatio = std::log(zFar / zNear);
     const f32 sliceScale = static_cast<f32>(kClusterZ) / logRatio;
-    const f32 sliceBias = -static_cast<f32>(kClusterZ) * std::log(zNear) / logRatio;
+    const f32 sliceBias =
+        -static_cast<f32>(kClusterZ) * std::log(zNear) / logRatio;
 
     FragmentCameraData cameraFrag{
         .View = mCamera->GetViewMatrix(),
@@ -277,8 +275,6 @@ void Graphics::OnUpdate(const StepContext &ctx) {
 }
 
 void Graphics::OnExtract(const StepContext &ctx) {
-    auto profileScope = Profiler::Get().StartScoped("Graphics Extract");
-
     if (!mCamera) {
         return;
     }
@@ -363,8 +359,6 @@ void Graphics::OnExtract(const StepContext &ctx) {
 }
 
 void Graphics::OnRender(const StepContext &ctx) {
-    auto profileScope = Profiler::Get().StartScoped("Graphics Render");
-
     if (!mCamera) {
         return;
     }
@@ -487,17 +481,17 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
             mat4 proj = mCamera->GetProjectionMatrix();
             mat4 viewProj = proj * view;
 
-            mGpuCulling.Record(cmd, GpuCulling::kPrepassView, frameIndex,
-                               viewProj, view, proj, mCamera->GetFrustumPlanes(),
-                               mGpuScene, mGpuScene.GetEntityCount(), nullptr,
-                               {0, 0}, 0, false);
+            mGpuCulling.Record(
+                cmd, GpuCulling::kPrepassView, frameIndex, viewProj, view, proj,
+                mCamera->GetFrustumPlanes(), mGpuScene,
+                mGpuScene.GetEntityCount(), nullptr, {0, 0}, 0, false);
 
             auto *instances = mGpuCulling.GetDrawInstances(
                 GpuCulling::kPrepassView, frameIndex);
-            auto *indirect = mGpuCulling.GetIndirect(GpuCulling::kPrepassView,
-                                                     frameIndex);
-            auto *drawCount = mGpuCulling.GetDrawCount(
-                GpuCulling::kPrepassView, frameIndex);
+            auto *indirect =
+                mGpuCulling.GetIndirect(GpuCulling::kPrepassView, frameIndex);
+            auto *drawCount =
+                mGpuCulling.GetDrawCount(GpuCulling::kPrepassView, frameIndex);
 
             cmd->BeginRendering(ctx.GetRenderTargets(), passData.extent);
 
@@ -514,8 +508,8 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
                         "TaskCamera", mTaskCameraBuffers[frameIndex].get(),
                         frameIndex);
                 }
-                mPrepassDescriptorSet->BindStorageBuffer(
-                    "DrawInstances", instances, frameIndex);
+                mPrepassDescriptorSet->BindStorageBuffer("DrawInstances",
+                                                         instances, frameIndex);
 
                 if (auto *stats = mGpuCulling.GetDrawCount(
                         GpuCulling::kPrepassView, frameIndex)) {
@@ -523,14 +517,13 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
                                                               frameIndex);
                 }
 
-                passData.pipeline->BindDescriptorSet(
-                    cmd, mPrepassDescriptorSet, frameIndex);
+                passData.pipeline->BindDescriptorSet(cmd, mPrepassDescriptorSet,
+                                                     frameIndex);
                 passData.pipeline->PushConstant(cmd, "PushConstants", &viewProj,
                                                 sizeof(mat4));
 
-                cmd->DrawMeshTasksIndirectCount(*indirect,
-                                                indirect->GetCapacity(),
-                                                *drawCount);
+                cmd->DrawMeshTasksIndirectCount(
+                    *indirect, indirect->GetCapacity(), *drawCount);
             }
 
             cmd->EndRendering();
@@ -555,8 +548,7 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
     mRenderGraph.AddPass<HzbPassData>(
         "HZB Build", PassType::Compute,
         [this, extent](RgBuilder &builder, HzbPassData &passData) {
-            builder.ReadTexture(mPrepassDepthHandle,
-                                ResourceUsage::ShaderRead);
+            builder.ReadTexture(mPrepassDepthHandle, ResourceUsage::ShaderRead);
 
             uvec2 hzbExtent{std::max(1u, (extent.x + 1) / 2),
                             std::max(1u, (extent.y + 1) / 2)};
@@ -567,12 +559,12 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
                 ++mipCount;
             }
 
-            passData.hzb = builder.CreateTexture(
-                "Hzb", {.Width = hzbExtent.x,
-                        .Height = hzbExtent.y,
-                        .Format = ImageFormat::R32_SFLOAT,
-                        .MipLevels = mipCount,
-                        .SeparateViews = true});
+            passData.hzb =
+                builder.CreateTexture("Hzb", {.Width = hzbExtent.x,
+                                              .Height = hzbExtent.y,
+                                              .Format = ImageFormat::R32_SFLOAT,
+                                              .MipLevels = mipCount,
+                                              .SeparateViews = true});
             builder.WriteTexture(passData.hzb, ResourceUsage::ComputeWrite);
 
             passData.depth = mPrepassDepthHandle;
@@ -618,9 +610,8 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
                 };
 
                 if (mip == 0) {
-                    descriptorSet->BindTexture(
-                        0, prepassDepth, frameIndex,
-                        ImageLayout::ShaderReadOnly);
+                    descriptorSet->BindTexture(0, prepassDepth, frameIndex,
+                                               ImageLayout::ShaderReadOnly);
                 } else {
                     descriptorSet->BindTexture(0, hzbTexture, frameIndex,
                                                ImageLayout::ShaderReadOnly,
@@ -630,9 +621,8 @@ void Graphics::AddDepthAndHzbPasses(uvec2 extent, u32 imageCount) {
                                          ImageLayout::General, mip);
 
                 mHzbPipeline->BindDescriptorSet(cmd, descriptorSet);
-                mHzbPipeline->Dispatch(
-                    cmd, uvec3((dstExtent.x + 7) / 8,
-                               (dstExtent.y + 7) / 8, 1));
+                mHzbPipeline->Dispatch(cmd, uvec3((dstExtent.x + 7) / 8,
+                                                  (dstExtent.y + 7) / 8, 1));
 
                 // Make this mip's writes visible before the next level reads
                 // them. The graph only barriers between passes, so the
@@ -702,11 +692,11 @@ void Graphics::AddGBufferPass(uvec2 extent) {
                 "GPassDepth", {.Width = extent.x,
                                .Height = extent.y,
                                .Format = ImageFormat::D32_SFLOAT});
-            passData.metallicRoughnessAo = builder.CreateTexture(
-                "GPassMetallicRoughnessAo",
-                {.Width = extent.x,
-                 .Height = extent.y,
-                 .Format = ImageFormat::R8G8B8A8_UNORM});
+            passData.metallicRoughnessAo =
+                builder.CreateTexture("GPassMetallicRoughnessAo",
+                                      {.Width = extent.x,
+                                       .Height = extent.y,
+                                       .Format = ImageFormat::R8G8B8A8_UNORM});
             passData.emissive = builder.CreateTexture(
                 "GPassEmissive", {.Width = extent.x,
                                   .Height = extent.y,
@@ -782,8 +772,7 @@ void Graphics::AddGBufferPass(uvec2 extent) {
                 return;
             }
 
-            u32 imageCount =
-                Application::Get()->GetFrameCount();
+            u32 imageCount = Application::Get()->GetFrameCount();
 
             if (mUseGpuCulling) {
                 // The shared GPU scene was uploaded once in OnRender; record
@@ -845,14 +834,13 @@ void Graphics::AddGBufferPass(uvec2 extent) {
                                                          frameIndex);
                 }
 
-                auto *indirect = mGpuCulling.GetIndirect(
-                    GpuCulling::kMainView, frameIndex);
-                auto *drawCount = mGpuCulling.GetDrawCount(
-                    GpuCulling::kMainView, frameIndex);
+                auto *indirect =
+                    mGpuCulling.GetIndirect(GpuCulling::kMainView, frameIndex);
+                auto *drawCount =
+                    mGpuCulling.GetDrawCount(GpuCulling::kMainView, frameIndex);
                 if (indirect && drawCount) {
-                    cmd->DrawMeshTasksIndirectCount(*indirect,
-                                                    indirect->GetCapacity(),
-                                                    *drawCount);
+                    cmd->DrawMeshTasksIndirectCount(
+                        *indirect, indirect->GetCapacity(), *drawCount);
                 }
             } else {
                 // CPU-driven fallback: full draw list rebuilt and sorted
@@ -878,25 +866,29 @@ void Graphics::AddGBufferPass(uvec2 extent) {
                                 ? entity.GetComponent<WorldTransformComponent>()
                                       .Previous
                                 : currentModel;
-                        auto modelDrawData = ModelVisitor::TraverseModel<DrawData>(
-                            model.Model, [&](const Asset<Model> &model) {
-                                std::vector<DrawData> result;
-                                for (u32 i{0}; i < model->Meshes().size(); i++) {
-                                    const auto &mesh = model->Meshes()[i];
-                                    const auto &material = model->Materials()[i];
+                        auto modelDrawData =
+                            ModelVisitor::TraverseModel<DrawData>(
+                                model.Model, [&](const Asset<Model> &model) {
+                                    std::vector<DrawData> result;
+                                    for (u32 i{0}; i < model->Meshes().size();
+                                         i++) {
+                                        const auto &mesh = model->Meshes()[i];
+                                        const auto &material =
+                                            model->Materials()[i];
 
-                                    DrawData data{
-                                        .pipeline = passData.pipeline,
-                                        .material = material,
-                                        .mesh = mesh,
-                                        .model = currentModel,
-                                        .transposeInverseModel = transposeInverse,
-                                        .prevModel = prevModel,
-                                    };
-                                    result.push_back(data);
-                                }
-                                return result;
-                            });
+                                        DrawData data{
+                                            .pipeline = passData.pipeline,
+                                            .material = material,
+                                            .mesh = mesh,
+                                            .model = currentModel,
+                                            .transposeInverseModel =
+                                                transposeInverse,
+                                            .prevModel = prevModel,
+                                        };
+                                        result.push_back(data);
+                                    }
+                                    return result;
+                                });
 
                         drawData.insert(drawData.end(), modelDrawData.begin(),
                                         modelDrawData.end());
@@ -941,8 +933,8 @@ void Graphics::AddGBufferPass(uvec2 extent) {
                                                         frameIndex);
                         }
 
-                        unified->BindStorageBuffer(
-                            "MeshAddresses", meshAddresses, frameIndex);
+                        unified->BindStorageBuffer("MeshAddresses",
+                                                   meshAddresses, frameIndex);
 
                         if (frameIndex < mTaskCameraBuffers.size()) {
                             unified->BindUniformBuffer(
@@ -1026,8 +1018,8 @@ void Graphics::AddShadowAndLightingPasses(uvec2 extent) {
             constexpr u64 kIndicesBytes = static_cast<u64>(kClusterCount) *
                                           kMaxLightsPerCluster * sizeof(u32);
 
-            passData.counts = builder.CreateBuffer(
-                "ClusterCounts", {.Size = kCountsBytes});
+            passData.counts =
+                builder.CreateBuffer("ClusterCounts", {.Size = kCountsBytes});
             passData.pointIndices = builder.CreateBuffer(
                 "ClusterPointIndices", {.Size = kIndicesBytes});
             passData.spotIndices = builder.CreateBuffer(
@@ -1129,7 +1121,8 @@ void Graphics::AddPostprocessPasses(uvec2 extent) {
 
     mRenderGraph.AddPass<BloomPassData>(
         "Bloom", PassType::Compute,
-        [this, extent](RgBuilder &builder, BloomPassData &passData) {
+        [this, extent](RgBuilder &builder,
+                       [[maybe_unused]] BloomPassData &passData) {
             const u32 bloomMipLevels =
                 mBloomPass.ComputeMipLevelsForExtent(extent);
             mBloomHandle = builder.CreateTexture(
@@ -1142,7 +1135,8 @@ void Graphics::AddPostprocessPasses(uvec2 extent) {
             builder.ReadTexture(mSceneColorHandle, ResourceUsage::ShaderRead);
             builder.WriteTexture(mBloomHandle, ResourceUsage::ComputeWrite);
         },
-        [this](BloomPassData &passData, const RgContext &ctx,
+        [this]([[maybe_unused]] BloomPassData &passData,
+               [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             mBloomPass.Render(cmd);
         });
@@ -1176,7 +1170,8 @@ void Graphics::AddPostprocessPasses(uvec2 extent) {
 
             passData.extent = extent;
         },
-        [this](CompositePassData &passData, const RgContext &ctx,
+        [this](CompositePassData &passData,
+               [[maybe_unused]] const RgContext &ctx,
                const std::shared_ptr<CommandBuffer> &cmd) {
             mCompositePipeline->Bind(cmd);
 
@@ -1324,19 +1319,16 @@ void Graphics::BindGraphDescriptors(u32 imageCount, uvec2 extent) {
         constexpr u64 kIndicesBytes = static_cast<u64>(kClusterCount) *
                                       kMaxLightsPerCluster * sizeof(u32);
         if (auto buf = mRenderGraph.GetBuffer(mClusterCountsHandle, i)) {
-            mLightingDescriptorSet->BindStorageBuffer("ClusterCounts",
-                                                      buf.get(), i, 0,
-                                                      kCountsBytes);
+            mLightingDescriptorSet->BindStorageBuffer(
+                "ClusterCounts", buf.get(), i, 0, kCountsBytes);
         }
         if (auto buf = mRenderGraph.GetBuffer(mClusterPointIndicesHandle, i)) {
-            mLightingDescriptorSet->BindStorageBuffer("ClusterPointIndices",
-                                                      buf.get(), i, 0,
-                                                      kIndicesBytes);
+            mLightingDescriptorSet->BindStorageBuffer(
+                "ClusterPointIndices", buf.get(), i, 0, kIndicesBytes);
         }
         if (auto buf = mRenderGraph.GetBuffer(mClusterSpotIndicesHandle, i)) {
-            mLightingDescriptorSet->BindStorageBuffer("ClusterSpotIndices",
-                                                      buf.get(), i, 0,
-                                                      kIndicesBytes);
+            mLightingDescriptorSet->BindStorageBuffer(
+                "ClusterSpotIndices", buf.get(), i, 0, kIndicesBytes);
         }
 
         if (i < mSkyUniformBuffers.size()) {
@@ -1473,8 +1465,8 @@ void Graphics::CollectRenderStats(u32 frameIndex) {
         }
     }
     shadows.DrawCalls = cascadesWithStats;
-    shadows.Valid = mSkyDirectionalLight != nullptr &&
-                    cascadesWithStats == cascadeCount;
+    shadows.Valid =
+        mSkyDirectionalLight != nullptr && cascadesWithStats == cascadeCount;
 
     // Calculate totals across all passes that produced valid data.
     mRenderStats.TotalVerticesDrawn =
@@ -1515,8 +1507,6 @@ void Graphics::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
     mLightManager.SetExternalDirectionalLight(mSkyDirectionalLight);
 }
 
-void Graphics::ResetRenderStats() {
-    mRenderStats = RenderStats{};
-}
+void Graphics::ResetRenderStats() { mRenderStats = RenderStats{}; }
 
 } // namespace SnowEngine

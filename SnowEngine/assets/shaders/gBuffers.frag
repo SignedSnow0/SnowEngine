@@ -12,8 +12,6 @@ struct Material {
     uint MetallicRoughnessTexIndex;
     uint AmbientOcclusionTexIndex;
     uint EmissionTexIndex;
-    uint _pad0;
-    uint _pad1;
 };
 
 layout(location = 0) in vec3 inPosition;

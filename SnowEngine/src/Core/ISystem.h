@@ -18,9 +18,9 @@ class Scene;
  *           inspect the paused frame.
  */
 enum class EngineMode : u8 {
-    Edit = 0,
-    Play = 1,
-    Paused = 2,
+    Edit = 0,   ///< Editor inspection mode; no fixed simulation updates.
+    Play = 1,   ///< Full deterministic simulation loop.
+    Paused = 2, ///< Simulation frozen mid-Play; rendering continues.
 };
 
 /**
@@ -31,19 +31,21 @@ enum class EngineMode : u8 {
  * OnRender.
  */
 enum class UpdatePhase : u8 {
-    PreUpdate = 0,
-    FixedUpdate,
-    Update,
-    PostUpdate,
-    Extract,
-    Render,
+    PreUpdate = 0, ///< Early frame setup before simulation.
+    FixedUpdate,   ///< Fixed-timestep physics and simulation.
+    Update,        ///< Variable-timestep animation, audio, and scripts.
+    PostUpdate,    ///< Transform propagation after updates.
+    Extract,       ///< Extracts scene data for rendering.
+    Render,        ///< Records and submits GPU work.
 };
 
 /**
  * @brief Per-frame / per-fixed-tick context delivered to every ISystem phase.
  */
 struct StepContext {
-    /** Frame dt for variable-step phases, or FixedDeltaTime inside FixedUpdate. */
+    /**
+     * Frame dt for variable-step phases, or FixedDeltaTime inside FixedUpdate.
+     */
     f32 DeltaTime{0.0f};
     /** Configured fixed simulation step (default 1/60 s). */
     f32 FixedDeltaTime{1.0f / 60.0f};
@@ -66,15 +68,38 @@ struct StepContext {
  */
 class ISystem {
 public:
+    /** @brief Destroys the system interface. */
     virtual ~ISystem() = default;
 
+    /**
+     * @brief Gets the system name used for diagnostics.
+     *
+     * @return const char* The system name.
+     */
     virtual const char *GetName() const { return "System"; }
 
+    /**
+     * @brief Called when the system is attached to the application.
+     */
     virtual void OnAttach() {}
+    /**
+     * @brief Called when the system is detached from the application.
+     */
     virtual void OnDetach() {}
+    /**
+     * @brief Called when the active scene changes.
+     *
+     * @param scene The new active scene.
+     */
     virtual void OnSceneChanged(const std::shared_ptr<Scene> &scene) {
         (void)scene;
     }
+    /**
+     * @brief Called when the runtime engine mode changes.
+     *
+     * @param previousMode The mode before the change.
+     * @param newMode The mode after the change.
+     */
     virtual void OnModeChanged(EngineMode previousMode, EngineMode newMode) {
         (void)previousMode;
         (void)newMode;

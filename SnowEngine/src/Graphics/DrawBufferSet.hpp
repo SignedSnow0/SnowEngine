@@ -21,6 +21,16 @@ namespace SnowEngine {
  */
 template <typename TInstance, typename TIndirectCommand> class DrawBufferSet {
 public:
+    /**
+     * @brief Ensures the per-frame instance and indirect buffers can hold the
+     * requested draw count.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @param imageCount The number of images in flight.
+     * @param drawCount The required number of draws.
+     * @param pool Optional memory pool to allocate from; nullptr uses
+     * dedicated allocations.
+     */
     void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 drawCount,
                         MemoryPool *pool = nullptr) {
         if (mInstances.size() < imageCount) {
@@ -54,6 +64,13 @@ public:
         }
     }
 
+    /**
+     * @brief Gets the instance buffer of a frame.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @return StorageBuffer<TInstance>* The instance buffer, or nullptr if
+     * out of range.
+     */
     StorageBuffer<TInstance> *GetInstance(u32 frameIndex) const {
         if (frameIndex >= mInstances.size()) {
             return nullptr;
@@ -61,6 +78,13 @@ public:
         return mInstances[frameIndex].get();
     }
 
+    /**
+     * @brief Gets the indirect command buffer of a frame.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @return IndirectBuffer<TIndirectCommand>* The indirect buffer, or
+     * nullptr if out of range.
+     */
     IndirectBuffer<TIndirectCommand> *GetIndirect(u32 frameIndex) const {
         if (frameIndex >= mIndirect.size()) {
             return nullptr;

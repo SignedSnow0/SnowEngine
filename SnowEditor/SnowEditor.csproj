@@ -11,7 +11,8 @@
     <SnowEngineRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</SnowEngineRepoRoot>
     <SnowEngineConfig Condition="'$(Configuration)' == 'Debug'">Debug</SnowEngineConfig>
     <SnowEngineConfig Condition="'$(Configuration)' != 'Debug'">Release</SnowEngineConfig>
-    <SnowEngineBuildDir>$(SnowEngineRepoRoot)/build/$(SnowEngineConfig)</SnowEngineBuildDir>
+    <SnowEngineBuildDir>$(SnowEngineRepoRoot)/SnowEngine/obj/$(SnowEngineConfig)</SnowEngineBuildDir>
+    <SnowEngineOutputDir>$(SnowEngineRepoRoot)/SnowEngine/bin/$(SnowEngineConfig)</SnowEngineOutputDir>
 
     <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(SnowEngineConfig)' == 'Debug'">windows-debug</SnowEngineCMakePreset>
     <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(SnowEngineConfig)' != 'Debug'">windows-release</SnowEngineCMakePreset>
@@ -23,7 +24,7 @@
     <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Windows'))">SnowEngine.dll</SnowEngineNativeFileName>
     <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libSnowEngine.so</SnowEngineNativeFileName>
     <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libSnowEngine.dylib</SnowEngineNativeFileName>
-    <SnowEngineNativePath>$(SnowEngineBuildDir)/bin/$(SnowEngineNativeFileName)</SnowEngineNativePath>
+    <SnowEngineNativePath>$(SnowEngineOutputDir)/$(SnowEngineNativeFileName)</SnowEngineNativePath>
 
     <SnowEngineAbiHeader>$(SnowEngineRepoRoot)/SnowEngine/include/SnowEngine/SnowEngine.h</SnowEngineAbiHeader>
     <SnowEngineGeneratedBindings>src/Engine/Interop/Generated/SnowEngine.Generated.cs</SnowEngineGeneratedBindings>
@@ -81,8 +82,8 @@
           Condition="'$(DesignTimeBuild)' != 'true' and Exists('$(SnowEngineNativePath)')">
     <ItemGroup>
       <SnowEngineOutputs Include="$(SnowEngineNativePath)" />
-      <SnowEngineOutputs Include="$(SnowEngineBuildDir)/bin/SnowEngine.pdb"
-                         Condition="Exists('$(SnowEngineBuildDir)/bin/SnowEngine.pdb')" />
+      <SnowEngineOutputs Include="$(SnowEngineOutputDir)/SnowEngine.pdb"
+                         Condition="Exists('$(SnowEngineOutputDir)/SnowEngine.pdb')" />
     </ItemGroup>
 
     <Copy SourceFiles="@(SnowEngineOutputs)"

@@ -1,8 +1,8 @@
 #include "Mesh.h"
 
 #include <limits>
-#include <utility>
 #include <meshoptimizer.h>
+#include <utility>
 
 #include "Graphics/MeshManager.h"
 #include "Graphics/Renderer/Vertex.h"
@@ -53,10 +53,10 @@ PreparedMeshData Mesh::BuildPreparedData(std::vector<Vertex> vertices,
     prepared.Meshlets.resize(meshletCount);
     prepared.MeshletBounds.resize(meshletCount);
     for (u32 i = 0; i < meshletCount; i++) {
-        meshopt_optimizeMeshlet(
-            &meshletVertices[meshlets[i].vertex_offset],
-            &meshletTriangles[meshlets[i].triangle_offset],
-            meshlets[i].triangle_count, meshlets[i].vertex_count);
+        meshopt_optimizeMeshlet(&meshletVertices[meshlets[i].vertex_offset],
+                                &meshletTriangles[meshlets[i].triangle_offset],
+                                meshlets[i].triangle_count,
+                                meshlets[i].vertex_count);
 
         prepared.Meshlets[i] = Meshlet{
             .vertexOffset = meshlets[i].vertex_offset,
@@ -81,7 +81,6 @@ PreparedMeshData Mesh::BuildPreparedData(std::vector<Vertex> vertices,
             .coneCutoff = bounds.cone_cutoff,
             .coneAxis = vec3(bounds.cone_axis[0], bounds.cone_axis[1],
                              bounds.cone_axis[2]),
-            ._pad = 0.0f,
         };
     }
 
@@ -96,9 +95,9 @@ PreparedMeshData Mesh::BuildPreparedData(std::vector<Vertex> vertices,
             last.triangle_offset + last.triangle_count * 3;
         const u32 alignedTriangleBytes = (totalTriangleIndices + 3) & ~3;
 
-        prepared.MeshletTriangles.assign(
-            meshletTriangles.begin(),
-            meshletTriangles.begin() + alignedTriangleBytes);
+        prepared.MeshletTriangles.assign(meshletTriangles.begin(),
+                                         meshletTriangles.begin() +
+                                             alignedTriangleBytes);
     }
 
     // Union of the meshlet bounding spheres: the enclosing sphere of their
@@ -122,13 +121,13 @@ Mesh::Mesh(const PreparedMeshData &prepared, const Pipeline *pipeline)
     (void)pipeline;
 
     MeshGeometryInput geometryInput{
-        .Vertices = prepared.Vertices.empty() ? nullptr
-                                              : prepared.Vertices.data(),
+        .Vertices =
+            prepared.Vertices.empty() ? nullptr : prepared.Vertices.data(),
         .VertexCount = static_cast<u32>(prepared.Vertices.size()),
         .Indices = prepared.Indices.empty() ? nullptr : prepared.Indices.data(),
         .IndexCount = static_cast<u32>(prepared.Indices.size()),
-        .Meshlets = prepared.Meshlets.empty() ? nullptr
-                                              : prepared.Meshlets.data(),
+        .Meshlets =
+            prepared.Meshlets.empty() ? nullptr : prepared.Meshlets.data(),
         .MeshletCount = static_cast<u32>(prepared.Meshlets.size()),
         .MeshletVertices = prepared.MeshletVertices.empty()
                                ? nullptr
@@ -163,13 +162,13 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
 
     (void)pipeline;
     MeshGeometryInput geometryInput{
-        .Vertices = prepared.Vertices.empty() ? nullptr
-                                              : prepared.Vertices.data(),
+        .Vertices =
+            prepared.Vertices.empty() ? nullptr : prepared.Vertices.data(),
         .VertexCount = static_cast<u32>(prepared.Vertices.size()),
         .Indices = prepared.Indices.empty() ? nullptr : prepared.Indices.data(),
         .IndexCount = static_cast<u32>(prepared.Indices.size()),
-        .Meshlets = prepared.Meshlets.empty() ? nullptr
-                                              : prepared.Meshlets.data(),
+        .Meshlets =
+            prepared.Meshlets.empty() ? nullptr : prepared.Meshlets.data(),
         .MeshletCount = static_cast<u32>(prepared.Meshlets.size()),
         .MeshletVertices = prepared.MeshletVertices.empty()
                                ? nullptr

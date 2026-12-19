@@ -7,8 +7,7 @@ layout(set = 0, binding = 2, r8ui) uniform uimage2D uErrorMask;
 layout(set = 0, binding = 3, r32ui) uniform uimage2D uProbeIndirectionMap;
 layout(set = 0, binding = 4, std430) buffer ProbesBuffer {
     uint count;
-    uvec3 _padding;
-    uvec2 probeCoords[];
+    layout(offset = 32) uvec2 probeCoords[];
 } outProbes;
 
 layout(set = 0, binding = 5) uniform CameraFrag {

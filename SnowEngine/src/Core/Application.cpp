@@ -3,19 +3,17 @@
 #include <algorithm>
 #include <utility>
 
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Core/JobSystem.h"
 #include "Core/Logger.h"
-#include "Core/Profiler.h"
 #include "Core/Scene.h"
 #include "Core/TransformPropagationSystem.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/RenderDevice.h"
 
 namespace SnowEngine {
-Application *Application::sInstance{nullptr};
+std::unique_ptr<Application> Application::sInstance{nullptr};
 
-Application::Application() = default;
 Application::~Application() = default;
 
 b8 Application::Initialize(uvec2 extent, u32 imageCount, b8 enableValidation) {
@@ -24,47 +22,108 @@ b8 Application::Initialize(uvec2 extent, u32 imageCount, b8 enableValidation) {
         return false;
     }
 
-    Profiler::Init();
+    sInstance = std::unique_ptr<Application>(new Application());
+
     Logger::Init("SnowEngine.log");
-    sInstance = this;
 
-    mExtent = extent;
-    mImageCount = std::max(1u, imageCount);
+    sInstance->mExtent = glm::max(glm::uvec2(1u), extent);
+    sInstance->mImageCount = std::max(1u, imageCount);
 
-    mRenderDevice =
+    sInstance->mRenderDevice =
         IRenderDevice::Create(GraphicsBackend::Vulkan, enableValidation);
-    if (!mRenderDevice || !mRenderDevice->IsValid()) {
+    if (!sInstance->mRenderDevice || !sInstance->mRenderDevice->IsValid()) {
         LOG_ERROR("Failed to initialize the render device");
-        mRenderDevice.reset();
+        sInstance->mRenderDevice.reset();
         sInstance = nullptr;
         Logger::Shutdown();
-        Profiler::Shutdown();
         return false;
     }
-    mRenderDevice->SetFrameCount(mImageCount);
+    sInstance->mRenderDevice->SetFrameCount(sInstance->mImageCount);
 
-    mCommandBuffer =
-        std::shared_ptr<CommandBuffer>(CommandBuffer::Create(mImageCount));
+    sInstance->mCommandBuffer = std::shared_ptr<CommandBuffer>(
+        CommandBuffer::Create(sInstance->mImageCount));
 
-    mJobSystem = std::make_unique<JobSystem>();
+    sInstance->mJobSystem = std::make_unique<JobSystem>();
 
-    mTransformSystem = std::make_unique<TransformPropagationSystem>();
-    mTransformSystem->OnAttach();
+    sInstance->mTransformSystem =
+        std::make_unique<TransformPropagationSystem>();
+    sInstance->mTransformSystem->OnAttach();
 
-    mScene = std::make_shared<Scene>();
+    sInstance->mScene = std::make_shared<Scene>();
 
-    OnInit();
     return true;
 }
 
-b8 Application::InitHeadless(u32 width, u32 height, u32 imageCount,
-                             b8 enableValidation) {
-    return Initialize(uvec2{std::max(1u, width), std::max(1u, height)},
-                      imageCount, enableValidation);
+void Application::Shutdown() {
+    AssetLoader::WaitAndFlushAsyncLoads();
+    if (!sInstance) {
+        return;
+    }
+
+    if (sInstance->mJobSystem) {
+        sInstance->mJobSystem->WaitAll();
+    }
+
+    if (sInstance->mRenderDevice) {
+        sInstance->mRenderDevice->WaitIdle();
+    }
+
+    // Detach and destroy systems in reverse registration order before tearing
+    // down singleton GPU managers (MeshManager/MaterialManager) whose pools
+    // and registries those systems use.
+    for (auto it = sInstance->mSystems.rbegin();
+         it != sInstance->mSystems.rend(); ++it) {
+        (*it)->OnDetach();
+    }
+    for (auto it = sInstance->mSystems.rbegin();
+         it != sInstance->mSystems.rend(); ++it) {
+        delete *it;
+    }
+    sInstance->mSystems.clear();
+
+    if (sInstance->mTransformSystem) {
+        sInstance->mTransformSystem->OnDetach();
+        sInstance->mTransformSystem.reset();
+    }
+
+    sInstance->mCommandBuffer.reset();
+    sInstance->mEditSceneSnapshot.reset();
+    sInstance->mScene.reset();
+
+    AssetLoader::ClearPools();
+
+    // Drain any deferred deletions enqueued by system/scene/asset destructors
+    // (e.g. Mesh/Material unregistration) while GPU managers are still alive.
+    if (sInstance->mRenderDevice) {
+        sInstance->mRenderDevice->FlushAllDeletions();
+    }
+
+    // Run registered subsystem teardown hooks (e.g. MaterialManager/MeshManager
+    // shutdown) while IRenderDevice is still alive.
+    for (auto it = sInstance->mShutdownHooks.rbegin();
+         it != sInstance->mShutdownHooks.rend(); ++it) {
+        if (*it) {
+            (*it)();
+        }
+    }
+    sInstance->mShutdownHooks.clear();
+
+    sInstance->mJobSystem.reset();
+
+    // Final GPU sync and deletion flush so no pending deletion closures keep
+    // shared_ptr references to VkCore alive across mRenderDevice.reset().
+    if (sInstance->mRenderDevice) {
+        sInstance->mRenderDevice->WaitIdle();
+    }
+    sInstance->mRenderDevice.reset();
+
+    Logger::Shutdown();
+
+    sInstance.reset();
 }
 
 void Application::SetFixedDeltaTime(f32 fixedDt) {
-    if (fixedDt > 1e-4f && fixedDt <= 0.25f) {
+    if (fixedDt > 0.0f) {
         mFixedDeltaTime = fixedDt;
     }
 }
@@ -147,7 +206,6 @@ void Application::WaitForFrame(u32 frameIndex) {
     if (frameIndex >= mImageCount) {
         frameIndex = 0;
     }
-    auto gpuWaitScope = Profiler::Get().StartScoped("GPU wait");
     mCommandBuffer->WaitForFrame(frameIndex);
 }
 
@@ -208,8 +266,6 @@ void Application::Step(
 
     // 3. Update
     {
-        auto globalUpdateScope = Profiler::Get().StartScoped("Global Update");
-        OnUpdate(dt);
         for (ISystem *sys : mSystems) {
             sys->OnUpdate(ctx);
         }
@@ -230,8 +286,6 @@ void Application::Step(
 
     // 6. Render (GPU command recording)
     {
-        auto globalRenderScope = Profiler::Get().StartScoped("Global Render");
-        OnRender(dt);
         for (ISystem *sys : mSystems) {
             sys->OnRender(ctx);
         }
@@ -243,58 +297,6 @@ void Application::Step(
     mCommandBuffer->End();
 
     mRenderDevice->Submit(mCommandBuffer, frameIndex);
-}
-
-void Application::Shutdown() {
-    OnShutdown();
-
-    AssetLoader::WaitAndFlushAsyncLoads();
-
-    if (mJobSystem) {
-        mJobSystem->WaitAll();
-    }
-
-    if (mRenderDevice) {
-        mRenderDevice->WaitIdle();
-    }
-
-    // Detach and destroy systems in reverse registration order.
-    for (auto it = mSystems.rbegin(); it != mSystems.rend(); ++it) {
-        (*it)->OnDetach();
-    }
-    for (auto it = mSystems.rbegin(); it != mSystems.rend(); ++it) {
-        delete *it;
-    }
-    mSystems.clear();
-
-    if (mTransformSystem) {
-        mTransformSystem->OnDetach();
-        mTransformSystem.reset();
-    }
-
-    mCommandBuffer.reset();
-    mEditSceneSnapshot.reset();
-    mScene.reset();
-
-    // Run registered subsystem teardown hooks (e.g. MaterialManager/MeshManager
-    // shutdown) while IRenderDevice is still alive.
-    for (auto it = mShutdownHooks.rbegin(); it != mShutdownHooks.rend(); ++it) {
-        if (*it) {
-            (*it)();
-        }
-    }
-    mShutdownHooks.clear();
-
-    AssetLoader::ClearPools();
-    mJobSystem.reset();
-    mRenderDevice.reset();
-
-    if (sInstance == this) {
-        sInstance = nullptr;
-    }
-
-    Logger::Shutdown();
-    Profiler::Shutdown();
 }
 
 void Application::WaitGpuIdle() {

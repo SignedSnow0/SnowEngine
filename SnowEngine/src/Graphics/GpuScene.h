@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <unordered_map>
 #include <vector>
 
 #include "Core/Types.h"
@@ -47,18 +46,45 @@ class GpuScene {
 public:
     /**
      * @brief Traverses the scene and flattens every model hierarchy into
-     *        entities, one per mesh, reading precomputed WorldTransformComponent
-     *        data from TransformPropagationSystem.
+     * entities, one per mesh, reading precomputed WorldTransformComponent
+     * data from TransformPropagationSystem.
+     *
+     * @param scene The scene to traverse.
+     * @return std::vector<GpuEntity> The flattened entity list.
      */
     static std::vector<GpuEntity>
     BuildEntities(const std::shared_ptr<Scene> &scene);
 
+    /**
+     * @brief Ensures the per-frame entity buffers can hold the given count.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @param imageCount The number of images in flight.
+     * @param entityCount The required entity capacity.
+     */
     void EnsureCapacity(u32 frameIndex, u32 imageCount, u32 entityCount);
 
-    /** Copies the entity list into the frame's slot and records the count. */
+    /**
+     * @brief Copies the entity list into the frame's slot and records the
+     * count.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @param entities The entity list to upload.
+     */
     void Update(u32 frameIndex, const std::vector<GpuEntity> &entities);
 
+    /**
+     * @brief Gets the entity buffer of a frame.
+     *
+     * @param frameIndex The frame-in-flight index.
+     * @return StorageBuffer<GpuEntity>* The entity buffer.
+     */
     StorageBuffer<GpuEntity> *GetEntities(u32 frameIndex) const;
+    /**
+     * @brief Gets the number of entities uploaded this frame.
+     *
+     * @return u32 The entity count.
+     */
     u32 GetEntityCount() const { return mEntityCount; }
 
 private:

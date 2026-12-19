@@ -123,6 +123,11 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     AllocateImage(usage);
     mOwnsImage = true;
     SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
+    if (mAllocation != VK_NULL_HANDLE) {
+        vmaSetAllocationName(mCore->GetAllocator(), mAllocation,
+                             debugName.empty() ? "VkImage (unnamed)"
+                                               : debugName.c_str());
+    }
 
     if (mMipLevels > 1 && !IsBlockCompressedFormat(mFormat)) {
         TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -277,6 +282,11 @@ VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,
     AllocateImage(usage);
     mOwnsImage = true;
     SetDebugName(mCore, VK_OBJECT_TYPE_IMAGE, (u64)mImage, debugName);
+    if (mAllocation != VK_NULL_HANDLE) {
+        vmaSetAllocationName(mCore->GetAllocator(), mAllocation,
+                             debugName.empty() ? "VkImage (unnamed)"
+                                               : debugName.c_str());
+    }
 
     TransitionImageLayout(mCore, mImage, mFormat, VK_IMAGE_LAYOUT_UNDEFINED,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, mMipLevels,
@@ -687,6 +697,7 @@ VkImageHeap::VkImageHeap(std::shared_ptr<VkCore> core, VkDeviceSize size,
     VmaAllocationInfo allocInfoOut{};
     vmaGetAllocationInfo(mCore->GetAllocator(), mAllocation, &allocInfoOut);
     mMemoryType = allocInfoOut.memoryType;
+    vmaSetAllocationName(mCore->GetAllocator(), mAllocation, "VkImageHeap");
 
     mSize = static_cast<u64>(heapSize);
 }

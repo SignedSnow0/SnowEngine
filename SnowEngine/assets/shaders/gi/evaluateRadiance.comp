@@ -26,8 +26,7 @@ layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D outRadiance;
 
 layout(std430, set = 0, binding = 6) readonly buffer ProbesBuffer {
     uint count;
-    uvec3 _padding;
-    uvec2 probeCoords[];
+    layout(offset = 32) uvec2 probeCoords[];
 } inProbes;
 
 layout(push_constant) uniform PushConstants {

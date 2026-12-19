@@ -17,7 +17,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 
-#include "Assets/AssetManifest.h"
+#include "Core/Assets/AssetManifest.h"
 #include "Core/FileUtils.h"
 #include "Core/Logger.h"
 
@@ -82,8 +82,8 @@ unsigned int AssimpFlags(const ModelImportSettings &settings) {
     return flags;
 }
 
-std::filesystem::path MakeUniqueDirectory(
-    const std::filesystem::path &desiredPath) {
+std::filesystem::path
+MakeUniqueDirectory(const std::filesystem::path &desiredPath) {
     std::error_code ec;
     if (!std::filesystem::exists(desiredPath, ec)) {
         return desiredPath;
@@ -139,7 +139,8 @@ b8 CopyRelativeDependency(const std::filesystem::path &baseDir,
     }
 
     std::error_code ec;
-    const std::filesystem::path srcFile = (baseDir / relPath).lexically_normal();
+    const std::filesystem::path srcFile =
+        (baseDir / relPath).lexically_normal();
     if (!std::filesystem::is_regular_file(srcFile, ec)) {
         return true;
     }
@@ -152,8 +153,8 @@ b8 CopyRelativeDependency(const std::filesystem::path &baseDir,
     const std::filesystem::path target = destRoot / relPath;
     std::filesystem::create_directories(target.parent_path(), ec);
     if (ec) {
-        error = "Failed to create directory " +
-                target.parent_path().string() + ": " + ec.message();
+        error = "Failed to create directory " + target.parent_path().string() +
+                ": " + ec.message();
         return false;
     }
     std::filesystem::copy_file(
@@ -319,9 +320,10 @@ b8 CopyDaeCompanions(const std::filesystem::path &sourcePath,
     return true;
 }
 
-std::filesystem::path CopySourceIntoProject(
-    const std::filesystem::path &sourcePath,
-    const std::filesystem::path &modelDirectory, std::string &error) {
+std::filesystem::path
+CopySourceIntoProject(const std::filesystem::path &sourcePath,
+                      const std::filesystem::path &modelDirectory,
+                      std::string &error) {
     const std::filesystem::path sourceDirectory = modelDirectory / "Source";
     std::error_code ec;
     std::filesystem::create_directories(sourceDirectory, ec);
@@ -331,8 +333,9 @@ std::filesystem::path CopySourceIntoProject(
     }
 
     std::string extension = sourcePath.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::transform(
+        extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
     // Multi-file formats reference companion buffers/materials/textures
     // relative to the source file. Copy only those referenced companions rather
@@ -351,10 +354,11 @@ std::filesystem::path CopySourceIntoProject(
         }
     }
 
-    const std::filesystem::path target = sourceDirectory / sourcePath.filename();
-    std::filesystem::copy_file(sourcePath, target,
-                               std::filesystem::copy_options::overwrite_existing,
-                               ec);
+    const std::filesystem::path target =
+        sourceDirectory / sourcePath.filename();
+    std::filesystem::copy_file(
+        sourcePath, target, std::filesystem::copy_options::overwrite_existing,
+        ec);
     if (ec) {
         error = "Failed to copy model source: " + ec.message();
         return {};
@@ -382,9 +386,8 @@ b8 WriteEmbeddedTexture(const aiTexture *texture,
             return false;
         }
 
-        const int written =
-            stbi_write_png(outputPath.string().c_str(), width, height, 4,
-                           pixels, width * 4);
+        const int written = stbi_write_png(outputPath.string().c_str(), width,
+                                           height, 4, pixels, width * 4);
         stbi_image_free(pixels);
         if (written == 0) {
             error = "Failed to write embedded texture " + outputPath.string();
@@ -458,17 +461,15 @@ std::filesystem::path ResolveTexture(
         }
 
         const aiTexture *texture = scene->mTextures[textureIndex];
-        const std::string cacheKey =
-            "embedded:" + std::to_string(textureIndex);
+        const std::string cacheKey = "embedded:" + std::to_string(textureIndex);
         if (const auto cached = textureCache.find(cacheKey);
             cached != textureCache.end()) {
             return cached->second;
         }
 
-        std::filesystem::path outputPath =
-            MakeUniquePath(textureDirectory /
-                           EmbeddedTextureFileName(texture, materialName,
-                                                   binding));
+        std::filesystem::path outputPath = MakeUniquePath(
+            textureDirectory /
+            EmbeddedTextureFileName(texture, materialName, binding));
         if (!WriteEmbeddedTexture(texture, outputPath, error)) {
             return {};
         }
@@ -477,7 +478,8 @@ std::filesystem::path ResolveTexture(
     }
 
     const std::filesystem::path absolute =
-        (sourceDirectory / std::filesystem::path(storedPath)).lexically_normal();
+        (sourceDirectory / std::filesystem::path(storedPath))
+            .lexically_normal();
     const std::string cacheKey = absolute.string();
     if (const auto cached = textureCache.find(cacheKey);
         cached != textureCache.end()) {
@@ -492,16 +494,17 @@ std::filesystem::path ResolveTexture(
     }
 
     std::filesystem::path fileName = absolute.filename();
-    fileName = SanitizeAssetName(fileName.stem().string()) + fileName.extension().string();
+    fileName = SanitizeAssetName(fileName.stem().string()) +
+               fileName.extension().string();
     const std::filesystem::path outputPath =
         MakeUniquePath(textureDirectory / fileName);
 
-    std::filesystem::copy_file(absolute, outputPath,
-                               std::filesystem::copy_options::overwrite_existing,
-                               ec);
+    std::filesystem::copy_file(
+        absolute, outputPath, std::filesystem::copy_options::overwrite_existing,
+        ec);
     if (ec) {
-        error = "Failed to copy texture " + absolute.string() + ": " +
-                ec.message();
+        error =
+            "Failed to copy texture " + absolute.string() + ": " + ec.message();
         return {};
     }
 
@@ -590,22 +593,19 @@ struct GeneratedBinding {
     std::filesystem::path MaterialPath;
 };
 
-void CollectBindings(const aiScene *scene, const aiNode *node,
-                     const std::string &parentPath, u32 nodeIndex,
-                     const std::filesystem::path &modelDirectory,
-                     const std::filesystem::path &materialsDirectory,
-                     const std::filesystem::path &textureDirectory,
-                     const std::filesystem::path &sourceDirectory,
-                     const std::string &modelName,
-                     const std::filesystem::path &existingManifestPath,
-                     const BindingMaps &existing,
-                     std::unordered_map<u32, std::filesystem::path>
-                         &materialCache,
-                     std::unordered_map<std::string, std::filesystem::path>
-                         &textureCache,
-                     std::vector<GeneratedBinding> &bindings,
-                     std::vector<std::filesystem::path> &generatedMaterials,
-                     std::string &error) {
+void CollectBindings(
+    const aiScene *scene, const aiNode *node, const std::string &parentPath,
+    u32 nodeIndex, const std::filesystem::path &modelDirectory,
+    const std::filesystem::path &materialsDirectory,
+    const std::filesystem::path &textureDirectory,
+    const std::filesystem::path &sourceDirectory, const std::string &modelName,
+    const std::filesystem::path &existingManifestPath,
+    const BindingMaps &existing,
+    std::unordered_map<u32, std::filesystem::path> &materialCache,
+    std::unordered_map<std::string, std::filesystem::path> &textureCache,
+    std::vector<GeneratedBinding> &bindings,
+    std::vector<std::filesystem::path> &generatedMaterials,
+    std::string &error) {
     if (!node || !error.empty()) {
         return;
     }
@@ -630,18 +630,18 @@ void CollectBindings(const aiScene *scene, const aiNode *node,
         binding.Binding.SourceMaterial =
             MaterialName(sourceMaterial, materialIndex);
 
-        const std::string slotKey =
-            path + "|" + std::to_string(meshIndex);
+        const std::string slotKey = path + "|" + std::to_string(meshIndex);
         if (!existing.BySlot.empty() || !existing.BySourceMaterial.empty()) {
             const std::string *material = nullptr;
-            if (const auto found = existing.BySlot.find(slotKey);
-                found != existing.BySlot.end()) {
-                material = &found->second;
-            } else if (const auto found =
+            if (const auto foundBySlot = existing.BySlot.find(slotKey);
+                foundBySlot != existing.BySlot.end()) {
+                material = &foundBySlot->second;
+            } else if (const auto foundBySourceMaterial =
                            existing.BySourceMaterial.find(
                                binding.Binding.SourceMaterial);
-                       found != existing.BySourceMaterial.end()) {
-                material = &found->second;
+                       foundBySourceMaterial !=
+                       existing.BySourceMaterial.end()) {
+                material = &foundBySourceMaterial->second;
             }
 
             if (material) {
@@ -671,9 +671,8 @@ void CollectBindings(const aiScene *scene, const aiNode *node,
             generatedMaterials.push_back(materialPath);
         }
 
-        binding.Binding.Material =
-            RelativeAssetPath(modelDirectory / (modelName + ".model.yaml"),
-                              materialPath);
+        binding.Binding.Material = RelativeAssetPath(
+            modelDirectory / (modelName + ".model.yaml"), materialPath);
         binding.MaterialPath = materialPath;
         bindings.push_back(std::move(binding));
     }
@@ -718,20 +717,20 @@ ModelImportResult ImportInternal(const std::filesystem::path &sourcePath,
     }
 
     ModelManifest manifest;
-    manifest.Import = existingManifest ? existingManifest->Import
-                                       : ModelImportSettings{};
+    manifest.Import =
+        existingManifest ? existingManifest->Import : ModelImportSettings{};
 
     Assimp::Importer importer;
     std::string error;
-    const aiScene *scene = ReadScene(importer, sourcePath, manifest.Import, error);
+    const aiScene *scene =
+        ReadScene(importer, sourcePath, manifest.Import, error);
     if (!scene) {
         result.Error = error;
         return result;
     }
 
-    const std::string modelName =
-        SanitizeAssetName(requestedName.empty() ? sourcePath.stem().string()
-                                                : requestedName);
+    const std::string modelName = SanitizeAssetName(
+        requestedName.empty() ? sourcePath.stem().string() : requestedName);
 
     const std::filesystem::path assetsRoot = projectRoot / "Assets";
     const std::filesystem::path modelsRoot = assetsRoot / "Models";
@@ -743,8 +742,7 @@ ModelImportResult ImportInternal(const std::filesystem::path &sourcePath,
         return result;
     }
 
-    std::filesystem::path modelDirectory =
-        modelsRoot / modelName;
+    std::filesystem::path modelDirectory = modelsRoot / modelName;
     std::filesystem::path manifestPath =
         modelDirectory / (modelName + ".model.yaml");
 
@@ -770,8 +768,8 @@ ModelImportResult ImportInternal(const std::filesystem::path &sourcePath,
     if (existingManifest) {
         copiedSource = existingManifest->SourcePath();
         if (!std::filesystem::exists(copiedSource, ec)) {
-            result.Error = "The copied model source is missing: " +
-                           copiedSource.string();
+            result.Error =
+                "The copied model source is missing: " + copiedSource.string();
             return result;
         }
     } else {
@@ -802,8 +800,7 @@ ModelImportResult ImportInternal(const std::filesystem::path &sourcePath,
     CollectBindings(scene, scene->mRootNode, "", 0, modelDirectory,
                     materialsDirectory, textureDirectory, sourceDirectory,
                     manifest.Name,
-                    existingManifest ? manifestPath
-                                     : std::filesystem::path(),
+                    existingManifest ? manifestPath : std::filesystem::path(),
                     existingBindings, materialCache, textureCache, bindings,
                     result.GeneratedMaterials, result.Error);
     if (!result.Error.empty()) {
@@ -815,7 +812,8 @@ ModelImportResult ImportInternal(const std::filesystem::path &sourcePath,
     }
 
     if (!SaveModelManifest(manifest, manifestPath)) {
-        result.Error = "Failed to write model manifest " + manifestPath.string();
+        result.Error =
+            "Failed to write model manifest " + manifestPath.string();
         return result;
     }
 
@@ -827,10 +825,10 @@ ModelImportResult ImportInternal(const std::filesystem::path &sourcePath,
 }
 } // namespace
 
-ModelImportResult AssetImporter::ImportModel(
-    const std::filesystem::path &sourcePath,
-    const std::filesystem::path &projectRoot,
-    const ModelImportOptions &options) {
+ModelImportResult
+AssetImporter::ImportModel(const std::filesystem::path &sourcePath,
+                           const std::filesystem::path &projectRoot,
+                           const ModelImportOptions &options) {
     return ImportInternal(sourcePath, projectRoot, options.Name, nullptr);
 }
 
@@ -840,7 +838,8 @@ AssetImporter::ReimportModel(const std::filesystem::path &manifestPath) {
         LoadModelManifest(manifestPath);
     if (!manifest) {
         ModelImportResult result;
-        result.Error = "Could not read model manifest: " + manifestPath.string();
+        result.Error =
+            "Could not read model manifest: " + manifestPath.string();
         return result;
     }
 
@@ -858,8 +857,7 @@ AssetImporter::ReimportModel(const std::filesystem::path &manifestPath) {
 
 std::filesystem::path AssetImporter::CreateMaterialInstance(
     const std::filesystem::path &baseMaterialPath,
-    const std::string &suggestedName,
-    const MaterialSettingsOverride &settings,
+    const std::string &suggestedName, const MaterialSettingsOverride &settings,
     const std::vector<std::pair<std::string, std::filesystem::path>>
         &textures) {
     const std::optional<MaterialManifest> base =
