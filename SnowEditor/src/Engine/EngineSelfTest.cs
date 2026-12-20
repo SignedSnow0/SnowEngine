@@ -145,6 +145,36 @@ internal static class EngineSelfTest
             Assert(service.CreateProjectAsync(newProjDir, "FreshProject").GetAwaiter().GetResult(), "CreateProjectAsync");
             Assert(File.Exists(Path.Combine(newProjDir, ".snow", "project.yaml")), "Fresh project.yaml exists");
 
+            // Verify entity hierarchy parenting, cycle rejection, duplication, unparenting, and persistence
+            var parentId = service.CreateEntityAsync("HierarchyParent").GetAwaiter().GetResult();
+            Assert(parentId.HasValue, "Create HierarchyParent");
+            var childId = service.CreateEntityAsync("HierarchyChild", parentId: parentId).GetAwaiter().GetResult();
+            Assert(childId.HasValue, "Create HierarchyChild under HierarchyParent");
+            var grandChildId = service.CreateEntityAsync("HierarchyGrandChild", parentId: childId).GetAwaiter().GetResult();
+            Assert(grandChildId.HasValue, "Create HierarchyGrandChild under HierarchyChild");
+
+            Assert(!service.SetEntityParentAsync(parentId!.Value, grandChildId).GetAwaiter().GetResult(), "Reject cyclic parenting");
+
+            var hierEntities = service.GetEntitiesAsync().GetAwaiter().GetResult();
+            var childSnap = hierEntities.FirstOrDefault(e => e.Id == childId!.Value);
+            var grandChildSnap = hierEntities.FirstOrDefault(e => e.Id == grandChildId!.Value);
+            Assert(childSnap is not null && childSnap.ParentId == parentId, "Child reports parentId");
+            Assert(grandChildSnap is not null && grandChildSnap.ParentId == childId, "GrandChild reports parentId");
+
+            Assert(service.SaveProjectAsync().GetAwaiter().GetResult(), "Save FreshProject with hierarchy");
+            Assert(service.LoadProjectAsync(newProjDir).GetAwaiter().GetResult(), "Reload FreshProject with hierarchy");
+            var reloadedHier = service.GetEntitiesAsync().GetAwaiter().GetResult();
+            var reloadedParent = reloadedHier.FirstOrDefault(e => e.Tag == "HierarchyParent");
+            var reloadedChild = reloadedHier.FirstOrDefault(e => e.Tag == "HierarchyChild");
+            var reloadedGrandChild = reloadedHier.FirstOrDefault(e => e.Tag == "HierarchyGrandChild");
+            Assert(reloadedParent is not null && reloadedChild is not null && reloadedGrandChild is not null, "Hierarchy entities persisted");
+            Assert(reloadedChild!.ParentId == reloadedParent!.Id && reloadedGrandChild!.ParentId == reloadedChild.Id, "Hierarchy parent links persisted");
+
+            Assert(service.SetEntityParentAsync(reloadedGrandChild!.Id, null).GetAwaiter().GetResult(), "Unparent HierarchyGrandChild");
+            var afterUnparent = service.GetEntitiesAsync().GetAwaiter().GetResult();
+            Assert(afterUnparent.First(e => e.Id == reloadedGrandChild!.Id).ParentId is null, "Unparented entity reports null ParentId");
+            Console.WriteLine("[PASS] Entity hierarchy parenting, cycle check, unparent, and persistence verified!");
+
             if (!string.IsNullOrWhiteSpace(sourceModelToImport) && File.Exists(sourceModelToImport))
             {
                 var importedManifest = service.ImportModelAsync(sourceModelToImport, "ImportedMesh").GetAwaiter().GetResult();

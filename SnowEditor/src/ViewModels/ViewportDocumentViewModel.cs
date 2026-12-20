@@ -24,19 +24,10 @@ public sealed partial class ViewportDocumentViewModel : Document
     private IFrameSource? _frameSource;
 
     [ObservableProperty]
-    private bool _showStatsOverlay = true;
-
-    [ObservableProperty]
     private bool _isPaused;
 
     [ObservableProperty]
     private string _resolutionText = "0 x 0";
-
-    [ObservableProperty]
-    private string _fpsText = "-- FPS";
-
-    [ObservableProperty]
-    private string _frameTimeText = "-- ms";
 
     [ObservableProperty]
     private string _statusMessage = "Initializing...";
@@ -48,13 +39,19 @@ public sealed partial class ViewportDocumentViewModel : Document
     private ViewportGizmoMode _gizmoMode = ViewportGizmoMode.Translate;
 
     [ObservableProperty]
-    private bool _showGrid = true;
+    private bool _showGrid;
 
     [ObservableProperty]
     private bool _hasSelectedTransform;
 
     [ObservableProperty]
     private TransformDto _selectedTransform = TransformDto.Identity;
+
+    [ObservableProperty]
+    private bool _isModelDragOver;
+
+    [ObservableProperty]
+    private string _dragOverBannerText = string.Empty;
 
     public ViewportDocumentViewModel()
         : this(null, null)
@@ -74,15 +71,12 @@ public sealed partial class ViewportDocumentViewModel : Document
         if (Design.IsDesignMode)
         {
             ResolutionText = "1280 x 720";
-            FpsText = "171 FPS";
-            FrameTimeText = "5.83 ms";
             StatusMessage = "Design Preview";
             HasError = false;
         }
     }
 
     public string PauseButtonText => IsPaused ? "Resume" : "Pause";
-    public string TelemetryCompactText => $"{FpsText}   {FrameTimeText}";
 
     public bool IsSelectMode => GizmoMode == ViewportGizmoMode.Select;
     public bool IsTranslateMode => GizmoMode == ViewportGizmoMode.Translate;
@@ -91,10 +85,9 @@ public sealed partial class ViewportDocumentViewModel : Document
 
     public event Action<uint, TransformDto>? GizmoTransformEdited;
     public event Action? DeleteSelectedEntityRequested;
+    public event Action<string>? ModelAssetDropped;
 
     partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseButtonText));
-    partial void OnFpsTextChanged(string value) => OnPropertyChanged(nameof(TelemetryCompactText));
-    partial void OnFrameTimeTextChanged(string value) => OnPropertyChanged(nameof(TelemetryCompactText));
 
     partial void OnGizmoModeChanged(ViewportGizmoMode value)
     {
@@ -136,6 +129,30 @@ public sealed partial class ViewportDocumentViewModel : Document
 
     public void HandleDeleteRequested() => DeleteSelectedEntityRequested?.Invoke();
 
+    public void SetModelDragOver(bool active, string? fileName)
+    {
+        IsModelDragOver = active;
+        if (active && !string.IsNullOrWhiteSpace(fileName))
+        {
+            var displayName = fileName.EndsWith(".model.yaml", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^".model.yaml".Length]
+                : fileName;
+            DragOverBannerText = $"Drop to add '{displayName}' to Scene";
+        }
+        else
+        {
+            DragOverBannerText = string.Empty;
+        }
+    }
+
+    public void HandleModelAssetDropped(string manifestPath)
+    {
+        if (!string.IsNullOrWhiteSpace(manifestPath))
+        {
+            ModelAssetDropped?.Invoke(manifestPath);
+        }
+    }
+
     public void UpdateFromSource(IFrameSource source)
     {
         var metrics = source.Metrics;
@@ -143,8 +160,6 @@ public sealed partial class ViewportDocumentViewModel : Document
         ResolutionText = metrics.Width > 0 && metrics.Height > 0
             ? $"{metrics.Width} x {metrics.Height}"
             : "0 x 0";
-        FpsText = metrics.Fps > 0.0 ? $"{metrics.Fps:F0} FPS" : "-- FPS";
-        FrameTimeText = metrics.FrameTimeMs > 0.0 ? $"{metrics.FrameTimeMs:F2} ms" : "-- ms";
         StatusMessage = source.StatusMessage;
         HasError = source.State == EngineState.Faulted;
     }
@@ -180,11 +195,5 @@ public sealed partial class ViewportDocumentViewModel : Document
         }
 
         FrameSource.SetPaused(!FrameSource.IsPaused);
-    }
-
-    [RelayCommand]
-    private void ToggleStatsOverlay()
-    {
-        ShowStatsOverlay = !ShowStatsOverlay;
     }
 }

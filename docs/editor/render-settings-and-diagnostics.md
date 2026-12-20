@@ -4,7 +4,7 @@ SnowEditor provides live runtime controls for SnowEngine's rendering pipeline al
 
 ## Render Settings Panel
 
-Tabbed beside **Properties** in the right dock column, **Render Settings** pushes updates live to `SnowEngine_GraphicsSetSettings`, marks the project dirty, and saves with `.snow/project.yaml`:
+Tabbed beside **Properties** in the bottom-left dock, **Render Settings** pushes updates live to `SnowEngine_GraphicsSetSettings`, marks the project dirty, and saves with `.snow/project.yaml`:
 
 - **Sky & Atmosphere**: `Sun Azimuth` (`0..360°`), `Sun Elevation` (`-15..90°`), normalized `Sun Vector` (`X`/`Y`/`Z`), `Sun Intensity`, and `Time`.
 - **Post Processing**: `Exposure`, `Bloom Intensity`, `Bloom Threshold`, `Bloom Radius`, and **Debug View**:
@@ -22,7 +22,7 @@ Tabbed beside **Properties** in the right dock column, **Render Settings** pushe
 
 ## Performance Panel
 
-Tabbed beside **Output Log** in the bottom dock and polled every `250 ms`:
+Tabbed beside **Output Log** and **Asset Browser** in the bottom-right dock and polled every `250 ms`:
 
 - **Profiler Timings (`ms`)**: `GPU Wait`, `Global Update`, `Global Render`, `Graphics Update`, and `Graphics Render`.
 - **GPU Render Statistics**: Shows the active culling mode (`GPU Culling + HZB Occlusion Active`, `GPU Culling Active (HZB Off)`, or `CPU fallback path`) and exact `Drawn / Total` **vertices**, **instances**, and **meshlets** for:

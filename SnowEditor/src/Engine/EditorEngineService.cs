@@ -214,7 +214,7 @@ internal sealed class EditorEngineService
     public Task<EntityDetailsDto?> GetEntityDetailsAsync(uint entityId) =>
         _host.InvokeAsync(h => ReadEntityDetails(h, entityId));
 
-    public async Task<uint?> CreateEntityAsync(string tag, SnowEngineComponent? initialComponent = null)
+    public async Task<uint?> CreateEntityAsync(string tag, SnowEngineComponent? initialComponent = null, uint? parentId = null)
     {
         var (res, id) = await _host.InvokeAsync(h =>
         {
@@ -222,6 +222,11 @@ internal sealed class EditorEngineService
             if (r == SnowEngineResult.Ok && initialComponent.HasValue)
             {
                 SnowEngineApi.EntityAddComponent(h, outId, initialComponent.Value);
+            }
+
+            if (r == SnowEngineResult.Ok && parentId.HasValue)
+            {
+                SnowEngineApi.EntitySetParent(h, outId, parentId.Value);
             }
 
             return (r, outId);
@@ -237,7 +242,7 @@ internal sealed class EditorEngineService
         return id;
     }
 
-    public async Task<uint?> CreateModelEntityAsync(string manifestPath, string? tag = null)
+    public async Task<uint?> CreateModelEntityAsync(string manifestPath, string? tag = null, uint? parentId = null)
     {
         var entityName = string.IsNullOrWhiteSpace(tag)
             ? StripManifestSuffix(Path.GetFileName(manifestPath))
@@ -258,6 +263,11 @@ internal sealed class EditorEngineService
                 return (modelRes, 0u);
             }
 
+            if (parentId.HasValue)
+            {
+                SnowEngineApi.EntitySetParent(h, outId, parentId.Value);
+            }
+
             return (SnowEngineResult.Ok, outId);
         }, requestRedrawIfPaused: true);
 
@@ -270,6 +280,23 @@ internal sealed class EditorEngineService
         MarkDirty();
         EntitiesChanged?.Invoke();
         return id;
+    }
+
+    public async Task<bool> SetEntityParentAsync(uint entityId, uint? parentId)
+    {
+        var nativeParent = parentId ?? SnowEngineApi.InvalidEntityId;
+        var res = await _host.InvokeAsync(
+            h => SnowEngineApi.EntitySetParent(h, entityId, nativeParent),
+            requestRedrawIfPaused: true);
+
+        if (res != SnowEngineResult.Ok)
+        {
+            return false;
+        }
+
+        MarkDirty();
+        EntitiesChanged?.Invoke();
+        return true;
     }
 
     public async Task<bool> DestroyEntityAsync(uint entityId)
@@ -658,11 +685,15 @@ internal sealed class EditorEngineService
             var list = new List<EntitySnapshot>((int)count);
             for (int i = 0; i < count; i++)
             {
+                uint? parentId = ptr[i].ParentId == SnowEngineApi.InvalidEntityId
+                    ? null
+                    : ptr[i].ParentId;
                 list.Add(new EntitySnapshot(
                     ptr[i].Id,
                     ReadFixedUtf8(ptr[i].Tag),
                     ptr[i].Visible != 0,
-                    (SnowEngineComponent)ptr[i].ComponentMask));
+                    (SnowEngineComponent)ptr[i].ComponentMask,
+                    parentId));
             }
 
             return list;

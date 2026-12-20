@@ -1,6 +1,6 @@
 # Viewport & Camera
 
-The **Viewport** panel displays the live RGBA8 image streamed from SnowEngine's `FrameMailbox`, overlaid with an Avalonia-rendered 3D ground grid, interactive transform gizmos, and an optional telemetry HUD. Viewport resizing is DPI-aware (`Bounds × RenderScaling`) and updates SnowEngine's offscreen targets automatically.
+The **Viewport** panel displays the live RGBA8 image streamed from SnowEngine's `FrameMailbox`, overlaid with an optional Avalonia-rendered 3D ground grid and interactive transform gizmos. Viewport resizing is DPI-aware (`Bounds × RenderScaling`) and updates SnowEngine's offscreen targets automatically. You can also drag and drop `*.model.yaml` assets from the **Asset Browser** directly onto the Viewport to spawn a new root entity in the active scene.
 
 ## Camera Navigation
 
@@ -34,6 +34,6 @@ Gizmos scale automatically with camera distance, highlight hovered handles in ye
 
 ## Ground Grid, Overlays & Pause Mode
 
-- **3D Ground Grid**: Enabled by default; toggle via the top-left grid button or **View → Toggle 3D Grid**. Renders a `60 × 60` world-unit grid on `Y = 0` that recenters around the camera in 10-unit steps, with minor (`1u`), major (`5u`), and world-origin X (red) / Z (blue) axes.
-- **Top-Right Viewport HUD**: Displays current resolution (`W × H`), Focus/Reset camera button, Pause/Resume button, Telemetry Overlay eye toggle, and live `FPS / ms` readout.
+- **3D Ground Grid**: Off by default; toggle via the top-left grid button or **View → Toggle 3D Grid**. Renders a `60 × 60` world-unit grid on `Y = 0` that recenters around the camera in 10-unit steps, with minor (`1u`), major (`5u`), and world-origin X (red) / Z (blue) axes.
+- **Top-Right Viewport HUD**: Displays current resolution (`W × H`), Focus/Reset camera button, and Pause/Resume button.
 - **Smart Pause Mode**: Pausing stops simulation stepping (`dt = 0`) and idles the GPU loop to save power, while automatically rendering on-demand frames whenever you orbit the camera, drag a gizmo, edit properties, resize the viewport, or trigger a RenderDoc capture.

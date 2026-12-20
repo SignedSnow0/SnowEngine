@@ -3,7 +3,6 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -32,11 +31,6 @@ public sealed class RecentProjectMenuItem
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
-    private static readonly IBrush RunningDotBrush = new SolidColorBrush(Color.Parse("#22C55E"));
-    private static readonly IBrush PausedDotBrush = new SolidColorBrush(Color.Parse("#EAB308"));
-    private static readonly IBrush FaultedDotBrush = new SolidColorBrush(Color.Parse("#EF4444"));
-    private static readonly IBrush IdleDotBrush = new SolidColorBrush(Color.Parse("#60A5FA"));
-
     private readonly EngineHost? _engineHost;
     private readonly EditorEngineService? _engineService;
     private readonly RecentProjectsStore? _recentProjectsStore;
@@ -56,8 +50,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private SceneSummary? _selectedScene;
 
     [ObservableProperty] private string _engineStatusText = "Ready";
-    [ObservableProperty] private string _connectionBadgeText = "Connected";
-    [ObservableProperty] private IBrush _connectionDotBrush = RunningDotBrush;
     [ObservableProperty] private string _resolutionText = "0 x 0";
     [ObservableProperty] private string _fpsText = "-- FPS";
     [ObservableProperty] private string _backendText = "Vulkan";
@@ -127,8 +119,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             EngineStatusText = "Design preview ready.";
             ResolutionText = "1280 x 720";
             FpsText = "60.0 FPS";
-            ConnectionBadgeText = "Design";
-            ConnectionDotBrush = IdleDotBrush;
             Output.AppendLine("[Editor] Design preview initialized.");
         }
     }
@@ -217,6 +207,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         ViewportDocument.GizmoTransformEdited += (id, tf) => Inspector.ApplyTransformFromGizmo(id, tf);
         ViewportDocument.DeleteSelectedEntityRequested += () => _ = SceneHierarchy.DeleteSelectedEntityAsync();
+        ViewportDocument.ModelAssetDropped += path => _ = SpawnModelFromAssetsAsync(path);
 
         Assets.SpawnModelRequested += path => _ = SpawnModelFromAssetsAsync(path);
         Assets.ReimportModelRequested += path => _ = ReimportModelAsync(path);
@@ -296,15 +287,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 : "-- FPS";
             BackendText = string.IsNullOrWhiteSpace(metrics.BackendName) ? "Vulkan" : metrics.BackendName;
             IsPaused = _engineHost.IsPaused;
-
-            (ConnectionBadgeText, ConnectionDotBrush) = _engineHost.State switch
-            {
-                EngineState.Running => ("Connected", RunningDotBrush),
-                EngineState.Paused => ("Paused", PausedDotBrush),
-                EngineState.Faulted => ("Faulted", FaultedDotBrush),
-                EngineState.Initializing => ("Starting", IdleDotBrush),
-                _ => (_engineHost.State.ToString(), IdleDotBrush)
-            };
 
             ViewportDocument.UpdateFromSource(_engineHost);
 
@@ -650,16 +632,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             IsPaused = !IsPaused;
             ViewportDocument.IsPaused = IsPaused;
-            ConnectionBadgeText = IsPaused ? "Paused" : "Connected";
-            ConnectionDotBrush = IsPaused ? PausedDotBrush : RunningDotBrush;
             return;
         }
 
         _engineHost.SetPaused(!_engineHost.IsPaused);
     }
-
-    [RelayCommand]
-    private void ToggleStatsOverlay() => ViewportDocument.ShowStatsOverlay = !ViewportDocument.ShowStatsOverlay;
 
     [RelayCommand]
     private void ToggleViewportGrid() => ViewportDocument.ShowGrid = !ViewportDocument.ShowGrid;

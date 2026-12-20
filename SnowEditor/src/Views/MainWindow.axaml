@@ -30,7 +30,7 @@
         <Grid x:Name="TitleBarGrid"
               Height="32"
               Background="{StaticResource EditorChromeBrush}"
-              ColumnDefinitions="Auto,Auto,*,Auto,Auto"
+              ColumnDefinitions="Auto,Auto,*,Auto"
               PointerPressed="OnTitleBarPointerPressed"
               DoubleTapped="OnTitleBarDoubleTapped">
           <!-- Brand Logo -->
@@ -122,8 +122,6 @@
             <MenuItem Header="_View">
               <MenuItem Header="_Reset Layout"
                         Command="{Binding ResetLayoutCommand}" />
-              <MenuItem Header="Toggle _Stats Overlay"
-                        Command="{Binding ToggleStatsOverlayCommand}" />
               <MenuItem Header="Toggle 3D _Grid"
                         Command="{Binding ToggleViewportGridCommand}" />
             </MenuItem>
@@ -141,29 +139,8 @@
                        IsHitTestVisible="False" />
           </Grid>
 
-          <!-- Connection / Engine State Pill -->
-          <Border Grid.Column="3"
-                  VerticalAlignment="Center"
-                  Margin="0,0,10,0"
-                  Padding="8,3"
-                  CornerRadius="10"
-                  Background="#17171B"
-                  BorderBrush="#272730"
-                  BorderThickness="1">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Ellipse Width="6"
-                       Height="6"
-                       Fill="{Binding ConnectionDotBrush}"
-                       VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ConnectionBadgeText}"
-                         FontSize="11"
-                         Foreground="#C8C8D2"
-                         VerticalAlignment="Center" />
-            </StackPanel>
-          </Border>
-
           <!-- Custom Window Caption Buttons -->
-          <StackPanel Grid.Column="4"
+          <StackPanel Grid.Column="3"
                       Orientation="Horizontal"
                       VerticalAlignment="Center">
             <Button Classes="caption-btn"
@@ -280,20 +257,6 @@
 
               <Border Classes="toolbar-sep" />
 
-              <!-- Stats Overlay Toggle -->
-              <ToggleButton Classes="icon-toggle"
-                            IsChecked="{Binding ViewportDocument.ShowStatsOverlay, Mode=TwoWay}"
-                            ToolTip.Tip="Toggle Viewport Telemetry Overlay">
-                <Path Data="{StaticResource IconStats}"
-                      Stroke="{Binding $parent[ToggleButton].Foreground}"
-                      StrokeThickness="1.5"
-                      StrokeLineCap="Round"
-                      StrokeJoin="Round"
-                      Width="13"
-                      Height="13"
-                      Stretch="Uniform" />
-              </ToggleButton>
-
               <!-- Reset Layout -->
               <Button Classes="icon-btn"
                       Command="{Binding ResetLayoutCommand}"
@@ -386,17 +349,6 @@
                       Orientation="Horizontal"
                       Spacing="14"
                       VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Ellipse Width="6"
-                       Height="6"
-                       Fill="{Binding ConnectionDotBrush}"
-                       VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ConnectionBadgeText}"
-                         FontSize="11"
-                         Foreground="#C8C8D2"
-                         VerticalAlignment="Center" />
-            </StackPanel>
-
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <TextBlock Text="Selected:"
                          FontSize="11"

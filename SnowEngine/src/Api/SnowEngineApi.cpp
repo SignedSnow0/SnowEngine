@@ -30,6 +30,7 @@
 #include "Core/Logger.h"
 #include "Core/Project.h"
 #include "Core/Scene.h"
+#include "Core/TransformPropagationSystem.h"
 #include "Graphics/Graphics.h"
 #include "Graphics/Material.h"
 #include "Graphics/Model.h"
@@ -1191,6 +1192,15 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_SceneGetEntities(
                 info.Id = entity.GetId();
                 info.ComponentMask = BuildComponentMask(entity);
                 info.Visible = tag.Visible ? 1u : 0u;
+                info.ParentId = SNOWENGINE_INVALID_ENTITY_ID;
+                if (entity.HasComponent<SnowEngine::RelationshipComponent>()) {
+                    const auto &parent =
+                        entity.GetComponent<SnowEngine::RelationshipComponent>()
+                            .Parent;
+                    if (parent && parent->IsValid()) {
+                        info.ParentId = parent->GetId();
+                    }
+                }
                 CopyStringToFixed(info.Tag, sizeof(info.Tag), tag.Tag);
                 items.push_back(info);
             });
@@ -1266,58 +1276,109 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntityDuplicate(
         if (res != SE_OK) {
             return res;
         }
-        SnowEngine::Entity dst = scene->CreateEntity();
 
-        if (src.HasComponent<SnowEngine::TagComponent>()) {
-            const auto &srcTag = src.GetComponent<SnowEngine::TagComponent>();
-            dst.AddComponent<SnowEngine::TagComponent>(srcTag.Tag + " Copy",
-                                                       srcTag.Visible);
-        } else {
-            dst.AddComponent<SnowEngine::TagComponent>("Entity Copy", true);
+        auto duplicateSubtree =
+            [&](auto &self, SnowEngine::Entity source,
+                SnowEngine::Entity targetParent, bool isRoot) -> SnowEngine::Entity {
+            SnowEngine::Entity dst = scene->CreateEntity();
+
+            if (source.HasComponent<SnowEngine::TagComponent>()) {
+                const auto &srcTag =
+                    source.GetComponent<SnowEngine::TagComponent>();
+                dst.AddComponent<SnowEngine::TagComponent>(
+                    isRoot ? (srcTag.Tag + " Copy") : srcTag.Tag,
+                    srcTag.Visible);
+            } else {
+                dst.AddComponent<SnowEngine::TagComponent>(
+                    isRoot ? "Entity Copy" : "Entity", true);
+            }
+
+            if (source.HasComponent<SnowEngine::TransformComponent>()) {
+                dst.AddComponent<SnowEngine::TransformComponent>(
+                    source.GetComponent<SnowEngine::TransformComponent>());
+            }
+
+            if (source.HasComponent<SnowEngine::ModelComponent>()) {
+                const auto &srcModel =
+                    source.GetComponent<SnowEngine::ModelComponent>();
+                SnowEngine::Asset<SnowEngine::Model> model = srcModel.Model;
+                if (!srcModel.MaterialOverrides.empty() && model.IsValid()) {
+                    model = SnowEngine::AssetLoader::CloneModelShell(model);
+                }
+                auto &dstModel = dst.AddComponent<SnowEngine::ModelComponent>(
+                    model, srcModel.Path);
+                dstModel.MaterialOverrides = srcModel.MaterialOverrides;
+                if (!dstModel.MaterialOverrides.empty()) {
+                    SnowEngine::Project::ApplyEntityMaterialOverrides(
+                        engine->GetProjectRoot(), dstModel);
+                }
+            }
+
+            if (engine->graphics) {
+                auto &lm = engine->graphics->GetLightManager();
+                if (source.HasComponent<SnowEngine::DirectionalLightComponent>()) {
+                    const auto &srcLight =
+                        source.GetComponent<SnowEngine::DirectionalLightComponent>();
+                    dst.AddComponent<SnowEngine::DirectionalLightComponent>(
+                        lm.AddDirectionalLight(srcLight.Light));
+                }
+                if (source.HasComponent<SnowEngine::PointLightComponent>()) {
+                    const auto &srcLight =
+                        source.GetComponent<SnowEngine::PointLightComponent>();
+                    dst.AddComponent<SnowEngine::PointLightComponent>(
+                        lm.AddPointLight(srcLight.Light));
+                }
+                if (source.HasComponent<SnowEngine::SpotLightComponent>()) {
+                    const auto &srcLight =
+                        source.GetComponent<SnowEngine::SpotLightComponent>();
+                    dst.AddComponent<SnowEngine::SpotLightComponent>(
+                        lm.AddSpotLight(srcLight.Light));
+                }
+            }
+
+            if (targetParent.IsValid()) {
+                scene->SetParent(dst, targetParent);
+            }
+
+            if (source.HasComponent<SnowEngine::RelationshipComponent>()) {
+                std::vector<SnowEngine::Entity> children;
+                const auto &rel =
+                    source.GetComponent<SnowEngine::RelationshipComponent>();
+                if (rel.FirstChild) {
+                    SnowEngine::Entity curr = *rel.FirstChild;
+                    u32 guard = 0;
+                    while (curr.IsValid() && guard++ < 65536) {
+                        children.push_back(curr);
+                        if (curr.HasComponent<SnowEngine::RelationshipComponent>()) {
+                            const auto &cRel = curr.GetComponent<
+                                SnowEngine::RelationshipComponent>();
+                            curr = cRel.NextSibling ? *cRel.NextSibling
+                                                    : SnowEngine::Entity{};
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                for (auto it = children.rbegin(); it != children.rend(); ++it) {
+                    self(self, *it, dst, false);
+                }
+            }
+
+            return dst;
+        };
+
+        SnowEngine::Entity srcParent;
+        if (src.HasComponent<SnowEngine::RelationshipComponent>()) {
+            const auto &parent =
+                src.GetComponent<SnowEngine::RelationshipComponent>().Parent;
+            if (parent && parent->IsValid()) {
+                srcParent = *parent;
+            }
         }
 
-        if (src.HasComponent<SnowEngine::TransformComponent>()) {
-            dst.AddComponent<SnowEngine::TransformComponent>(
-                src.GetComponent<SnowEngine::TransformComponent>());
-        }
-
-        if (src.HasComponent<SnowEngine::ModelComponent>()) {
-            const auto &srcModel =
-                src.GetComponent<SnowEngine::ModelComponent>();
-            SnowEngine::Asset<SnowEngine::Model> model = srcModel.Model;
-            if (!srcModel.MaterialOverrides.empty() && model.IsValid()) {
-                model = SnowEngine::AssetLoader::CloneModelShell(model);
-            }
-            auto &dstModel = dst.AddComponent<SnowEngine::ModelComponent>(
-                model, srcModel.Path);
-            dstModel.MaterialOverrides = srcModel.MaterialOverrides;
-            if (!dstModel.MaterialOverrides.empty()) {
-                SnowEngine::Project::ApplyEntityMaterialOverrides(
-                    engine->GetProjectRoot(), dstModel);
-            }
-        }
-
-        if (engine->graphics) {
-            auto &lm = engine->graphics->GetLightManager();
-            if (src.HasComponent<SnowEngine::DirectionalLightComponent>()) {
-                const auto &srcLight =
-                    src.GetComponent<SnowEngine::DirectionalLightComponent>();
-                dst.AddComponent<SnowEngine::DirectionalLightComponent>(
-                    lm.AddDirectionalLight(srcLight.Light));
-            }
-            if (src.HasComponent<SnowEngine::PointLightComponent>()) {
-                const auto &srcLight =
-                    src.GetComponent<SnowEngine::PointLightComponent>();
-                dst.AddComponent<SnowEngine::PointLightComponent>(
-                    lm.AddPointLight(srcLight.Light));
-            }
-            if (src.HasComponent<SnowEngine::SpotLightComponent>()) {
-                const auto &srcLight =
-                    src.GetComponent<SnowEngine::SpotLightComponent>();
-                dst.AddComponent<SnowEngine::SpotLightComponent>(
-                    lm.AddSpotLight(srcLight.Light));
-            }
-        }
+        SnowEngine::Entity dst =
+            duplicateSubtree(duplicateSubtree, src, srcParent, true);
+        SnowEngine::TransformPropagationSystem::Propagate(*scene);
 
         if (outNewEntityId) {
             *outNewEntityId = dst.GetId();
@@ -1365,6 +1426,34 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetVisible(
                 (visible != 0);
             entity.NotifyComponentModified<SnowEngine::TagComponent>();
         }
+        return SE_OK;
+    });
+}
+
+SNOWENGINE_API SnowEngine_Result SnowEngine_EntitySetParent(
+    SnowEngine_Engine *engine, uint32_t entityId, uint32_t parentId) {
+    return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
+        SnowEngine::Scene *scene = nullptr;
+        SnowEngine::Entity child;
+        const auto res = ResolveEntity(engine, entityId, scene, child);
+        if (res != SE_OK) {
+            return res;
+        }
+
+        if (parentId == SNOWENGINE_INVALID_ENTITY_ID) {
+            scene->Unparent(child);
+            SnowEngine::TransformPropagationSystem::Propagate(*scene);
+            return SE_OK;
+        }
+
+        SnowEngine::Entity parent = scene->GetEntity(parentId);
+        if (!parent.IsValid()) {
+            return SE_ERROR_NOT_FOUND;
+        }
+        if (!scene->SetParent(child, parent)) {
+            return SE_ERROR_INVALID_ARGUMENT;
+        }
+        SnowEngine::TransformPropagationSystem::Propagate(*scene);
         return SE_OK;
     });
 }

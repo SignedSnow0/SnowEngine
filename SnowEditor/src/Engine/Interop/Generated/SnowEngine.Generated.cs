@@ -224,7 +224,7 @@ namespace SnowEditor.Engine.Interop
         public uint Visible;
 
         [NativeTypeName("uint32_t")]
-        public uint Reserved;
+        public uint ParentId;
 
         [NativeTypeName("char[128]")]
         public _Tag_e__FixedBuffer Tag;
@@ -618,6 +618,10 @@ namespace SnowEditor.Engine.Interop
 
         [DllImport("SnowEngine", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: NativeTypeName("SnowEngine_Result")]
+        public static extern SnowEngineResult SnowEngine_EntitySetParent([NativeTypeName("SnowEngine_Engine *")] SnowEngineEngine* engine, [NativeTypeName("uint32_t")] uint entityId, [NativeTypeName("uint32_t")] uint parentId);
+
+        [DllImport("SnowEngine", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: NativeTypeName("SnowEngine_Result")]
         public static extern SnowEngineResult SnowEngine_EntityAddComponent([NativeTypeName("SnowEngine_Engine *")] SnowEngineEngine* engine, [NativeTypeName("uint32_t")] uint entityId, [NativeTypeName("uint32_t")] uint component);
 
         [DllImport("SnowEngine", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
@@ -708,8 +712,11 @@ namespace SnowEditor.Engine.Interop
         [return: NativeTypeName("SnowEngine_Result")]
         public static extern SnowEngineResult SnowEngine_GraphicsGetPerformanceStats([NativeTypeName("SnowEngine_Engine *")] SnowEngineEngine* engine, [NativeTypeName("SnowEngine_PerformanceStats *")] SnowEnginePerformanceStats* outStats);
 
-        [NativeTypeName("#define SNOWENGINE_API_VERSION 3u")]
-        public const uint SNOWENGINE_API_VERSION = 3U;
+        [NativeTypeName("#define SNOWENGINE_API_VERSION 4u")]
+        public const uint SNOWENGINE_API_VERSION = 4U;
+
+        [NativeTypeName("#define SNOWENGINE_INVALID_ENTITY_ID 0xFFFFFFFFu")]
+        public const uint SNOWENGINE_INVALID_ENTITY_ID = 0xFFFFFFFFU;
     }
 
     /// <summary>Defines the type of a member as it was used in the native signature.</summary>

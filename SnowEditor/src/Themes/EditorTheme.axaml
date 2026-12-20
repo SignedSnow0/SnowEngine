@@ -375,6 +375,30 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
+  <!-- Scene Outliner Tree Expand/Collapse Chevron Toggle -->
+  <Style Selector="ToggleButton.tree-chevron">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="ToggleButton.tree-chevron:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24FFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.tree-chevron:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ToggleButton.tree-chevron:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24FFFFFF" />
+  </Style>
+
   <!-- Compact Recessed Search Shell & Inner Input -->
   <Style Selector="Border.search-shell">
     <Setter Property="Background" Value="{StaticResource EditorInputBrush}" />

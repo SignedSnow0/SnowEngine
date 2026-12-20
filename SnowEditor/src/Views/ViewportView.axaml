@@ -12,7 +12,8 @@
     <vm:ViewportDocumentViewModel />
   </Design.DataContext>
 
-  <Grid>
+  <Grid x:Name="ViewportRootGrid"
+        DragDrop.AllowDrop="True">
     <!-- Edge-to-edge 3D Engine Surface + 3D Grid + 3D Gizmos -->
     <controls:ViewportControl x:Name="ViewportSurface"
                               FrameSource="{Binding FrameSource}"
@@ -107,94 +108,85 @@
       </StackPanel>
     </Border>
 
-    <!-- Top-Right Floating Controls + Crisp Telemetry Overlay -->
+    <!-- Top-Right Floating Controls -->
     <StackPanel HorizontalAlignment="Right"
                 VerticalAlignment="Top"
                 Margin="10"
+                Orientation="Horizontal"
                 Spacing="6">
-      <StackPanel Orientation="Horizontal"
-                  HorizontalAlignment="Right"
-                  Spacing="6">
-        <!-- Resolution Pill -->
-        <Border Padding="8,3"
-                CornerRadius="6"
-                Background="{StaticResource EditorOverlayBgBrush}"
-                BorderBrush="{StaticResource EditorOverlayBorderBrush}"
-                BorderThickness="1">
-          <TextBlock Text="{Binding ResolutionText}"
-                     FontSize="11"
-                     FontFamily="{StaticResource EditorMonoFont}"
-                     Foreground="#C4C4CE"
-                     VerticalAlignment="Center" />
-        </Border>
+      <!-- Resolution Pill -->
+      <Border Padding="8,3"
+              CornerRadius="6"
+              Background="{StaticResource EditorOverlayBgBrush}"
+              BorderBrush="{StaticResource EditorOverlayBorderBrush}"
+              BorderThickness="1">
+        <TextBlock Text="{Binding ResolutionText}"
+                   FontSize="11"
+                   FontFamily="{StaticResource EditorMonoFont}"
+                   Foreground="#C4C4CE"
+                   VerticalAlignment="Center" />
+      </Border>
 
-        <!-- Action Icons Pill -->
-        <Border Padding="3"
-                CornerRadius="6"
-                Background="{StaticResource EditorOverlayBgBrush}"
-                BorderBrush="{StaticResource EditorOverlayBorderBrush}"
-                BorderThickness="1">
-          <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Classes="overlay-btn"
-                    Command="{Binding FocusSelectedCommand}"
-                    ToolTip.Tip="Focus Selected / Reset Camera (F)">
-              <Path Data="{StaticResource IconTarget}"
-                    Stroke="{Binding $parent[Button].Foreground}"
-                    StrokeThickness="1.4"
-                    Width="13"
-                    Height="13"
-                    Stretch="Uniform" />
-            </Button>
+      <!-- Action Icons Pill -->
+      <Border Padding="3"
+              CornerRadius="6"
+              Background="{StaticResource EditorOverlayBgBrush}"
+              BorderBrush="{StaticResource EditorOverlayBorderBrush}"
+              BorderThickness="1">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Classes="overlay-btn"
+                  Command="{Binding FocusSelectedCommand}"
+                  ToolTip.Tip="Focus Selected / Reset Camera (F)">
+            <Path Data="{StaticResource IconTarget}"
+                  Stroke="{Binding $parent[Button].Foreground}"
+                  StrokeThickness="1.4"
+                  Width="13"
+                  Height="13"
+                  Stretch="Uniform" />
+          </Button>
 
-            <Button Classes="overlay-btn"
-                    Command="{Binding TogglePauseCommand}"
-                    ToolTip.Tip="{Binding PauseButtonText}">
-              <Grid>
-                <Path Data="{StaticResource IconPlay}"
-                      Fill="{StaticResource EditorSuccessBrush}"
-                      Width="11"
-                      Height="11"
-                      Stretch="Uniform"
-                      IsVisible="{Binding IsPaused}" />
-                <Path Data="{StaticResource IconPause}"
-                      Fill="#D8D8E2"
-                      Width="10"
-                      Height="10"
-                      Stretch="Uniform"
-                      IsVisible="{Binding !IsPaused}" />
-              </Grid>
-            </Button>
-
-            <ToggleButton Classes="overlay-toggle"
-                          IsChecked="{Binding ShowStatsOverlay, Mode=TwoWay}"
-                          ToolTip.Tip="Toggle FPS / Frame Time HUD">
-              <Path Data="{StaticResource IconEye}"
-                    Stroke="{Binding $parent[ToggleButton].Foreground}"
-                    StrokeThickness="1.5"
-                    StrokeLineCap="Round"
-                    StrokeJoin="Round"
-                    Width="14"
-                    Height="14"
-                    Stretch="Uniform" />
-            </ToggleButton>
-          </StackPanel>
-        </Border>
-      </StackPanel>
-
-      <!-- Minimal Monospace Telemetry Readout -->
-      <Border HorizontalAlignment="Right"
-              Padding="7,3"
-              CornerRadius="4"
-              Background="#80101014"
-              IsHitTestVisible="False"
-              IsVisible="{Binding ShowStatsOverlay}">
-        <TextBlock Text="{Binding TelemetryCompactText}"
-                   FontSize="11.5"
-                   FontWeight="Medium"
-                   Foreground="#ECECF2"
-                   FontFamily="{StaticResource EditorMonoFont}" />
+          <Button Classes="overlay-btn"
+                  Command="{Binding TogglePauseCommand}"
+                  ToolTip.Tip="{Binding PauseButtonText}">
+            <Grid>
+              <Path Data="{StaticResource IconPlay}"
+                    Fill="{StaticResource EditorSuccessBrush}"
+                    Width="11"
+                    Height="11"
+                    Stretch="Uniform"
+                    IsVisible="{Binding IsPaused}" />
+              <Path Data="{StaticResource IconPause}"
+                    Fill="#D8D8E2"
+                    Width="10"
+                    Height="10"
+                    Stretch="Uniform"
+                    IsVisible="{Binding !IsPaused}" />
+            </Grid>
+          </Button>
+        </StackPanel>
       </Border>
     </StackPanel>
+
+    <!-- Model Asset Drag-and-Drop Overlay -->
+    <Border BorderBrush="#3B82F6"
+            BorderThickness="2"
+            Background="#1A2563EB"
+            IsHitTestVisible="False"
+            IsVisible="{Binding IsModelDragOver}">
+      <Border HorizontalAlignment="Center"
+              VerticalAlignment="Bottom"
+              Margin="16"
+              Padding="12,6"
+              CornerRadius="6"
+              Background="#E6141824"
+              BorderBrush="#60A5FA"
+              BorderThickness="1">
+        <TextBlock Text="{Binding DragOverBannerText}"
+                   FontSize="12"
+                   FontWeight="Medium"
+                   Foreground="#E8F0FF" />
+      </Border>
+    </Border>
 
     <!-- Bottom-Center Error Banner -->
     <Border HorizontalAlignment="Center"

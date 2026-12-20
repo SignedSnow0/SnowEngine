@@ -21,7 +21,8 @@
 #define SNOWENGINE_API SNOWENGINE_EXTERN_C __attribute__((visibility("default")))
 #endif
 
-#define SNOWENGINE_API_VERSION 3u
+#define SNOWENGINE_API_VERSION 4u
+#define SNOWENGINE_INVALID_ENTITY_ID 0xFFFFFFFFu
 
 typedef enum SnowEngine_Result {
     SE_OK = 0,
@@ -138,7 +139,7 @@ typedef struct SnowEngine_EntityInfo {
     uint32_t Id;
     uint32_t ComponentMask; /* SnowEngine_Component */
     uint32_t Visible;       /* SnowEngine_Visibility */
-    uint32_t Reserved;
+    uint32_t ParentId;      /* SNOWENGINE_INVALID_ENTITY_ID if root entity */
     char Tag[128];
 } SnowEngine_EntityInfo;
 
@@ -351,6 +352,11 @@ SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetTag(
 
 SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetVisible(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t visibility);
+
+/* Sets parentId as the parent of entityId, or unparents entityId when
+   parentId == SNOWENGINE_INVALID_ENTITY_ID. */
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntitySetParent(
+    SnowEngine_Engine *engine, uint32_t entityId, uint32_t parentId);
 
 SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_EntityAddComponent(
     SnowEngine_Engine *engine, uint32_t entityId, uint32_t component);

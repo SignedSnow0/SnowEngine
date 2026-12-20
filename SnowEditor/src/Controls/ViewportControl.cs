@@ -24,7 +24,7 @@ public sealed class ViewportControl : Control
         AvaloniaProperty.Register<ViewportControl, ViewportGizmoMode>(nameof(GizmoMode), ViewportGizmoMode.Select);
 
     public static readonly StyledProperty<bool> ShowGridProperty =
-        AvaloniaProperty.Register<ViewportControl, bool>(nameof(ShowGrid), true);
+        AvaloniaProperty.Register<ViewportControl, bool>(nameof(ShowGrid), false);
 
     public static readonly StyledProperty<bool> HasSelectedTransformProperty =
         AvaloniaProperty.Register<ViewportControl, bool>(nameof(HasSelectedTransform), false);

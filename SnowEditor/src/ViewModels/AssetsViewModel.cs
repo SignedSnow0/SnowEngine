@@ -318,28 +318,9 @@ public sealed partial class AssetsViewModel : Tool
 
     public void OpenEntry(AssetEntryItem? entry)
     {
-        if (entry is null)
+        if (entry is { IsDirectory: true } && Directory.Exists(entry.FullPath))
         {
-            return;
-        }
-
-        if (entry.IsDirectory)
-        {
-            if (Directory.Exists(entry.FullPath))
-            {
-                NavigateTo(entry.FullPath);
-            }
-
-            return;
-        }
-
-        if (entry.IsModelManifest)
-        {
-            SpawnModelRequested?.Invoke(entry.FullPath);
-        }
-        else if (entry.IsMaterial)
-        {
-            InspectMaterialRequested?.Invoke(entry.FullPath);
+            NavigateTo(entry.FullPath);
         }
     }
 

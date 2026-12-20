@@ -11,6 +11,7 @@ namespace SnowEditor.Engine.Interop;
 internal static unsafe partial class SnowEngineApi
 {
     public const uint ApiVersion = SnowEngineNative.SNOWENGINE_API_VERSION;
+    public const uint InvalidEntityId = SnowEngineNative.SNOWENGINE_INVALID_ENTITY_ID;
 
     private static SnowEngineEngine* Native(IntPtr engine) => (SnowEngineEngine*)engine;
 
@@ -255,6 +256,12 @@ internal static unsafe partial class SnowEngineApi
         uint entityId,
         SnowEngineVisibility visibility) =>
         SnowEngineNative.SnowEngine_EntitySetVisible(Native(engine), entityId, (uint)visibility);
+
+    public static SnowEngineResult EntitySetParent(
+        IntPtr engine,
+        uint entityId,
+        uint parentId) =>
+        SnowEngineNative.SnowEngine_EntitySetParent(Native(engine), entityId, parentId);
 
     public static SnowEngineResult EntityAddComponent(
         IntPtr engine,

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using SnowEditor.Engine;
 using SnowEditor.ViewModels;
 
@@ -20,6 +21,13 @@ public partial class ViewportView : UserControl
             ViewportSurface.GizmoModeChangeRequested += OnGizmoModeChange;
             ViewportSurface.GizmoTransformChanged += OnGizmoTransformChanged;
         }
+
+        if (ViewportRootGrid is not null)
+        {
+            ViewportRootGrid.AddHandler(DragDrop.DragOverEvent, OnDragOver);
+            ViewportRootGrid.AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
+            ViewportRootGrid.AddHandler(DragDrop.DropEvent, OnDrop);
+        }
     }
 
     private ViewportDocumentViewModel? ViewModel => DataContext as ViewportDocumentViewModel;
@@ -31,4 +39,34 @@ public partial class ViewportView : UserControl
     private void OnDeleteSelected() => ViewModel?.HandleDeleteRequested();
     private void OnGizmoModeChange(ViewportGizmoMode mode) => ViewModel?.SetGizmoMode(mode);
     private void OnGizmoTransformChanged(TransformDto tf) => ViewModel?.HandleGizmoTransformChanged(tf);
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        if (EditorDragDrop.TryGetModelManifestPath(e.DataTransfer, out var manifestPath))
+        {
+            e.DragEffects = DragDropEffects.Copy;
+            ViewModel?.SetModelDragOver(true, Path.GetFileName(manifestPath));
+            e.Handled = true;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.None;
+        ViewModel?.SetModelDragOver(false, null);
+    }
+
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        ViewModel?.SetModelDragOver(false, null);
+    }
+
+    private void OnDrop(object? sender, DragEventArgs e)
+    {
+        ViewModel?.SetModelDragOver(false, null);
+
+        if (EditorDragDrop.TryGetModelManifestPath(e.DataTransfer, out var manifestPath))
+        {
+            e.Handled = true;
+            ViewModel?.HandleModelAssetDropped(manifestPath);
+        }
+    }
 }

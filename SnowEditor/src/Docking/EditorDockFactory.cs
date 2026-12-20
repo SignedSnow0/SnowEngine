@@ -41,75 +41,65 @@ public sealed class EditorDockFactory : Factory
         {
             Id = "SceneOutlinerDock",
             Title = "Scene Outliner",
-            Proportion = 0.56,
+            Proportion = 0.36,
             Alignment = Alignment.Left,
             VisibleDockables = CreateList<IDockable>(_sceneHierarchy),
             ActiveDockable = _sceneHierarchy
         };
 
-        var assetBrowserDock = new ToolDock
+        var propertiesDock = new ToolDock
         {
-            Id = "AssetBrowserDock",
-            Title = "Asset Browser",
-            Proportion = 0.44,
-            Alignment = Alignment.Bottom,
-            VisibleDockables = CreateList<IDockable>(_assets),
-            ActiveDockable = _assets
+            Id = "PropertiesDock",
+            Title = "Properties",
+            Proportion = 0.64,
+            Alignment = Alignment.Left,
+            VisibleDockables = CreateList<IDockable>(_inspector, _renderSettings),
+            ActiveDockable = _inspector
         };
 
         var leftColumn = new ProportionalDock
         {
             Id = "LeftColumn",
-            Proportion = 0.20,
+            Proportion = 0.27,
             Orientation = Orientation.Vertical,
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(
                 sceneOutlinerDock,
                 new ProportionalDockSplitter(),
-                assetBrowserDock)
+                propertiesDock)
         };
 
         var viewportDocumentDock = new DocumentDock
         {
             Id = "ViewportDocumentDock",
             Title = "Viewport",
-            Proportion = 0.76,
+            Proportion = 0.66,
             CanCreateDocument = false,
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(_viewportDocument),
             ActiveDockable = _viewportDocument
         };
 
-        var outputDock = new ToolDock
+        var bottomDock = new ToolDock
         {
-            Id = "OutputDock",
-            Title = "Output Log",
-            Proportion = 0.24,
+            Id = "BottomDock",
+            Title = "Asset Browser",
+            Proportion = 0.34,
             Alignment = Alignment.Bottom,
-            VisibleDockables = CreateList<IDockable>(_output, _performance),
-            ActiveDockable = _output
+            VisibleDockables = CreateList<IDockable>(_output, _performance, _assets),
+            ActiveDockable = _assets
         };
 
-        var centerColumn = new ProportionalDock
+        var rightColumn = new ProportionalDock
         {
-            Id = "CenterColumn",
-            Proportion = 0.56,
+            Id = "RightColumn",
+            Proportion = 0.73,
             Orientation = Orientation.Vertical,
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(
                 viewportDocumentDock,
                 new ProportionalDockSplitter(),
-                outputDock)
-        };
-
-        var rightColumn = new ToolDock
-        {
-            Id = "RightToolDock",
-            Title = "Properties",
-            Proportion = 0.24,
-            Alignment = Alignment.Right,
-            VisibleDockables = CreateList<IDockable>(_inspector, _renderSettings),
-            ActiveDockable = _inspector
+                bottomDock)
         };
 
         var mainLayout = new ProportionalDock
@@ -119,8 +109,6 @@ public sealed class EditorDockFactory : Factory
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(
                 leftColumn,
-                new ProportionalDockSplitter(),
-                centerColumn,
                 new ProportionalDockSplitter(),
                 rightColumn)
         };

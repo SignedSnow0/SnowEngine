@@ -1,22 +1,26 @@
 # Scene & Inspector
 
-Entity management and component/material authoring are split between the **Scene Outliner** (top-left) and **Properties** inspector (right).
+Entity management and component/material authoring are split between the **Scene Outliner** (top-left) and **Properties** inspector (bottom-left, tabbed with **Render Settings**).
 
 ## Scene Outliner
 
-The **Scene Outliner** displays the active scene root (with entity count badge) and all entities in the scene:
+The **Scene Outliner** displays the active scene root (with entity count badge) and the parent-child hierarchy of all entities in the scene:
 
-- **Search & Filter**: Filter entities in real time by name or type (`DirectionalLight`, `PointLight`, `SpotLight`, `Model`, `Entity`, `Empty`).
+- **Entity Hierarchy**: Child entities are indented beneath their parent with expand/collapse chevrons (collapsed state is preserved across refreshes).
+  - **Drag-and-Drop Reparenting**: Drag any entity onto another entity to make it a child (cycles are rejected automatically), or drag it onto the scene root / empty space to unparent it.
+  - **Drag-and-Drop Models**: Drag a `*.model.yaml` asset from the **Asset Browser** onto an entity in the Scene Outliner (or onto empty space while an entity is selected) to create a sub-entity under that parent, or onto the scene root to add it at the top level.
+- **Search & Filter**: Filter entities in real time by name or type (`DirectionalLight`, `PointLight`, `SpotLight`, `Model`, `Entity`, `Empty`), keeping parent ancestors visible for context.
 - **Visibility Toggle**: Click the eye icon on any entity row to hide or show it in `GpuScene` immediately.
 - **Create Entities**: Use the `+` toolbar button, **Scene** menu, or right-click context menu to spawn:
   - **Empty Entity** (`Tag` + `Transform`)
   - **Model Entity...** (picks a `*.model.yaml` manifest)
+  - **Create Child** (**Empty Child Entity** or **Model Child Entity...** under the selected entity)
   - **Directional Light**, **Point Light**, or **Spot Light**
-- **Context Menu Actions**: Add components (`Transform`, `Model...`, lights), **Duplicate Entity**, or **Delete Entity**.
+- **Context Menu Actions**: Add components (`Transform`, `Model...`, lights), **Unparent**, **Duplicate Entity** (preserves parent and clones child subtrees), or **Delete Entity** (destroys the entity and its children).
 
 ## Properties (Inspector)
 
-The **Properties** panel operates in two modes: inspecting the selected **Scene Entity**, or inspecting a **Standalone Material Asset** (`.material.yaml` / `.instance.yaml`) opened by double-clicking it in the **Asset Browser**.
+The **Properties** panel operates in two modes: inspecting the selected **Scene Entity**, or inspecting a **Standalone Material Asset** (`.material.yaml` / `.instance.yaml`) opened via **Edit Material in Properties** in the **Asset Browser** context menu.
 
 ### `FloatDragBox` Numeric Scrubbing
 

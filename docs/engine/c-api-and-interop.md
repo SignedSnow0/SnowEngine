@@ -4,7 +4,7 @@
 
 ## Public C ABI Design (`SnowEngine.h`)
 
-- **Strict Version Gate**: `SNOWENGINE_API_VERSION = 3u`. `SnowEngine_EngineCreate` validates `config->ApiVersion` and returns `SE_ERROR_UNSUPPORTED` on mismatch.
+- **Strict Version Gate**: `SNOWENGINE_API_VERSION = 4u`. `SnowEngine_EngineCreate` validates `config->ApiVersion` and returns `SE_ERROR_UNSUPPORTED` on mismatch.
 - **Opaque Handle & Process Singleton**: `SnowEngine_Engine*` hides all C++ state behind an opaque pointer. Creation is serialized by a process-wide mutex/atomic guard enforcing a single live engine instance per process (`SE_ERROR_ALREADY_EXISTS` on duplicate creation).
 - **Exception Boundary**: Every post-creation entrypoint runs inside `GuardApi(...) noexcept`, catching C++ exceptions into `SnowEngine_Result` (`SE_ERROR_OUT_OF_MEMORY`, `SE_ERROR_INTERNAL`, etc.) and storing human-readable diagnostics retrieved via `SnowEngine_GetLastError` (which intentionally bypasses `GuardApi` so size queries never clobber the message).
 - **Conventions**:
@@ -19,7 +19,7 @@
 | **Lifecycle & Frame Loop** | `EngineCreate`, `EngineDestroy`, `SetViewport`, `Step`, `TryAcquireFrame`, `ReleaseFrame`, `SetLogCallback`, `GetLastError` |
 | **Projects & Multi-Scene** | `ProjectCreate`, `ProjectLoad`, `ProjectSave`, `ProjectClose`, `ProjectGetInfo`, `SceneGetInfo`, `SceneCreate`, `SceneSetActive`, `SceneRename`, `SceneDelete` |
 | **Editor Camera** | `CameraGetState`, `CameraSetState`, `CameraOrbit`, `CameraPan`, `CameraZoom`, `CameraFocus`, `CameraGetMatrices` |
-| **Entities & Components** | `SceneGetEntities`, `EntityCreate`, `EntityDestroy`, `EntityDuplicate`, `EntitySetTag`, `EntitySetVisible`, `EntityAddComponent`, `EntityRemoveComponent`, `EntityGetTransform`/`SetTransform`, `EntityGetLight`/`SetLight` |
+| **Entities & Components** | `SceneGetEntities` *(includes `ParentId` / `SNOWENGINE_INVALID_ENTITY_ID`)*, `EntityCreate`, `EntityDestroy`, `EntityDuplicate`, `EntitySetTag`, `EntitySetVisible`, `EntitySetParent`, `EntityAddComponent`, `EntityRemoveComponent`, `EntityGetTransform`/`SetTransform`, `EntityGetLight`/`SetLight` |
 | **Models & Materials** | `EntityGetModelPath`/`SetModel`, `EntityGetMaterialSlots`, `EntitySetMaterialSettings`/`Texture`, `EntityCreateMaterialInstance`, `EntityAssignMaterial`, `MaterialGetManifestInfo`/`SetManifestSettings`/`SetManifestTexture` |
 | **Assets & Telemetry** | `AssetImportModel`, `AssetReimportModel`, `GraphicsGetSettings`/`SetSettings`, `GraphicsGetPerformanceStats` |
 

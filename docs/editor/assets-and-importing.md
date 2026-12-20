@@ -1,6 +1,6 @@
 # Assets & Importing
 
-The **Asset Browser** (bottom-left) lets you browse project and engine files, import raw 3D models into SnowEngine's manifest format, spawn models into the active scene, and open materials for editing.
+The **Asset Browser** (bottom-right, tabbed with **Output Log** and **Performance**) lets you browse project and engine files, import raw 3D models into SnowEngine's manifest format, drag and drop models into the active scene, and open materials for editing.
 
 ## Layout & Asset Scopes
 
@@ -29,7 +29,7 @@ Because SnowEngine loads project entities strictly through `.model.yaml` manifes
 
 ## Common Asset Actions
 
-- **Double-Click a Folder**: Navigates into that directory.
-- **Double-Click `*.model.yaml`**: Spawns a new model entity directly in the active scene.
-- **Double-Click `*.material.yaml` or `*.instance.yaml`**: Opens the standalone material editor in the **Properties** panel.
+- **Drag `*.model.yaml` into Viewport**: Creates a new root entity with that model in the active scene.
+- **Drag `*.model.yaml` into Scene Outliner**: Creates a sub-entity with that model parented to the hovered entity (or the currently selected entity when dropped on empty space, or at root when dropped on the scene root).
+- **Double-Click a Folder**: Navigates into that directory (asset files do not trigger actions on double-click).
 - **Right-Click Context Menu**: **Add Model to Scene**, **Reimport Model**, **Import Source Model into Project**, **Edit Material in Properties**, and **Reveal in Explorer** (Windows).
