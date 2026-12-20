@@ -1,0 +1,539 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dock="using:Dock.Avalonia.Controls">
+  <Styles.Resources>
+    <!-- Core Neutral Obsidian-Charcoal Palette -->
+    <Color x:Key="EditorChromeColor">#111113</Color>
+    <Color x:Key="EditorToolbarColor">#161618</Color>
+    <Color x:Key="EditorPanelColor">#1A1A1D</Color>
+    <Color x:Key="EditorPanelAltColor">#141417</Color>
+    <Color x:Key="EditorInputColor">#121215</Color>
+    <Color x:Key="EditorElevatedColor">#222227</Color>
+    <Color x:Key="EditorHoverColor">#2A2A31</Color>
+    <Color x:Key="EditorPressedColor">#32323B</Color>
+
+    <Color x:Key="EditorBorderSubtleColor">#222227</Color>
+    <Color x:Key="EditorBorderColor">#2B2B32</Color>
+    <Color x:Key="EditorBorderStrongColor">#3B3B46</Color>
+    <Color x:Key="EditorSplitterColor">#0D0D10</Color>
+
+    <Color x:Key="EditorTextPrimaryColor">#E4E4E8</Color>
+    <Color x:Key="EditorTextSecondaryColor">#9A9AA4</Color>
+    <Color x:Key="EditorTextMutedColor">#676772</Color>
+
+    <Color x:Key="EditorAccentColor">#2563EB</Color>
+    <Color x:Key="EditorAccentHoverColor">#3B82F6</Color>
+    <Color x:Key="EditorSelectionColor">#1C375B</Color>
+    <Color x:Key="EditorSelectionBorderColor">#2F62A4</Color>
+
+    <Color x:Key="EditorSuccessColor">#22C55E</Color>
+    <Color x:Key="EditorWarningColor">#EAB308</Color>
+    <Color x:Key="EditorDangerColor">#EF4444</Color>
+    <Color x:Key="EditorFolderColor">#D4A138</Color>
+
+    <Color x:Key="EditorAxisXColor">#D94A4A</Color>
+    <Color x:Key="EditorAxisYColor">#3BB25B</Color>
+    <Color x:Key="EditorAxisZColor">#3B82F6</Color>
+
+    <!-- Named Editor Brushes -->
+    <SolidColorBrush x:Key="EditorChromeBrush" Color="{StaticResource EditorChromeColor}" />
+    <SolidColorBrush x:Key="EditorToolbarBrush" Color="{StaticResource EditorToolbarColor}" />
+    <SolidColorBrush x:Key="EditorPanelBrush" Color="{StaticResource EditorPanelColor}" />
+    <SolidColorBrush x:Key="EditorPanelAltBrush" Color="{StaticResource EditorPanelAltColor}" />
+    <SolidColorBrush x:Key="EditorInputBrush" Color="{StaticResource EditorInputColor}" />
+    <SolidColorBrush x:Key="EditorElevatedBrush" Color="{StaticResource EditorElevatedColor}" />
+    <SolidColorBrush x:Key="EditorHoverBrush" Color="{StaticResource EditorHoverColor}" />
+    <SolidColorBrush x:Key="EditorPressedBrush" Color="{StaticResource EditorPressedColor}" />
+
+    <SolidColorBrush x:Key="EditorBorderSubtleBrush" Color="{StaticResource EditorBorderSubtleColor}" />
+    <SolidColorBrush x:Key="EditorBorderBrush" Color="{StaticResource EditorBorderColor}" />
+    <SolidColorBrush x:Key="EditorBorderStrongBrush" Color="{StaticResource EditorBorderStrongColor}" />
+    <SolidColorBrush x:Key="EditorSplitterBrush" Color="{StaticResource EditorSplitterColor}" />
+
+    <SolidColorBrush x:Key="EditorTextPrimaryBrush" Color="{StaticResource EditorTextPrimaryColor}" />
+    <SolidColorBrush x:Key="EditorTextSecondaryBrush" Color="{StaticResource EditorTextSecondaryColor}" />
+    <SolidColorBrush x:Key="EditorTextMutedBrush" Color="{StaticResource EditorTextMutedColor}" />
+
+    <SolidColorBrush x:Key="EditorAccentBrush" Color="{StaticResource EditorAccentColor}" />
+    <SolidColorBrush x:Key="EditorAccentHoverBrush" Color="{StaticResource EditorAccentHoverColor}" />
+    <SolidColorBrush x:Key="EditorSelectionBrush" Color="{StaticResource EditorSelectionColor}" />
+    <SolidColorBrush x:Key="EditorSelectionBorderBrush" Color="{StaticResource EditorSelectionBorderColor}" />
+
+    <SolidColorBrush x:Key="EditorSuccessBrush" Color="{StaticResource EditorSuccessColor}" />
+    <SolidColorBrush x:Key="EditorWarningBrush" Color="{StaticResource EditorWarningColor}" />
+    <SolidColorBrush x:Key="EditorDangerBrush" Color="{StaticResource EditorDangerColor}" />
+    <SolidColorBrush x:Key="EditorFolderBrush" Color="{StaticResource EditorFolderColor}" />
+
+    <SolidColorBrush x:Key="EditorAxisXBrush" Color="{StaticResource EditorAxisXColor}" />
+    <SolidColorBrush x:Key="EditorAxisYBrush" Color="{StaticResource EditorAxisYColor}" />
+    <SolidColorBrush x:Key="EditorAxisZBrush" Color="{StaticResource EditorAxisZColor}" />
+
+    <SolidColorBrush x:Key="EditorOverlayBgBrush" Color="#DC141418" />
+    <SolidColorBrush x:Key="EditorOverlayBorderBrush" Color="#30FFFFFF" />
+
+    <!-- Monospace Font Family -->
+    <FontFamily x:Key="EditorMonoFont">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+
+    <!-- Avalonia Fluent Dark Overrides -->
+    <SolidColorBrush x:Key="SystemControlBackgroundAltHighBrush" Color="#111113" />
+    <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="#161618" />
+    <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumBrush" Color="#1A1A1D" />
+    <SolidColorBrush x:Key="SystemControlPageBackgroundChromeLowBrush" Color="#1A1A1D" />
+    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#2563EB" />
+
+    <SolidColorBrush x:Key="TextControlBackground" Color="#121215" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#151519" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#121215" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2B2B32" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#3C3C46" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#2563EB" />
+    <SolidColorBrush x:Key="TextControlForeground" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#676772" />
+
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#18181C" />
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#2E2E36" />
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#2563EB" />
+    <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#D8D8DF" />
+    <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundPointerOver" Color="#2563EB" />
+
+    <SolidColorBrush x:Key="ToolTipBackground" Color="#18181C" />
+    <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#303039" />
+    <SolidColorBrush x:Key="ToolTipForeground" Color="#E4E4E8" />
+
+    <!-- Dock.Avalonia Fluent Theme Overrides -->
+    <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="#111113" />
+    <SolidColorBrush x:Key="DockSurfaceSidebarBrush" Color="#1A1A1D" />
+    <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="#1A1A1D" />
+    <SolidColorBrush x:Key="DockSurfaceEditorBrush" Color="#101012" />
+    <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="#161618" />
+    <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="#19191D" />
+
+    <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="#1A1A1D" />
+    <SolidColorBrush x:Key="DockThemeControlBackgroundBrush" Color="#161618" />
+    <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="#26262C" />
+    <SolidColorBrush x:Key="DockThemeForegroundBrush" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="DockThemeAccentBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="DockApplicationAccentBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="DockApplicationAccentForegroundBrush" Color="#FFFFFF" />
+
+    <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#232329" />
+    <SolidColorBrush x:Key="DockBorderStrongBrush" Color="#2C2C34" />
+    <SolidColorBrush x:Key="DockSeparatorBrush" Color="#232329" />
+
+    <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="#0D0D10" />
+    <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="DockSplitterDragBrush" Color="#3B82F6" />
+
+    <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="#141417" />
+    <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#1A1A1D" />
+    <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="#222228" />
+    <SolidColorBrush x:Key="DockTabForegroundBrush" Color="#8E8E98" />
+    <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="DockTabSelectedForegroundBrush" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="DockTabCloseHoverBackgroundBrush" Color="#2F2F38" />
+
+    <SolidColorBrush x:Key="DockDocumentTabStripBackgroundBrush" Color="#141417" />
+    <SolidColorBrush x:Key="DockDocumentTabSelectedForegroundBrush" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="DockDocumentTabPointerOverForegroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="#232329" />
+    <Thickness x:Key="DockDocumentContentBorderThickness">0</Thickness>
+
+    <SolidColorBrush x:Key="DockChromeGripBrush" Color="#2F2F38" />
+    <SolidColorBrush x:Key="DockToolChromeIconBrush" Color="#8E8E98" />
+    <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="#8E8E98" />
+    <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="#282830" />
+    <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#32323C" />
+    <SolidColorBrush x:Key="DockChromeButtonDangerHoverBrush" Color="#C42B1C" />
+
+    <SolidColorBrush x:Key="DockWindowChromeBackgroundBrush" Color="#141417" />
+    <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="#2C2C34" />
+    <SolidColorBrush x:Key="DockWindowChromeForegroundBrush" Color="#E4E4E8" />
+    <SolidColorBrush x:Key="DockWindowChromeTitleBarBackgroundBrush" Color="#111113" />
+    <SolidColorBrush x:Key="DockTargetIndicatorBrush" Color="#662563EB" />
+
+    <x:Double x:Key="DockHeaderHeight">26</x:Double>
+    <x:Double x:Key="DockTabHeight">26</x:Double>
+    <x:Double x:Key="DockToolTabItemMinHeight">24</x:Double>
+    <x:Double x:Key="DockDocumentTabStripMinHeight">24</x:Double>
+    <x:Double x:Key="DockDocumentTabItemMinHeight">24</x:Double>
+    <x:Double x:Key="DockCornerRadius">0</x:Double>
+    <CornerRadius x:Key="DockDocumentTabItemCornerRadius">0</CornerRadius>
+    <Thickness x:Key="DockToolTabItemPadding">10,3</Thickness>
+    <Thickness x:Key="DockToolTabItemSelectedPadding">10,3</Thickness>
+    <Thickness x:Key="DockDocumentTabItemPadding">10,3</Thickness>
+    <x:Double x:Key="DockToolChromeDividerThickness">1</x:Double>
+  </Styles.Resources>
+
+  <!-- Base Window Styling -->
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{StaticResource EditorChromeBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource EditorTextPrimaryBrush}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- Compact Top Menu Styling -->
+  <Style Selector="Menu.editor-menu">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Menu.editor-menu > MenuItem">
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="#C8C8D0" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+
+  <Style Selector="Menu.editor-menu > MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource EditorHoverBrush}" />
+  </Style>
+
+  <Style Selector="Menu.editor-menu > MenuItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{StaticResource EditorElevatedBrush}" />
+  </Style>
+
+  <!-- Custom Window Caption Buttons -->
+  <Style Selector="Button.caption-btn">
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Foreground" Value="#9A9AA4" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.caption-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24242A" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="Button.caption-btn.close:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#C42B1C" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Flat Editor Icon Button -->
+  <Style Selector="Button.icon-btn">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="#A8A8B2" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="Button.icon-btn:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorPressedBrush}" />
+  </Style>
+
+  <!-- Flat Editor Icon ToggleButton -->
+  <Style Selector="ToggleButton.icon-toggle">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="#A8A8B2" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="ToggleButton.icon-toggle:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.icon-toggle:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorAccentBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.icon-toggle:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorAccentHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Viewport Floating Pill Icon Button & Toggle -->
+  <Style Selector="Button.overlay-btn">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="#C8C8D2" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.overlay-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2EFFFFFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.overlay-toggle">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="#B8B8C4" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="ToggleButton.overlay-toggle:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2EFFFFFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.overlay-toggle:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorAccentBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Output Log Filter Pill Toggle -->
+  <Style Selector="ToggleButton.filter-pill">
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="Background" Value="#1B1B20" />
+    <Setter Property="BorderBrush" Value="#2A2A32" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="#8E8E98" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+
+  <Style Selector="ToggleButton.filter-pill:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24242B" />
+    <Setter Property="BorderBrush" Value="#3A3A46" />
+    <Setter Property="Foreground" Value="#E4E4E8" />
+  </Style>
+
+  <Style Selector="ToggleButton.filter-pill:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24242B" />
+    <Setter Property="BorderBrush" Value="#3E3E4B" />
+    <Setter Property="Foreground" Value="#E4E4E8" />
+  </Style>
+
+  <!-- Segmented Pill Toggle (e.g. Properties Mode selector) -->
+  <Style Selector="ToggleButton.segment-btn">
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Background" Value="#141418" />
+    <Setter Property="BorderBrush" Value="#2A2A32" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Foreground" Value="#9A9AA4" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+
+  <Style Selector="ToggleButton.segment-btn:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource EditorAccentHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Scene Outliner Visibility Eye Toggle -->
+  <Style Selector="ToggleButton.eye-toggle">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Opacity" Value="0.28" />
+  </Style>
+
+  <Style Selector="ToggleButton.eye-toggle:checked">
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+
+  <Style Selector="ToggleButton.eye-toggle:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2AFFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.eye-toggle:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Scene Outliner Tree Expand/Collapse Chevron Toggle -->
+  <Style Selector="ToggleButton.tree-chevron">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="ToggleButton.tree-chevron:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24FFFFFF" />
+  </Style>
+
+  <Style Selector="ToggleButton.tree-chevron:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ToggleButton.tree-chevron:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#24FFFFFF" />
+  </Style>
+
+  <!-- Compact Recessed Search Shell & Inner Input -->
+  <Style Selector="Border.search-shell">
+    <Setter Property="Background" Value="{StaticResource EditorInputBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource EditorBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+
+  <Style Selector="Border.search-shell:pointerover">
+    <Setter Property="BorderBrush" Value="{StaticResource EditorBorderStrongBrush}" />
+  </Style>
+
+  <Style Selector="Border.search-shell:focus-within">
+    <Setter Property="BorderBrush" Value="{StaticResource EditorAccentBrush}" />
+  </Style>
+
+  <Style Selector="TextBox.search-inner">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBox.search-inner /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="TextBox.search-inner:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="TextBox.search-inner:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <!-- Property Value TextBox -->
+  <Style Selector="TextBox.prop-input">
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="6,2,6,2" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Background" Value="{StaticResource EditorInputBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource EditorBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Editor ListBox / Compact Tree-Style Rows -->
+  <Style Selector="ListBox.editor-list">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="ListBox.editor-list > ListBoxItem">
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="MinHeight" Value="23" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="#D4D4DC" />
+  </Style>
+
+  <Style Selector="ListBox.editor-list > ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#23232A" />
+  </Style>
+
+  <Style Selector="ListBox.editor-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource EditorSelectionBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="ListBox.editor-list > ListBoxItem:selected:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#22426C" />
+  </Style>
+
+  <!-- Flat Property Section Expander -->
+  <Style Selector="Expander.prop-section">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+
+  <Style Selector="Expander.prop-section /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Background" Value="#1E1E23" />
+    <Setter Property="BorderBrush" Value="{StaticResource EditorBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,1" />
+    <Setter Property="MinHeight" Value="25" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+
+  <Style Selector="Expander.prop-section /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+    <Setter Property="Background" Value="#25252C" />
+  </Style>
+
+  <Style Selector="Expander.prop-section /template/ Border#ExpanderContent">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+
+  <!-- Toolbar Vertical Divider -->
+  <Style Selector="Border.toolbar-sep">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Background" Value="#2B2B33" />
+    <Setter Property="Margin" Value="5,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Subtle ScrollBar Sizing -->
+  <Style Selector="ScrollBar">
+    <Setter Property="AllowAutoHide" Value="True" />
+  </Style>
+
+  <!-- Crisp Dock.Avalonia Fine-Tuning -->
+  <Style Selector="dock|ToolChromeControl">
+    <Setter Property="Background" Value="{StaticResource EditorPanelBrush}" />
+  </Style>
+
+  <Style Selector="dock|DocumentControl">
+    <Setter Property="Background" Value="#101012" />
+  </Style>
+
+  <!-- Hide the single-document tab strip above the Viewport when empty/unneeded is handled cleanly;
+       keep DocumentTabStrip ultra-slim and dark when visible -->
+  <Style Selector="dock|DocumentTabStrip">
+    <Setter Property="Background" Value="#141417" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+</Styles>

@@ -27,7 +27,6 @@ struct MeshDrawInstance {
     uint MeshletCount;
     uint MaterialIndex;
     uint MeshIndex;
-    uint _padding;
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer GpuEntities {
@@ -60,7 +59,6 @@ layout(set = 0, binding = 4) uniform GpuCullCamera {
     uint EntityCount;
     uint HzbMipCount;
     uint EnableOcclusion;
-    uint _padding;
 } uCamera;
 
 layout(set = 0, binding = 5) uniform sampler2D uHzb;
@@ -92,7 +90,8 @@ bool IsSphereOccluded(vec3 center, float radius) {
     vec4 viewCenter = uCamera.View * vec4(center, 1.0);
 
     vec3 r = vec3(radius);
-    float minDepth = 1.0;
+    // Reversed-Z (1 = near, 0 = far): track the nearest corner (max ndc.z).
+    float maxDepth = 0.0;
     vec2 minUv = vec2(1.0);
     vec2 maxUv = vec2(0.0);
 
@@ -108,7 +107,7 @@ bool IsSphereOccluded(vec3 center, float radius) {
         }
 
         vec3 ndc = clip.xyz / clip.w;
-        minDepth = min(minDepth, ndc.z);
+        maxDepth = max(maxDepth, ndc.z);
 
         // The G-pass uses a negative-height viewport, so framebuffer v grows
         // downward while ndc.y grows upward.
@@ -128,18 +127,18 @@ bool IsSphereOccluded(vec3 center, float radius) {
     vec2 extentPx = max((maxUv - minUv) * uCamera.HzbSize.xy, vec2(1.0));
     float maxExtent = max(extentPx.x, extentPx.y);
     float maxLevel = float(uCamera.HzbMipCount - 1u);
-    float level = clamp(floor(log2(maxExtent)) - 1.0, 0.0, maxLevel);
+    // At ceil(log2(maxExtent)), the projected box spans <= 1 texel along each
+    // axis, so its footprint touches at most a 2x2 texel block and the four
+    // corner taps with nearest filtering conservatively cover every texel.
+    float level = clamp(ceil(log2(maxExtent)), 0.0, maxLevel);
 
-    // Max of a few samples across the region: bilinear fetches from the
-    // max-hierarchy stay conservative.
-    float hzbMax = textureLod(uHzb, minUv, level).r;
-    hzbMax = max(hzbMax, textureLod(uHzb, vec2(maxUv.x, minUv.y), level).r);
-    hzbMax = max(hzbMax, textureLod(uHzb, vec2(minUv.x, maxUv.y), level).r);
-    hzbMax = max(hzbMax, textureLod(uHzb, maxUv, level).r);
-    hzbMax = max(hzbMax, textureLod(uHzb, (minUv + maxUv) * 0.5, level).r);
+    float hzbMin = textureLod(uHzb, minUv, level).r;
+    hzbMin = min(hzbMin, textureLod(uHzb, vec2(maxUv.x, minUv.y), level).r);
+    hzbMin = min(hzbMin, textureLod(uHzb, vec2(minUv.x, maxUv.y), level).r);
+    hzbMin = min(hzbMin, textureLod(uHzb, maxUv, level).r);
 
     const float kBias = 1e-4;
-    return minDepth > hzbMax + kBias;
+    return maxDepth < hzbMin - kBias;
 }
 
 void main() {
@@ -173,7 +172,6 @@ void main() {
     instance.MeshletCount = entity.MeshletCount;
     instance.MaterialIndex = entity.MaterialIndex;
     instance.MeshIndex = entity.MeshIndex;
-    instance._padding = 0;
 
     Instances[slot] = instance;
     // The task shader's local_size_x is 32, so the task workgroup count is

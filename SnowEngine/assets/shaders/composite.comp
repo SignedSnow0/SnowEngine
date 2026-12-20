@@ -23,14 +23,73 @@ layout(push_constant) uniform Settings {
 
 const float PI = 3.14159265359;
 
-vec3 ACESFilm(vec3 x) {
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
+vec3 SanitizeHDR(vec3 x) {
+    if (any(isnan(x)) || any(isinf(x))) {
+        return vec3(0.0);
+    }
+    return max(x, vec3(0.0));
+}
 
-    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+// AgX filmic tone mapping (Troy Sobotka / Benjamin Wrensch approximation)
+// with a subtle punchy look; preserves bright saturated hues cleanly without
+// ACES hue skew.
+vec3 AgXDefaultContrastApprox(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return + 15.5     * x4 * x2
+           - 40.14    * x4 * x
+           + 31.96    * x4
+           - 6.868    * x2 * x
+           + 0.4298   * x2
+           + 0.1191   * x
+           - 0.00232;
+}
+
+vec3 ToneMap(vec3 color) {
+    color = SanitizeHDR(color);
+    const mat3 agxInset = mat3(
+        0.842479062253094,  0.0423282422610123, 0.0423756549057051,
+        0.0784335999999992, 0.878468636469772,  0.0784336,
+        0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+    const mat3 agxOutset = mat3(
+         1.19687900512017,  -0.0528968517574562, -0.0529716355144438,
+        -0.0980208811401368, 1.15190312990417,   -0.0980434501171241,
+        -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+
+    const float minEv = -12.47393;
+    const float maxEv = 4.026069;
+
+    color = agxInset * color;
+    color = clamp(log2(max(color, vec3(1e-10))), minEv, maxEv);
+    color = (color - minEv) / (maxEv - minEv);
+    color = AgXDefaultContrastApprox(color);
+
+    vec3 luma = vec3(dot(color, vec3(0.2126, 0.7152, 0.0722)));
+    color = pow(max(color, vec3(0.0)), vec3(1.12));
+    color = luma + 1.08 * (color - luma);
+
+    color = agxOutset * color;
+    color = pow(clamp(color, 0.0, 1.0), vec3(2.2));
+    return clamp(color, 0.0, 1.0);
+}
+
+vec3 LinearToSRGB(vec3 linear) {
+    vec3 c = clamp(linear, 0.0, 1.0);
+    vec3 lo = c * 12.92;
+    vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+    return mix(lo, hi, greaterThan(c, vec3(0.0031308)));
+}
+
+vec3 DecodeOctNormal(vec2 e) {
+    if (abs(e.x) > 1.5 || abs(e.y) > 1.5) {
+        return vec3(0.0);
+    }
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.y += (n.y >= 0.0) ? -t : t;
+    float len = length(n);
+    return len > 1e-6 ? (n / len) : vec3(0.0);
 }
 
 layout(local_size_x = 16, local_size_y = 16) in;
@@ -57,47 +116,56 @@ void main() {
         case 2:
         {
             vec3 albedo = texture(uAlbedoTexture, uv).rgb;
-            imageStore(uOutputImage, outputCoords, vec4(ACESFilm(albedo * pc.Exposure), 1.0));
+            imageStore(uOutputImage, outputCoords, vec4(LinearToSRGB(ToneMap(albedo * pc.Exposure)), 1.0));
             return;
         }
         case 3:
         {
-            vec3 normal = texture(uNormalTexture, uv).rgb;
+            vec3 normal = DecodeOctNormal(texture(uNormalTexture, uv).rg);
             imageStore(uOutputImage, outputCoords, vec4(normal * 0.5 + 0.5, 1.0));
             return;
         }
         case 4:
         {
-            vec3 metallicRoughnessAo = texture(uMetallicRoughnessAoTexture, uv).rgb * pc.ShowAOMetalnessRoughness;
-            imageStore(uOutputImage, outputCoords, vec4(ACESFilm(metallicRoughnessAo * pc.Exposure), 1.0));
+            // GPassMetallicRoughnessAo stores (R=AO, G=Roughness, B=Metallic)
+            // while ShowAOMetalnessRoughness is ordered (AO, Metalness, Roughness).
+            vec3 channelMask = vec3(
+                pc.ShowAOMetalnessRoughness.x,
+                pc.ShowAOMetalnessRoughness.z,
+                pc.ShowAOMetalnessRoughness.y);
+            vec3 metallicRoughnessAo = texture(uMetallicRoughnessAoTexture, uv).rgb * channelMask;
+            imageStore(uOutputImage, outputCoords, vec4(LinearToSRGB(ToneMap(metallicRoughnessAo * pc.Exposure)), 1.0));
             return;
         }
         case 5:
         {
             vec3 emissive = texture(uEmissiveTexture, uv).rgb;
-            imageStore(uOutputImage, outputCoords, vec4(ACESFilm(emissive * pc.Exposure), 1.0));
+            imageStore(uOutputImage, outputCoords, vec4(LinearToSRGB(ToneMap(emissive * pc.Exposure)), 1.0));
             return;
         }
         case 6:
         {
             vec3 indirect = texture(uIndirectLight, uv).rgb;
-            imageStore(uOutputImage, outputCoords, vec4(ACESFilm(indirect * pc.Exposure), 1.0));
+            imageStore(uOutputImage, outputCoords, vec4(LinearToSRGB(ToneMap(indirect * pc.Exposure)), 1.0));
             return;
         }
         default:
         break;
     }
 
-    vec3 sceneColor = texture(uSceneColorTexture, uv).rgb;
-    vec3 bloomColor = texture(uBloomTexture, uv).rgb;
-    vec3 indirectLight = texture(uIndirectLight, uv).rgb;
-    vec3 albedo = texture(uAlbedoTexture, uv).rgb;
+    vec3 sceneColor = SanitizeHDR(texture(uSceneColorTexture, uv).rgb);
+    vec3 bloomColor = SanitizeHDR(texture(uBloomTexture, uv).rgb);
+    vec3 indirectLight = SanitizeHDR(texture(uIndirectLight, uv).rgb);
+    vec3 albedo = SanitizeHDR(texture(uAlbedoTexture, uv).rgb);
+    vec3 mrao = clamp(texture(uMetallicRoughnessAoTexture, uv).rgb, vec3(0.0), vec3(1.0));
+    float ao = mrao.r;
+    float metallic = mrao.b;
 
     sceneColor += bloomColor * pc.BloomIntensity;
-    sceneColor += albedo * indirectLight / PI;
+    sceneColor += albedo * (1.0 - metallic) * ao * indirectLight / PI;
     sceneColor *= pc.Exposure;
 
-    vec3 sdrColor = ACESFilm(sceneColor);
+    vec3 sdrColor = LinearToSRGB(ToneMap(sceneColor));
 
     imageStore(uOutputImage, outputCoords, vec4(sdrColor, 1.0));
 }

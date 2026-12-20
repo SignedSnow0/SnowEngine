@@ -1,0 +1,250 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:interop="using:SnowEditor.Engine.Interop"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.SceneHierarchyView"
+             x:DataType="vm:SceneHierarchyViewModel"
+             d:DesignWidth="280"
+             d:DesignHeight="480"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:SceneHierarchyViewModel />
+  </Design.DataContext>
+
+  <DockPanel LastChildFill="True">
+    <!-- Top Search & Add Entity Bar -->
+    <Border DockPanel.Dock="Top"
+            Background="{StaticResource EditorToolbarBrush}"
+            BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,5">
+      <Grid ColumnDefinitions="*,Auto">
+        <Border Grid.Column="0"
+                Classes="search-shell"
+                Height="24"
+                Padding="6,0"
+                Margin="0,0,5,0">
+          <Grid ColumnDefinitions="Auto,*">
+            <Path Grid.Column="0"
+                  Data="{StaticResource IconSearch}"
+                  Stroke="{StaticResource EditorTextMutedBrush}"
+                  StrokeThickness="1.5"
+                  StrokeLineCap="Round"
+                  Width="11"
+                  Height="11"
+                  Stretch="Uniform"
+                  Margin="0,0,6,0"
+                  VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                     Classes="search-inner"
+                     Text="{Binding SearchQuery, Mode=TwoWay}"
+                     PlaceholderText="Search scene..."
+                     MinHeight="20"
+                     Height="22"
+                     FontSize="11.5" />
+          </Grid>
+        </Border>
+
+        <Button Grid.Column="1"
+                Classes="icon-btn"
+                Width="24"
+                Height="24"
+                ToolTip.Tip="Create Entity">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="Empty Entity" Command="{Binding CreateEmptyEntityCommand}" />
+              <MenuItem Header="Model Entity..." Command="{Binding CreateModelEntityCommand}" />
+              <Separator />
+              <MenuItem Header="Directional Light" Command="{Binding CreateDirectionalLightCommand}" />
+              <MenuItem Header="Point Light" Command="{Binding CreatePointLightCommand}" />
+              <MenuItem Header="Spot Light" Command="{Binding CreateSpotLightCommand}" />
+            </MenuFlyout>
+          </Button.Flyout>
+          <Path Data="{StaticResource IconPlus}"
+                Stroke="{Binding $parent[Button].Foreground}"
+                StrokeThickness="1.6"
+                StrokeLineCap="Round"
+                Width="12"
+                Height="12"
+                Stretch="Uniform" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Scene Outliner List -->
+    <Grid>
+      <ListBox x:Name="SceneListBox"
+               Classes="editor-list"
+               DragDrop.AllowDrop="True"
+               ItemsSource="{Binding FilteredEntities}"
+               SelectedItem="{Binding SelectedEntity, Mode=TwoWay}"
+               Padding="0,3">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Create Empty Entity" Command="{Binding CreateEmptyEntityCommand}" />
+            <MenuItem Header="Create Model Entity..." Command="{Binding CreateModelEntityCommand}" />
+            <MenuItem Header="Create Child" IsEnabled="{Binding HasSelectedEntity}">
+              <MenuItem Header="Empty Child Entity" Command="{Binding CreateEmptyChildEntityCommand}" />
+              <MenuItem Header="Model Child Entity..." Command="{Binding CreateModelChildEntityCommand}" />
+            </MenuItem>
+            <MenuItem Header="Create Light">
+              <MenuItem Header="Directional Light" Command="{Binding CreateDirectionalLightCommand}" />
+              <MenuItem Header="Point Light" Command="{Binding CreatePointLightCommand}" />
+              <MenuItem Header="Spot Light" Command="{Binding CreateSpotLightCommand}" />
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Add Component" IsEnabled="{Binding HasSelectedEntity}">
+              <MenuItem Header="Transform" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Transform}" />
+              <MenuItem Header="Model..." Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.Model}" />
+              <MenuItem Header="Directional Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.DirectionalLight}" />
+              <MenuItem Header="Point Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.PointLight}" />
+              <MenuItem Header="Spot Light" Command="{Binding AddComponentToSelectedCommand}" CommandParameter="{x:Static interop:SnowEngineComponent.SpotLight}" />
+            </MenuItem>
+            <MenuItem Header="Unparent"
+                      Command="{Binding UnparentSelectedEntityCommand}"
+                      IsEnabled="{Binding CanUnparentSelected}" />
+            <MenuItem Header="Duplicate Entity"
+                      Command="{Binding DuplicateSelectedEntityCommand}"
+                      IsEnabled="{Binding HasSelectedEntity}" />
+            <Separator />
+            <MenuItem Header="Delete Entity"
+                      Command="{Binding DeleteSelectedEntityCommand}"
+                      IsEnabled="{Binding HasSelectedEntity}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SceneEntityItem">
+            <Grid>
+              <!-- Drop Target Highlight Overlay -->
+              <Border Margin="-6,-2"
+                      CornerRadius="3"
+                      Background="#2E2563EB"
+                      BorderBrush="#60A5FA"
+                      BorderThickness="1"
+                      IsHitTestVisible="False"
+                      IsVisible="{Binding IsDropTarget}" />
+
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto"
+                    Margin="{Binding IndentMargin}">
+                <!-- Hierarchy Expand/Collapse Chevron -->
+                <Grid Grid.Column="0"
+                      Width="16"
+                      Height="16"
+                      Margin="0,0,2,0"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding ShowChevronColumn}">
+                  <ToggleButton Classes="tree-chevron"
+                                IsVisible="{Binding ShowExpandChevron}"
+                                IsChecked="{Binding IsExpanded, Mode=TwoWay}">
+                    <Grid>
+                      <Path Data="{StaticResource IconChevronDown}"
+                            Stroke="#9A9AA8"
+                            StrokeThickness="1.6"
+                            StrokeLineCap="Round"
+                            StrokeJoin="Round"
+                            Width="9"
+                            Height="9"
+                            Stretch="Uniform"
+                            IsVisible="{Binding IsExpanded}" />
+                      <Path Data="{StaticResource IconChevronRight}"
+                            Stroke="#9A9AA8"
+                            StrokeThickness="1.6"
+                            StrokeLineCap="Round"
+                            StrokeJoin="Round"
+                            Width="9"
+                            Height="9"
+                            Stretch="Uniform"
+                            IsVisible="{Binding !IsExpanded}" />
+                    </Grid>
+                  </ToggleButton>
+                </Grid>
+
+                <!-- Entity Type Icon -->
+                <Grid Grid.Column="1"
+                      Width="16"
+                      Height="16"
+                      Margin="0,0,6,0"
+                      VerticalAlignment="Center">
+                  <Path Data="{StaticResource IconScene}"
+                        Stroke="#7AA2F7"
+                        StrokeThickness="1.4"
+                        Width="12"
+                        Height="12"
+                        Stretch="Uniform"
+                        IsVisible="{Binding IsSceneRoot}" />
+                  <Path Data="{StaticResource IconSun}"
+                        Stroke="#E5B567"
+                        StrokeThickness="1.4"
+                        Width="12"
+                        Height="12"
+                        Stretch="Uniform"
+                        IsVisible="{Binding IsLight}" />
+                  <Path Data="{StaticResource IconCube}"
+                        Stroke="#60A5FA"
+                        StrokeThickness="1.4"
+                        Width="12"
+                        Height="12"
+                        Stretch="Uniform"
+                        IsVisible="{Binding IsModel}" />
+                  <Path Data="{StaticResource IconLayers}"
+                        Stroke="#8B8BA0"
+                        StrokeThickness="1.4"
+                        Width="12"
+                        Height="12"
+                        Stretch="Uniform"
+                        IsVisible="{Binding IsGeneric}" />
+                </Grid>
+
+                <!-- Entity Name -->
+                <TextBlock Grid.Column="2"
+                           Text="{Binding Name}"
+                           FontSize="11.5"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+
+                <!-- Optional Badge -->
+                <Border Grid.Column="3"
+                        IsVisible="{Binding HasBadge}"
+                        Background="#24242C"
+                        BorderBrush="#353542"
+                        BorderThickness="1"
+                        CornerRadius="3"
+                        Padding="5,1"
+                        Margin="6,0,4,0"
+                        VerticalAlignment="Center">
+                  <TextBlock Text="{Binding BadgeText}"
+                             FontSize="10"
+                             Foreground="#A6A6B2" />
+                </Border>
+
+                <!-- Visibility Eye Indicator -->
+                <ToggleButton Grid.Column="4"
+                              Classes="eye-toggle"
+                              IsVisible="{Binding CanToggleVisibility}"
+                              IsChecked="{Binding IsEntityVisible, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Toggle Visibility">
+                  <Path Data="{StaticResource IconEye}"
+                        Stroke="#9A9AA8"
+                        StrokeThickness="1.4"
+                        Width="12"
+                        Height="12"
+                        Stretch="Uniform" />
+                </ToggleButton>
+              </Grid>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Root Drop Highlight Frame -->
+      <Border BorderBrush="#3B82F6"
+              BorderThickness="2"
+              Background="#142563EB"
+              IsHitTestVisible="False"
+              IsVisible="{Binding IsRootDropHighlight}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

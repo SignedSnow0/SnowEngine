@@ -9,6 +9,12 @@ Material::Material(const Asset<Pipeline> &pipeline, u32 setIndex)
     mMaterialIndex = MaterialManager::Get().RegisterMaterial(pipeline);
 }
 
+Material::~Material() {
+    if (MaterialManager::IsAlive()) {
+        MaterialManager::Get().UnregisterMaterial(mMaterialIndex);
+    }
+}
+
 void Material::SetMaterialSettings(const MaterialSettings &settings) {
     mMaterialSettings = settings;
     MaterialManager::Get().SetMaterialSettings(mMaterialIndex, settings);

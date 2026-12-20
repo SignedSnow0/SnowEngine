@@ -1,0 +1,36 @@
+{
+  "cmake.sourceDirectory": "${workspaceFolder}",
+  "cmake.useCMakePresets": "always",
+  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+  "dotnet.defaultSolution": "SnowEditor.sln",
+  "dotnet.previewSolution-freeWorkspaceMode": false,
+  "avalonia.solutionPath": "SnowEditor.sln",
+  "files.exclude": {
+    "SnowEngine/external/assimp/contrib/zlib/contrib/dotzlib": true,
+    "SnowEngine/external/**/*.sln": true,
+    "SnowEngine/external/**/*.slnx": true,
+    "SnowEngine/external/**/*.csproj": true,
+    "**/bin/**/*.sln": true,
+    "**/bin/**/*.slnx": true,
+    "**/obj/**/*.sln": true,
+    "**/obj/**/*.slnx": true,
+    "build/**/*.sln": true,
+    "build/**/*.slnx": true
+  },
+  "search.exclude": {
+    "**/build": true,
+    "**/bin": true,
+    "**/obj": true,
+    "**/.snow": true,
+    "**/graphify-out": true,
+    "SnowEngine/external": true
+  },
+  "files.watcherExclude": {
+    "**/build/**": true,
+    "**/bin/**": true,
+    "**/obj/**": true,
+    "**/.snow/**": true,
+    "**/graphify-out/**": true,
+    "**/SnowEngine/external/**": true
+  }
+}

@@ -1,10 +1,3 @@
-[submodule "SnowEngine/external/glfw"]
-	path = SnowEngine/external/glfw
-	url = https://github.com/glfw/glfw
-[submodule "SnowEngine/external/imgui"]
-	path = SnowEngine/external/imgui
-	url = https://github.com/ocornut/imgui.git
-	branch = docking
 [submodule "SnowEngine/external/glm"]
 	path = SnowEngine/external/glm
 	url = https://github.com/g-truc/glm
@@ -14,21 +7,12 @@
 [submodule "SnowEngine/external/entt"]
 	path = SnowEngine/external/entt
 	url = https://github.com/skypjack/entt.git
-[submodule "SnowEngine/external/nativefiledialog"]
-	path = SnowEngine/external/nativefiledialog
-	url = https://github.com/mlabbe/nativefiledialog.git
 [submodule "SnowEngine/external/assimp"]
 	path = SnowEngine/external/assimp
 	url = https://github.com/assimp/assimp.git
-[submodule "SnowEditor/external/yaml-cpp"]
-	path = SnowEditor/external/yaml-cpp
-	url = https://github.com/jbeder/yaml-cpp.git
-[submodule "SnowEngine/external/imguizmo"]
-	path = SnowEngine/external/imguizmo
-	url = https://github.com/cedricguillemet/imguizmo
-[submodule "SnowEngien/external/meshoptimizer"]
+[submodule "SnowEngine/external/meshoptimizer"]
 	path = SnowEngine/external/meshoptimizer
 	url = https://github.com/zeux/meshoptimizer.git
 [submodule "SnowEngine/external/yaml-cpp"]
 	path = SnowEngine/external/yaml-cpp
-	url = git@github.com:jbeder/yaml-cpp.git
+	url = https://github.com/jbeder/yaml-cpp.git

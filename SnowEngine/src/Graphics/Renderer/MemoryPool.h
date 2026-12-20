@@ -22,15 +22,34 @@ namespace SnowEngine {
  *   write-once in practice.
  * - Static image: device-local memory tuned for images (textures).
  */
-class MemoryPool {
+class MemoryPool : public std::enable_shared_from_this<MemoryPool> {
 public:
+    /**
+     * @brief Creates a host-visible, persistently mapped memory pool.
+     *
+     * @param blockSize The size of each memory block in bytes.
+     * @return std::shared_ptr<MemoryPool> The created dynamic pool.
+     */
     static std::shared_ptr<MemoryPool>
     CreateDynamic(u64 blockSize = 64ull * 1024 * 1024);
+    /**
+     * @brief Creates a device-local memory pool for static buffers.
+     *
+     * @param blockSize The size of each memory block in bytes.
+     * @return std::shared_ptr<MemoryPool> The created static pool.
+     */
     static std::shared_ptr<MemoryPool>
     CreateStatic(u64 blockSize = 256ull * 1024 * 1024);
+    /**
+     * @brief Creates a device-local memory pool tuned for images.
+     *
+     * @param blockSize The size of each memory block in bytes.
+     * @return std::shared_ptr<MemoryPool> The created static image pool.
+     */
     static std::shared_ptr<MemoryPool>
     CreateStaticImage(u64 blockSize = 256ull * 1024 * 1024);
 
+    /** @brief Releases the memory pool. */
     virtual ~MemoryPool() = default;
 
     /**
@@ -42,6 +61,7 @@ public:
     virtual u32 GetMemoryType() const = 0;
 
 protected:
+    /** @brief Constructor for derived memory pool implementations. */
     MemoryPool() = default;
 };
 
@@ -65,19 +85,33 @@ public:
      * allocation, optionally constrained to the given memory types (ignored
      * when a pool is passed, since a pool has a fixed memory type).
      */
+    /**
+     * @brief Creates a heap suitable for aliasable images.
+     *
+     * @param size The requested size in bytes.
+     * @param pool Optional pool to carve from; nullptr allocates dedicated
+     * memory.
+     * @param memoryTypeBits Bitmask of allowed memory types.
+     * @return std::shared_ptr<ImageHeap> The created heap.
+     */
     static std::shared_ptr<ImageHeap>
     Create(u64 size, const std::shared_ptr<MemoryPool> &pool = nullptr,
-           u32 memoryTypeBits = 0);
+           u32 memoryTypeBits = ~0u);
 
+    /** @brief Releases the image heap. */
     virtual ~ImageHeap() = default;
 
     /** @brief Real capacity of the heap in bytes. */
     virtual u64 GetSize() const = 0;
 
+    /** @brief Memory alignment of the underlying allocation in bytes. */
+    virtual u64 GetAlignment() const = 0;
+
     /** @brief Memory type index of the underlying allocation. */
     virtual u32 GetMemoryType() const = 0;
 
 protected:
+    /** @brief Constructor for derived image heap implementations. */
     ImageHeap() = default;
 };
 
@@ -99,14 +133,33 @@ public:
      * of a region are `GetDeviceAddress(Offset)`.
      */
     struct Slice {
-        u64 Offset{0};
-        u64 Size{0};
+        u64 Offset{0}; ///< Byte offset from the start of the buffer.
+        u64 Size{0};   ///< Size of the slice in bytes.
     };
 
+    /**
+     * @brief Describes a batch upload into a region of the buffer.
+     */
+    struct UploadRegion {
+        Slice Target{};            ///< Destination slice.
+        const void *Data{nullptr}; ///< Source data pointer.
+        u64 Size{0};               ///< Size of the source data in bytes.
+        u64 DstOffset{0};          ///< Offset into the destination slice.
+    };
+
+    /**
+     * @brief Creates a virtual buffer carved out of a memory pool.
+     *
+     * @param pool The pool to allocate storage from.
+     * @param capacity The buffer capacity in bytes.
+     * @param debugName An optional debug name.
+     * @return std::shared_ptr<VirtualBuffer> The created buffer.
+     */
     static std::shared_ptr<VirtualBuffer>
     Create(const std::shared_ptr<MemoryPool> &pool, u64 capacity,
            const std::string &debugName = "");
 
+    /** @brief Releases the virtual buffer. */
     virtual ~VirtualBuffer() = default;
 
     /**
@@ -116,6 +169,11 @@ public:
      * (a new pool buffer has to be created in that case).
      */
     virtual std::optional<Slice> Allocate(u64 size, u64 alignment = 0) = 0;
+    /**
+     * @brief Frees a previously reserved region.
+     *
+     * @param slice The region to free.
+     */
     virtual void Free(const Slice &slice) = 0;
 
     /**
@@ -126,14 +184,22 @@ public:
     virtual void Upload(const Slice &slice, const void *data, u64 size,
                         u64 offset = 0) = 0;
 
+    /**
+     * @brief Uploads multiple slices in a single staging transfer + command
+     * submission, avoiding per-slice GPU stalls.
+     */
+    virtual void UploadBatch(const UploadRegion *regions, u32 regionCount) = 0;
+
     /** @brief Device address of the buffer, optionally shifted by an offset. */
     virtual u64 GetDeviceAddress(u64 offset = 0) const = 0;
 
-    /** @brief Persistently mapped memory of the buffer, null in static pools.
+    /**
+     * @brief Persistently mapped memory of the buffer, null in static pools.
      */
     virtual void *GetMappedData() = 0;
 
 protected:
+    /** @brief Constructor for derived virtual buffer implementations. */
     VirtualBuffer() = default;
 };
 } // namespace SnowEngine

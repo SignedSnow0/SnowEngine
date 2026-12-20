@@ -1,0 +1,116 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
+
+    <SnowEngineRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</SnowEngineRepoRoot>
+    <SnowEngineConfig Condition="'$(Configuration)' == 'Debug'">Debug</SnowEngineConfig>
+    <SnowEngineConfig Condition="'$(Configuration)' != 'Debug'">Release</SnowEngineConfig>
+    <SnowEngineBuildDir>$(SnowEngineRepoRoot)/SnowEngine/obj/$(SnowEngineConfig)</SnowEngineBuildDir>
+    <SnowEngineOutputDir>$(SnowEngineRepoRoot)/SnowEngine/bin/$(SnowEngineConfig)</SnowEngineOutputDir>
+
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(SnowEngineConfig)' == 'Debug'">windows-debug</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(SnowEngineConfig)' != 'Debug'">windows-release</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(SnowEngineConfig)' == 'Debug'">linux-debug</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(SnowEngineConfig)' != 'Debug'">linux-release</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(SnowEngineConfig)' == 'Debug'">macos-debug</SnowEngineCMakePreset>
+    <SnowEngineCMakePreset Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(SnowEngineConfig)' != 'Debug'">macos-release</SnowEngineCMakePreset>
+
+    <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Windows'))">SnowEngine.dll</SnowEngineNativeFileName>
+    <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libSnowEngine.so</SnowEngineNativeFileName>
+    <SnowEngineNativeFileName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libSnowEngine.dylib</SnowEngineNativeFileName>
+    <SnowEngineNativePath>$(SnowEngineOutputDir)/$(SnowEngineNativeFileName)</SnowEngineNativePath>
+
+    <SnowEngineAbiHeader>$(SnowEngineRepoRoot)/SnowEngine/include/SnowEngine/SnowEngine.h</SnowEngineAbiHeader>
+    <SnowEngineGeneratedBindings>src/Engine/Interop/Generated/SnowEngine.Generated.cs</SnowEngineGeneratedBindings>
+    <SnowEngineGeneratedBindingsExisted Condition="Exists('$(SnowEngineGeneratedBindings)')">true</SnowEngineGeneratedBindingsExisted>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="src\Engine\Interop\Generated\SnowEngine.Generated.cs" />
+    <Compile Include="src\Engine\Interop\Generated\SnowEngine.Generated.cs"
+             Condition="Exists('$(SnowEngineGeneratedBindings)')" />
+  </ItemGroup>
+
+  <!-- Regenerate the ClangSharp P/Invoke bindings when the C ABI header or the
+       generator configuration changes. ClangSharpPInvokeGenerator is a NuGet
+       .NET tool pinned in .config/dotnet-tools.json and restored by the helper
+       scripts in tools/interop. Pass -p:SkipSnowEngineBindingGeneration=true
+       to skip this step. -->
+  <Target Name="GenerateSnowEngineBindings"
+          BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' and '$(SkipSnowEngineBindingGeneration)' != 'true'"
+          Inputs="$(SnowEngineAbiHeader);$(SnowEngineRepoRoot)/tools/interop/ClangSharp.rsp;$(SnowEngineRepoRoot)/tools/interop/regenerate.ps1;$(SnowEngineRepoRoot)/tools/interop/regenerate.sh;$(SnowEngineRepoRoot)/.config/dotnet-tools.json"
+          Outputs="$(SnowEngineGeneratedBindings)">
+    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(SnowEngineRepoRoot)\tools\interop\regenerate.ps1&quot;"
+          WorkingDirectory="$(SnowEngineRepoRoot)" />
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="bash &quot;$(SnowEngineRepoRoot)/tools/interop/regenerate.sh&quot;"
+          WorkingDirectory="$(SnowEngineRepoRoot)" />
+
+    <!-- If the generated file did not exist during project evaluation, add it
+         to the compilation now that it has been created. -->
+    <ItemGroup Condition="'$(SnowEngineGeneratedBindingsExisted)' != 'true'">
+      <Compile Include="$(SnowEngineGeneratedBindings)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Build the native engine library via CMake and copy it next to SnowEditor so
+       LibraryImport("SnowEngine") resolves cleanly across all IDEs and CLI builds.
+       Pass -p:SkipSnowEngineBuild=true to iterate on managed UI code without running CMake. -->
+  <Target Name="BuildSnowEngine"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' and '$(SkipSnowEngineBuild)' != 'true'">
+    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="where cl &gt;nul 2&gt;nul || (for /f &quot;usebackq tokens=*&quot; %%i in (`&quot;%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call &quot;%%i\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;nul)&#xD;&#xA;if not exist &quot;$(SnowEngineBuildDir)\CMakeCache.txt&quot; (cmake --preset $(SnowEngineCMakePreset) || exit /b 1)&#xD;&#xA;cmake --build --preset $(SnowEngineCMakePreset)"
+          WorkingDirectory="$(SnowEngineRepoRoot)" />
+
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="if [ ! -f &quot;$(SnowEngineBuildDir)/CMakeCache.txt&quot; ]; then cmake --preset $(SnowEngineCMakePreset); fi &amp;&amp; cmake --build --preset $(SnowEngineCMakePreset)"
+          WorkingDirectory="$(SnowEngineRepoRoot)" />
+  </Target>
+
+  <Target Name="CopySnowEngine"
+          AfterTargets="BuildSnowEngine"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and Exists('$(SnowEngineNativePath)')">
+    <ItemGroup>
+      <SnowEngineOutputs Include="$(SnowEngineNativePath)" />
+      <SnowEngineOutputs Include="$(SnowEngineOutputDir)/SnowEngine.pdb"
+                         Condition="Exists('$(SnowEngineOutputDir)/SnowEngine.pdb')" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(SnowEngineOutputs)"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishSnowEngine"
+          AfterTargets="Publish"
+          Condition="Exists('$(SnowEngineNativePath)')">
+    <Copy SourceFiles="$(SnowEngineNativePath)"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Dock.Avalonia" Version="12.2.0" />
+    <PackageReference Include="Dock.Model.Mvvm" Version="12.2.0" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "ms-dotnettools.csdevkit",
+    "avaloniateam.vscodeavalonia",
+    "ms-vscode.cmake-tools",
+    "ms-vscode.cpptools"
+  ]
+}

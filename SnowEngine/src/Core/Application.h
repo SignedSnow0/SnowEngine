@@ -1,131 +1,311 @@
 #pragma once
 
+#include <functional>
 #include <memory>
-#include <string>
 #include <vector>
 
 #include "Core/IEvent.hpp"
+#include "Core/ISystem.h"
 #include "Core/Types.h"
-#include "Graphics/Renderer/Types.h"
 
 namespace SnowEngine {
-class Window;
 class CommandBuffer;
-class Surface;
+class IRenderDevice;
+class JobSystem;
 class Scene;
-class Graphics;
-class ILayer;
-
-namespace Vulkan {
-class VkCore;
-} // namespace Vulkan
-
-struct ApplicationSettings {
-    std::string WindowTitle{"SnowEngine App"};
-    u32 WindowWidth{1280};
-    u32 WindowHeight{720};
-    b8 WindowResizable{true};
-    b8 WindowFullscreen{false};
-    b8 WindowDecorated{true};
-    ColorSpace WindowColorSpace{ColorSpace::sRGB};
-
-    b8 UseDepth{false};
-};
-
+class TransformPropagationSystem;
 class Application;
 
+/**
+ * @brief Event emitted when the application switches to a new scene.
+ */
 class SceneChangedEvent
     : public IEvent<Application, const std::shared_ptr<Scene> &> {};
 
 /**
- *@brief Represents the main class that runs the application loop. It is
- * implemented as a singleton accessed by the static method Application::Get().
+ * @brief The main class for the engine. It manages the lifecycle of the
+ * subsystems, the active scene, and the render device. It also provides a main
+ * loop for stepping through frames and handling updates.
  *
- * To handle creation/destruction of resources use the appropriate virtual
- * methods:
+ * The Application class is responsible for initializing the engine, managing
+ * the active scene, and coordinating the various subsystems. It provides a
+ * main loop that handles updates, rendering, and synchronization between the
+ * CPU and GPU. The Application class also allows for the addition of custom
+ * systems and shutdown hooks, enabling developers to extend the engine's
+ * functionality and perform cleanup tasks during shutdown.
  *
- * - OnInit() - called after the application is initialized, use this to create
- * resources.
- *
- * - OnShutdown() - called before the application is destroyed, use this to
- * destroy resources.
- *
- * To add custom behavior to the application create a custom ILayer and add it
- * to the application using AddLayer().
+ * @note The Application class is designed to be a singleton, and only one
+ * instance should exist at any given time. Use Application::Get() to access the
+ * singleton instance.
  */
 class Application {
 public:
-    virtual ~Application() = default;
+    /** @brief Shuts down the application and releases all resources. */
+    ~Application();
 
-    SceneChangedEvent &GetSceneChangedEvent() { return mSceneChangedEvent; }
+    /**
+     * @brief Initializes the application with an offscreen viewport.
+     *
+     * Mainly used for attaching the engine to an editor.
+     */
+    static b8 Initialize(uvec2 extent, u32 imageCount, b8 enableValidation);
+    /**
+     * @brief Shut down the application and clean up resources.
+     *
+     * This method performs a graceful shutdown of the application, releasing
+     * all allocated resources, stopping any running systems, and ensuring that
+     * all subsystems are properly terminated. It also calls any registered
+     * shutdown hooks to allow for custom cleanup operations. After calling this
+     * method, the application instance should not be used again, and any
+     * further calls to its methods may result in undefined behavior.
+     */
+    static void Shutdown();
 
-    const std::shared_ptr<Window> &GetWindow() const { return mWindow; }
-    const std::shared_ptr<CommandBuffer> &GetCommandBuffer() const {
+    /**
+     * @brief Gets the event emitted when the active scene changes.
+     *
+     * @return SceneChangedEvent& The scene-changed event.
+     */
+    [[nodiscard]] SceneChangedEvent &GetSceneChangedEvent() {
+        return mSceneChangedEvent;
+    }
+    /**
+     * @brief Gets the command buffer used for the current frame.
+     *
+     * @return const std::shared_ptr<CommandBuffer>& The active command buffer.
+     */
+    [[nodiscard]] const std::shared_ptr<CommandBuffer> &
+    GetCommandBuffer() const {
         return mCommandBuffer;
     }
-    const std::shared_ptr<Surface> &GetSurface() const { return mSurface; }
-    const std::shared_ptr<Scene> &GetActiveScene() const { return mScene; }
-    const std::shared_ptr<Vulkan::VkCore> &GetGraphicsCore() const {
-        return mVulkan;
-    }
-    Graphics *GetGraphicsLayer() const { return mGraphicsLayer; }
-
-    void SetActiveScene(const std::shared_ptr<Scene> &scene);
-
     /**
-     * @brief Start the application loop. This method will run until the default
-     * window is closed.
+     * @brief Gets the number of frames in flight.
      *
+     * @return u32 The frame (image) count.
      */
-    void Run();
+    [[nodiscard]] u32 GetFrameCount() const { return mImageCount; }
     /**
-     * @brief Blocks CPU execution until the GPU has finished executing all
-     * submitted commands.
+     * @brief Gets the current viewport extent.
+     *
+     * @return uvec2 The viewport width and height in pixels.
+     */
+    [[nodiscard]] uvec2 GetViewportExtent() const { return mExtent; }
+    /**
+     * @brief Gets the currently active scene.
+     *
+     * @return const std::shared_ptr<Scene>& The active scene.
+     */
+    [[nodiscard]] const std::shared_ptr<Scene> &GetActiveScene() const {
+        return mScene;
+    }
+    /**
+     * @brief Gets the render device used by the application.
+     *
+     * @return const std::shared_ptr<IRenderDevice>& The render device.
+     */
+    [[nodiscard]] const std::shared_ptr<IRenderDevice> &
+    GetRenderDevice() const {
+        return mRenderDevice;
+    }
+    /**
+     * @brief Gets the job system used for parallel work.
+     *
+     * @return JobSystem* The job system instance.
+     */
+    [[nodiscard]] JobSystem *GetJobSystem() const { return mJobSystem.get(); }
+    /**
+     * @brief Gets the current engine mode (Edit, Play, or Paused).
+     *
+     * @return EngineMode The current mode.
+     */
+    [[nodiscard]] EngineMode GetMode() const { return mMode; }
+    /**
+     * @brief Gets the fixed simulation time step.
+     *
+     * @return f32 The fixed delta time in seconds.
+     */
+    [[nodiscard]] f32 GetFixedDeltaTime() const { return mFixedDeltaTime; }
+    /**
+     * @brief Checks whether the application is currently in Play Mode.
+     *
+     * @return b8 True if the engine mode is EngineMode::Play.
+     */
+    [[nodiscard]] b8 IsInPlayMode() const { return mMode == EngineMode::Play; }
+
+    /**
+     * @brief Set the Fixed Delta Time object
+     *
+     * The fixed delta time is the time step used for fixed update loops, such
+     * as physics simulations. It determines how often the fixed update logic is
+     * executed, regardless of the frame rate.
+     */
+    void SetFixedDeltaTime(f32 fixedDt);
+    /**
+     * @brief Set the current active scene for the application.
+     *
+     * This method sets the active scene that the application will use for
+     * rendering and updating. It also triggers the SceneChangedEvent to notify
+     * any listeners about the scene change.
+     */
+    void SetActiveScene(const std::shared_ptr<Scene> &scene);
+    /**
+     * @brief Set the viewport extent for rendering.
+     *
+     * This method sets the dimensions of the viewport used for rendering. It
+     * affects how the scene is projected onto the screen and can be used to
+     * adjust the rendering resolution.
+     */
+    void SetViewportExtent(uvec2 extent) { mExtent = extent; }
+
+    /**
+     * @brief Enter Play Mode object
+     *
+     * This method transitions the application into Play Mode, where the scene
+     * is actively simulated and rendered. It saves the current state of the
+     * scene so that it can be restored when exiting Play Mode.
+     *
+     * @return b8 True if the transition to Play Mode was successful, false
+     * otherwise.
+     */
+    b8 EnterPlayMode();
+    /**
+     * @brief Pause Play Mode object
+     *
+     * This method pauses the simulation and rendering of the scene while in
+     * Play Mode. It allows for temporary halting of the application's active
+     * state without exiting Play Mode.
+     */
+    void PausePlayMode();
+    /**
+     * @brief Resume Play Mode object
+     *
+     * This method resumes the simulation and rendering of the scene after it
+     * has been paused in Play Mode. It allows for continuing the application's
+     * active state from where it was paused.
+     */
+    void ResumePlayMode();
+    /**
+     * @brief Exit Play Mode object
+     *
+     * This method exits Play Mode and returns the application to Edit Mode.
+     * It restores the scene to its state before entering Play Mode.
+     */
+    void ExitPlayMode();
+
+    /**
+     * @brief Add a system to the application
+     *
+     * This method adds a system to the application, allowing it to participate
+     * in the update and render cycles. Systems can be used to implement various
+     * functionalities, such as physics, AI, or rendering.
+     * The application takes ownership of the system and will manage its
+     * lifecycle. On shutdown, the application will automatically delete the
+     * systems in reverse registration order.
+     */
+    void AddSystem(ISystem *system);
+    /**
+     * @brief Remove a system from the application
+     *
+     * This method removes a system from the application. The application will
+     * no longer manage the system's lifecycle, and it will not participate in
+     * the update and render cycles.
+     */
+    void RemoveSystem(ISystem *system);
+
+    /**
+     * @brief Add a shutdown hook to the application
+     *
+     * This method allows you to register a function that will be called when
+     * the application is shutting down. Shutdown hooks can be used to perform
+     * cleanup tasks, save state, or release resources before the application
+     */
+    void AddShutdownHook(std::function<void()> hook);
+
+    /**
+     * @brief Wait for a specific frame to complete execution
+     *
+     * This method blocks the CPU until the GPU has finished executing all
+     * commands for the specified frame index.
+     *
+     * @note This function is expensive and should be used sparingly, as it
+     * can stall the CPU and GPU synchronization. Use it only when necessary,
+     * such as for debugging or ensuring that resources are not modified while
+     * still in use by the GPU.
+     */
+    void WaitForFrame(u32 frameIndex);
+
+    /**
+     * @brief Step the application through a single frame
+     *
+     * This method advances the application by one frame, performing updates,
+     * rendering, and any necessary synchronization. It handles fixed and
+     * variable time steps, ensuring that the application runs smoothly
+     * regardless of the frame rate.
+     *
+     * @param frameIndex The index of the frame to step through. This is used
+     * for synchronization and resource management.
+     * @param dt The delta time (in seconds) since the last frame. This value is
+     * used for updating the application state and can be used for time-based
+     * calculations.
+     * @param postRenderRecord An optional callback function that will be called
+     * after the rendering commands have been recorded for the current frame.
+     * This can be used to perform additional operations or cleanup after
+     * @param waitBeforeBegin A boolean flag indicating whether to wait for the
+     * GPU to finish executing the previous frame before beginning the current
+     * frame. If true, the CPU will block until the GPU is idle, ensuring that
+     * resources are not modified while still in use by the GPU. If false, the
+     * CPU will proceed without waiting, which may lead to resource contention
+     * if not managed carefully.
+     */
+    void Step(u32 frameIndex, f32 dt,
+              std::function<void(const std::shared_ptr<CommandBuffer> &)>
+                  postRenderRecord = nullptr,
+              b8 waitBeforeBegin = true);
+
+    /**
+     * @brief Wait for the GPU to finish executing all commands and become idle.
+     *
+     * This method blocks the CPU until the GPU has completed all submitted
+     * commands and is in an idle state. It is useful for ensuring that all
+     * rendering and compute operations have finished before proceeding with
+     * resource cleanup or other operations that depend on GPU completion.
+     *
+     * @note This function is expensive and should be used sparingly, as it
+     * can stall the CPU and GPU synchronization. Use it only when necessary,
+     * such as for debugging or ensuring that resources are not modified while
+     * still in use by the GPU.
      */
     void WaitGpuIdle();
 
-    static Application *Get() { return sInstance; }
-
-protected:
-    virtual void OnUpdate(f32 dt) {};
-    virtual void OnRender(f32 dt) {};
-
-    virtual void OnInit() {};
-    virtual void OnShutdown() {};
-
-    void AddGraphicsLayer(Graphics *graphicsLayer);
-
-    void AddLayer(ILayer *layer);
-    void RemoveLayer(ILayer *layer);
-
-    virtual ApplicationSettings CreateSettings() {
-        return ApplicationSettings();
-    };
+    /**
+     * @brief Get the singleton instance of the Application class
+     */
+    static std::unique_ptr<Application> &Get() { return sInstance; }
 
 private:
-    void Init(ApplicationSettings settings);
-    void Shutdown();
+    Application() = default;
 
-    std::shared_ptr<Window> mWindow;
-
-    std::shared_ptr<Vulkan::VkCore> mVulkan;
-    std::shared_ptr<Surface> mSurface;
+    std::shared_ptr<IRenderDevice> mRenderDevice;
     std::shared_ptr<CommandBuffer> mCommandBuffer;
+    std::unique_ptr<JobSystem> mJobSystem;
 
     std::shared_ptr<Scene> mScene;
+    std::shared_ptr<Scene> mEditSceneSnapshot;
 
-    std::vector<ILayer *> mLayers;
-    Graphics *mGraphicsLayer;
+    std::unique_ptr<TransformPropagationSystem> mTransformSystem;
+    std::vector<ISystem *> mSystems;
+    std::vector<std::function<void()>> mShutdownHooks;
+
+    EngineMode mMode{EngineMode::Edit};
+    f32 mFixedDeltaTime{1.0f / 60.0f};
+    f32 mFixedAccumulator{0.0f};
+    u32 mMaxFixedStepsPerFrame{4};
+
+    uvec2 mExtent{1280, 720};
+    u32 mImageCount{2};
 
     SceneChangedEvent mSceneChangedEvent;
 
-    static Application *sInstance;
+    static std::unique_ptr<Application> sInstance;
 };
-
-/**
- * @brief Create a Application object. This function must be implemented by the
- * user in order to create a custom application class that inherits from
- * Application.
- */
-Application *CreateApplication();
 } // namespace SnowEngine

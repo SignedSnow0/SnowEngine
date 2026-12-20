@@ -1,6 +1,7 @@
 #version 460
 #extension GL_EXT_mesh_shader : require
 #extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
 #extension GL_EXT_shader_8bit_storage : require
@@ -10,6 +11,9 @@ layout(local_size_x = 32) in;
 struct MeshletBounds {
     vec3 center;
     float radius;
+    vec3 coneApex;
+    float coneCutoff;
+    vec3 coneAxis;
 };
 
 struct Meshlet {
@@ -26,7 +30,6 @@ struct DrawInstance {
     uint MeshletCount;
     uint MaterialIndex;
     uint MeshIndex;
-    uint _pad;
 };
 
 struct MeshAddrs {
@@ -40,6 +43,7 @@ struct MeshAddrs {
 struct TaskCameraData {
     mat4 ViewProj;
     vec4 FrustumPlanes[6];
+    vec4 CameraPos; // w > 0.5 enables perspective backface cone culling
 };
 
 layout(buffer_reference, std430) readonly buffer BoundsBuffer {
@@ -69,7 +73,6 @@ layout(std430, set = 0, binding = 17) buffer RenderStats {
     uint DrawnInstances;
     uint DrawnMeshlets;
     uint DrawnVertices;
-    uint _padding;
 } uStats;
 
 struct TaskPayload {
@@ -87,6 +90,27 @@ bool IsSphereInFrustum(vec3 center, float radius) {
         }
     }
     return true;
+}
+
+bool IsConeBackfacing(vec3 coneApex, vec3 coneAxis, float coneCutoff,
+                      mat4 model, float minScale, float maxScale) {
+    if (uTaskCamera.CameraPos.w < 0.5 || coneCutoff >= 0.999) {
+        return false;
+    }
+    // Skip cone culling under non-uniform scale or mirrored (negative-det)
+    // transforms so angular distortion or flipped winding never false-culls.
+    if (maxScale <= 1e-6 || (minScale / maxScale) < 0.999 ||
+        determinant(mat3(model)) <= 0.0) {
+        return false;
+    }
+    vec3 worldApex = vec3(model * vec4(coneApex, 1.0));
+    vec3 worldAxis = normalize(mat3(model) * coneAxis);
+    vec3 viewVec = worldApex - uTaskCamera.CameraPos.xyz;
+    float viewLen = length(viewVec);
+    if (viewLen <= 1e-6) {
+        return false;
+    }
+    return dot(viewVec / viewLen, worldAxis) >= coneCutoff;
 }
 
 void main() {
@@ -109,28 +133,36 @@ void main() {
 
         vec3 worldCenter = vec3(model * vec4(b.center, 1.0));
 
-        // Longest model column: a conservative radius for non-uniform scales
-        // (column 0 alone would under-scale the sphere for entities like
-        // walls with scale (0.1, 4, 4)).
-        float scale = max(max(length(model[0].xyz), length(model[1].xyz)),
-                          length(model[2].xyz));
-        float worldRadius = b.radius * scale;
+        float sx = length(model[0].xyz);
+        float sy = length(model[1].xyz);
+        float sz = length(model[2].xyz);
+        float maxScale = max(max(sx, sy), sz);
+        float minScale = min(min(sx, sy), sz);
+        float worldRadius = b.radius * maxScale;
 
-        visible = IsSphereInFrustum(worldCenter, worldRadius);
+        visible = IsSphereInFrustum(worldCenter, worldRadius) &&
+                  !IsConeBackfacing(b.coneApex, b.coneAxis, b.coneCutoff,
+                                    model, minScale, maxScale);
     }
 
     uvec4 vote = subgroupBallot(visible);
     uint visibleCount = subgroupBallotBitCount(vote);
     uint indexInPayload = subgroupBallotExclusiveBitCount(vote);
 
+    uint laneVertices = 0u;
     if (visible) {
         payload.meshletIndices[indexInPayload] = gID;
         Meshlet meshlet = meshletBuf.meshlets[gID];
-        atomicAdd(uStats.DrawnMeshlets, 1u);
-        atomicAdd(uStats.DrawnVertices, meshlet.vertexCount);
+        laneVertices = meshlet.vertexCount;
     }
 
-    if (laneID == 0) {
-        EmitMeshTasksEXT(visibleCount, 1, 1);
+    uint totalVertices = subgroupAdd(laneVertices);
+    if (laneID == 0 && visibleCount > 0u) {
+        atomicAdd(uStats.DrawnMeshlets, visibleCount);
+        atomicAdd(uStats.DrawnVertices, totalVertices);
     }
+
+    memoryBarrierShared();
+    barrier();
+    EmitMeshTasksEXT(visibleCount, 1, 1);
 }

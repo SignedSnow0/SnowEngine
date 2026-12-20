@@ -1,0 +1,256 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="using:SnowEditor.ViewModels"
+             x:Class="SnowEditor.Views.AssetsView"
+             x:DataType="vm:AssetsViewModel"
+             d:DesignWidth="320"
+             d:DesignHeight="300"
+             Background="{StaticResource EditorPanelBrush}">
+  <Design.DataContext>
+    <vm:AssetsViewModel />
+  </Design.DataContext>
+
+  <DockPanel LastChildFill="True">
+    <!-- Top Navigation & Breadcrumb Header -->
+    <StackPanel DockPanel.Dock="Top"
+                Background="{StaticResource EditorToolbarBrush}">
+      <Border BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="6,4">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0"
+                      Orientation="Horizontal"
+                      Spacing="2"
+                      VerticalAlignment="Center">
+            <Button Classes="icon-btn"
+                    Width="22"
+                    Height="22"
+                    Command="{Binding NavigateUpCommand}"
+                    IsEnabled="{Binding CanNavigateUp}"
+                    ToolTip.Tip="Parent Folder">
+              <Path Data="{StaticResource IconArrowUp}"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.5"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Width="11"
+                    Height="11"
+                    Stretch="Uniform" />
+            </Button>
+            <Button Classes="icon-btn"
+                    Width="22"
+                    Height="22"
+                    Command="{Binding RefreshCommand}"
+                    ToolTip.Tip="Refresh Assets">
+              <Path Data="{StaticResource IconRefresh}"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.5"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Width="11"
+                    Height="11"
+                    Stretch="Uniform" />
+            </Button>
+            <Button Classes="icon-btn"
+                    Width="22"
+                    Height="22"
+                    Command="{Binding ImportModelCommand}"
+                    IsEnabled="{Binding HasProjectAssets}"
+                    ToolTip.Tip="Import Model into Project...">
+              <Path Data="{StaticResource IconImport}"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.5"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Width="12"
+                    Height="12"
+                    Stretch="Uniform" />
+            </Button>
+          </StackPanel>
+
+          <TextBlock Grid.Column="1"
+                     Text="{Binding BreadcrumbText}"
+                     FontSize="11"
+                     Foreground="{StaticResource EditorTextSecondaryBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     Margin="6,0"
+                     VerticalAlignment="Center" />
+
+          <Button Grid.Column="2"
+                  Command="{Binding ToggleAssetScopeCommand}"
+                  IsVisible="{Binding HasProjectAssets}"
+                  Padding="6,2"
+                  FontSize="10"
+                  Background="#1F2430"
+                  BorderBrush="#2E3648"
+                  BorderThickness="1"
+                  CornerRadius="3"
+                  Foreground="#B6C6E8"
+                  Content="{Binding ScopeToggleText}"
+                  ToolTip.Tip="Toggle Project vs Engine Assets" />
+        </Grid>
+      </Border>
+
+      <!-- Search Bar -->
+      <Border BorderBrush="{StaticResource EditorBorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="6,4">
+        <Border Classes="search-shell"
+                Height="23"
+                Padding="6,0">
+          <Grid ColumnDefinitions="Auto,*">
+            <Path Grid.Column="0"
+                  Data="{StaticResource IconSearch}"
+                  Stroke="{StaticResource EditorTextMutedBrush}"
+                  StrokeThickness="1.5"
+                  StrokeLineCap="Round"
+                  Width="11"
+                  Height="11"
+                  Stretch="Uniform"
+                  Margin="0,0,6,0"
+                  VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                     Classes="search-inner"
+                     Text="{Binding SearchQuery, Mode=TwoWay}"
+                     PlaceholderText="Search assets..."
+                     MinHeight="19"
+                     Height="21"
+                     FontSize="11" />
+          </Grid>
+        </Border>
+      </Border>
+    </StackPanel>
+
+    <!-- Two-Pane Split: Folder Tree (Left) + Asset Entries (Right) -->
+    <Grid ColumnDefinitions="115,1,*">
+      <!-- Folder Pane -->
+      <ListBox Grid.Column="0"
+               Classes="editor-list"
+               Background="{StaticResource EditorPanelAltBrush}"
+               ItemsSource="{Binding Folders}"
+               SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+               Padding="0,3">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AssetDirectoryItem">
+            <Grid ColumnDefinitions="Auto,*,Auto"
+                  Margin="{Binding IndentMargin}">
+              <Path Grid.Column="0"
+                    Data="{StaticResource IconFolder}"
+                    Fill="{StaticResource EditorFolderBrush}"
+                    Width="12"
+                    Height="10"
+                    Stretch="Uniform"
+                    Margin="0,0,5,0"
+                    VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding Name}"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2"
+                         Text="{Binding CountLabel}"
+                         FontSize="10"
+                         Foreground="{StaticResource EditorTextMutedBrush}"
+                         Margin="4,0,0,0"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Subtle Divider -->
+      <Border Grid.Column="1"
+              Background="{StaticResource EditorBorderSubtleBrush}" />
+
+      <!-- Current Folder Entries Pane -->
+      <ListBox Grid.Column="2"
+               x:Name="EntriesListBox"
+               Classes="editor-list"
+               ItemsSource="{Binding Entries}"
+               SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+               DoubleTapped="OnEntriesDoubleTapped"
+               Padding="0,3">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Add Model to Scene"
+                      Command="{Binding AddSelectedToSceneCommand}"
+                      IsEnabled="{Binding SelectedEntry.IsModelManifest, FallbackValue=False}" />
+            <MenuItem Header="Reimport Model"
+                      Command="{Binding ReimportSelectedModelCommand}"
+                      IsEnabled="{Binding SelectedEntry.IsModelManifest, FallbackValue=False}" />
+            <MenuItem Header="Import Source Model into Project"
+                      Command="{Binding ImportSelectedSourceModelCommand}"
+                      IsEnabled="{Binding SelectedEntry.IsSourceModel, FallbackValue=False}" />
+            <MenuItem Header="Edit Material in Properties"
+                      Command="{Binding InspectSelectedMaterialCommand}"
+                      IsEnabled="{Binding SelectedEntry.IsMaterial, FallbackValue=False}" />
+            <Separator />
+            <MenuItem Header="Reveal in Explorer"
+                      Command="{Binding RevealSelectedInExplorerCommand}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AssetEntryItem">
+            <Grid ColumnDefinitions="Auto,*">
+              <Grid Grid.Column="0"
+                    Width="15"
+                    Height="15"
+                    Margin="0,0,6,0"
+                    VerticalAlignment="Center">
+                <Path Data="{StaticResource IconFolder}"
+                      Fill="{StaticResource EditorFolderBrush}"
+                      Width="12"
+                      Height="10"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsDirectory}" />
+                <Path Data="{StaticResource IconCube}"
+                      Stroke="#60A5FA"
+                      StrokeThickness="1.4"
+                      Width="12"
+                      Height="12"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsModelManifest}" />
+                <Path Data="{StaticResource IconMaterial}"
+                      Stroke="#C084FC"
+                      StrokeThickness="1.4"
+                      Width="12"
+                      Height="12"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsMaterial}" />
+                <Path Data="{StaticResource IconImage}"
+                      Stroke="#34D399"
+                      StrokeThickness="1.4"
+                      Width="12"
+                      Height="12"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsTexture}" />
+                <Path Data="{StaticResource IconShader}"
+                      Stroke="#7C9CF5"
+                      StrokeThickness="1.4"
+                      Width="12"
+                      Height="12"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsShader}" />
+                <Path Data="{StaticResource IconFile}"
+                      Stroke="#9A9AA8"
+                      StrokeThickness="1.4"
+                      Width="11"
+                      Height="12"
+                      Stretch="Uniform"
+                      IsVisible="{Binding IsOtherFile}" />
+              </Grid>
+
+              <TextBlock Grid.Column="1"
+                         Text="{Binding Name}"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+  </DockPanel>
+</UserControl>

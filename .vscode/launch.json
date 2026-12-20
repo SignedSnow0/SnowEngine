@@ -1,0 +1,41 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SnowEditor (Debug)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+      "preLaunchTask": "Build SnowEditor (Debug)"
+    },
+    {
+      "name": "SnowEditor (Debug, Managed Only)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+      "preLaunchTask": "Build SnowEditor (Debug, Managed Only)"
+    },
+    {
+      "name": "SnowEditor (Release)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/SnowEditor/SnowEditor.csproj",
+      "preLaunchTask": "Build SnowEditor (Release)",
+      "configuration": "Release"
+    },
+    {
+      "name": "Attach Native C++ (Windows)",
+      "type": "cppvsdbg",
+      "request": "attach",
+      "processId": "${command:pickProcess}"
+    },
+    {
+      "name": "Attach Native C++ (Linux)",
+      "type": "cppdbg",
+      "MIMode": "gdb",
+      "request": "attach",
+      "program": "${workspaceFolder}/SnowEditor/bin/Debug/net11.0/SnowEditor",
+      "processId": "${command:pickProcess}"
+    }
+  ]
+}

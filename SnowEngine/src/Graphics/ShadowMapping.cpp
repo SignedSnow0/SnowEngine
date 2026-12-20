@@ -1,12 +1,14 @@
 #include "ShadowMapping.h"
 
+#include <cmath>
 #include <cstddef>
 #include <functional>
+#include <limits>
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "Core/Application.h"
-#include "Core/AssetLoader.h"
+#include "Core/Assets/AssetLoader.h"
 #include "Core/Components.h"
 #include "Core/ICamera.h"
 #include "Core/Scene.h"
@@ -18,9 +20,7 @@
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Pipeline.h"
-#include "Graphics/Renderer/RenderPass.h"
 #include "Graphics/Renderer/Shader.h"
-#include "Graphics/Renderer/Surface.h"
 #include "Graphics/Renderer/Texture.h"
 
 namespace SnowEngine {
@@ -31,10 +31,10 @@ struct ShadowMeshPush {
 void ShadowMapping::EnsureCapacity(u32 frameIndex, u32 imageCount,
                                    u32 drawCount) {
     mShadowDrawBuffers.EnsureCapacity(frameIndex, imageCount, drawCount);
-    EnsureResources(frameIndex, imageCount);
+    EnsureResources(imageCount);
 }
 
-void ShadowMapping::EnsureResources(u32 frameIndex, u32 imageCount) {
+void ShadowMapping::EnsureResources(u32 imageCount) {
     if (mTaskCameraBuffers.size() < imageCount) {
         mTaskCameraBuffers.resize(imageCount);
     }
@@ -62,11 +62,8 @@ void ShadowMapping::EnsureResources(u32 frameIndex, u32 imageCount) {
 }
 
 ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
-    : mResolution(resolution), mCascadeCount(cascadeCount) {
-    std::vector<RenderPassAttachment> attachments;
-    attachments.push_back({ImageFormat::D32_SFLOAT, ImageLayout::ShaderReadOnly,
-                           AttachmentUsage::Depth, true});
-
+    : mResolution(std::max(1u, resolution)),
+      mCascadeCount(std::clamp(cascadeCount, 1u, 4u)) {
     Asset<Shader> shadowTaskShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/meshletCuller.task", ShaderStage::Task);
     Asset<Shader> shadowMeshShader = AssetLoader::LoadShader(
@@ -74,9 +71,12 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
 
     PipelineSettings settings{};
     settings.CullMode = CullMode::None;
+    settings.DepthClampEnable = true;
+    settings.DepthBiasConstant = 1.25f;
+    settings.DepthBiasSlope = 1.75f;
 
     PipelineDynamicInfo dynamicInfo{
-        .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
+        .DepthAttachmentFormat = ImageFormat::D16_UNORM,
     };
 
     mShadowPipeline = std::unique_ptr<Pipeline>(Pipeline::CreateDynamic(
@@ -95,11 +95,29 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                            const DirectionalLight &light, Image *shadowMap,
                            GpuScene *gpuScene, GpuCulling *gpuCulling) {
     u32 frameIndex = commandBuffer->GetCurrentFrameIndex();
-    u32 imageCount = Application::Get()->GetSurface()->GetImageCount();
+    u32 imageCount = Application::Get()->GetFrameCount();
 
-    mCascadeData = GetCascadeData(camera, light);
+    vec3 sceneCenter(0.0f);
+    f32 sceneRadius = 0.0f;
+    if (scene) {
+        ComputeSceneBounds(scene, sceneCenter, sceneRadius);
+    }
+    mCascadeData = GetCascadeData(camera, light, sceneCenter, sceneRadius);
 
     if (!scene) {
+        for (u32 cascadeIndex = 0; cascadeIndex < mCascadeCount;
+             ++cascadeIndex) {
+            commandBuffer->BeginRendering(
+                {
+                    .DepthTarget{
+                        .Image = shadowMap,
+                        .ClearValue = {{1.0f, 0}},
+                        .ArrayLayer = cascadeIndex,
+                    },
+                },
+                {mResolution, mResolution}, {0, 0});
+            commandBuffer->EndRendering();
+        }
         return;
     }
 
@@ -118,16 +136,32 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         scene->ForEach<TransformComponent, ModelComponent>(
             [&](Entity entity, const TransformComponent &transform,
                 const ModelComponent &model) {
-                const mat4 currentModel = transform.Model();
+                if (!model.Model.IsValid()) {
+                    return;
+                }
+                if (entity.HasComponent<TagComponent>() &&
+                    !entity.GetComponent<TagComponent>().Visible) {
+                    return;
+                }
+                const b8 hasWorld =
+                    entity.HasComponent<WorldTransformComponent>();
+                const mat4 currentModel =
+                    hasWorld
+                        ? entity.GetComponent<WorldTransformComponent>().Current
+                        : transform.LocalMatrix();
                 const mat4 transposeInverse =
-                    glm::transpose(glm::inverse(currentModel));
+                    hasWorld ? entity.GetComponent<WorldTransformComponent>()
+                                   .InverseTranspose
+                             : glm::transpose(glm::inverse(currentModel));
                 auto meshes = ModelVisitor::TraverseModel<Asset<Mesh>>(
                     model.Model,
                     [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
                         return m->Meshes();
                     });
                 for (const auto &mesh : meshes) {
-                    draws.push_back({mesh, currentModel, transposeInverse});
+                    if (mesh.IsValid()) {
+                        draws.push_back({mesh, currentModel, transposeInverse});
+                    }
                 }
             });
 
@@ -144,7 +178,6 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
                 instances[i].MaterialIndex = 0;
                 instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
-                instances[i]._padding = 0;
                 commands[i].GroupCountX =
                     (draws[i].mesh->GetMeshletCount() + 31) / 32;
                 commands[i].GroupCountY = 1;
@@ -158,22 +191,38 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
     } else {
         // The GPU scene was uploaded once for the frame; only per-cascade
         // resources (UBOs, descriptor sets) are needed here.
-        EnsureResources(frameIndex, imageCount);
+        EnsureResources(imageCount);
     }
 
     StorageBuffer<MeshBufferAddresses> *meshAddresses =
-        MeshManager::Get().GetAddressBuffer();
+        MeshManager::Get().GetAddressBuffer(frameIndex);
 
-    mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
-
+    // Update cascade task cameras and batch all cascade GPU cull dispatches
+    // upfront so shadow render passes run back-to-back without interleaved
+    // compute-to-graphics pipeline bubbles.
     for (u32 cascadeIndex = 0; cascadeIndex < mCascadeCount; cascadeIndex++) {
         mat4 lightSpaceMatrix = mCascadeData.lightSpaceMatrices[cascadeIndex];
 
         TaskCameraData taskCamera{
             .ViewProj = lightSpaceMatrix,
             .FrustumPlanes = ICamera::ComputeFrustumPlanes(lightSpaceMatrix),
+            .CameraPos = vec4(0.0f, 0.0f, 0.0f, 0.0f),
         };
         mTaskCameraBuffers[frameIndex][cascadeIndex]->Update(&taskCamera);
+
+        if (useGpuCulling) {
+            u32 viewIndex = GpuCulling::kFirstCascadeView + cascadeIndex;
+            gpuCulling->Record(
+                commandBuffer, viewIndex, frameIndex, lightSpaceMatrix,
+                mat4(1.0f), mat4(1.0f), taskCamera.FrustumPlanes, *gpuScene,
+                gpuScene->GetEntityCount(), nullptr, {0, 0}, 0, false);
+        }
+    }
+
+    mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
+
+    for (u32 cascadeIndex = 0; cascadeIndex < mCascadeCount; cascadeIndex++) {
+        mat4 lightSpaceMatrix = mCascadeData.lightSpaceMatrices[cascadeIndex];
 
         StorageBuffer<MeshDrawInstance> *instances = nullptr;
         IndirectBuffer<MeshTasksIndirectCommand> *indirect = nullptr;
@@ -181,21 +230,36 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
         if (useGpuCulling) {
             u32 viewIndex = GpuCulling::kFirstCascadeView + cascadeIndex;
-            gpuCulling->Record(commandBuffer, viewIndex, frameIndex,
-                               lightSpaceMatrix, mat4(1.0f), mat4(1.0f),
-                               taskCamera.FrustumPlanes, *gpuScene,
-                               gpuScene->GetEntityCount(), nullptr, {0, 0},
-                               0, false);
             instances = gpuCulling->GetDrawInstances(viewIndex, frameIndex);
             indirect = gpuCulling->GetIndirect(viewIndex, frameIndex);
             drawCount = gpuCulling->GetDrawCount(viewIndex, frameIndex);
             if (!instances || !indirect || !drawCount) {
+                commandBuffer->BeginRendering(
+                    {
+                        .DepthTarget{
+                            .Image = shadowMap,
+                            .ClearValue = {{1.0f, 0}},
+                            .ArrayLayer = cascadeIndex,
+                        },
+                    },
+                    {mResolution, mResolution}, {0, 0});
+                commandBuffer->EndRendering();
                 continue;
             }
         } else {
             instances = mShadowDrawBuffers.GetInstance(frameIndex);
             indirect = mShadowDrawBuffers.GetIndirect(frameIndex);
             if (cpuDrawCount == 0) {
+                commandBuffer->BeginRendering(
+                    {
+                        .DepthTarget{
+                            .Image = shadowMap,
+                            .ClearValue = {{1.0f, 0}},
+                            .ArrayLayer = cascadeIndex,
+                        },
+                    },
+                    {mResolution, mResolution}, {0, 0});
+                commandBuffer->EndRendering();
                 continue;
             }
         }
@@ -218,7 +282,8 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         if (useGpuCulling) {
             descriptorSet->BindIndirectBuffer(17, drawCount, frameIndex);
         } else if (gpuCulling) {
-            if (auto *fallbackStats = gpuCulling->GetFallbackStats(frameIndex)) {
+            if (auto *fallbackStats =
+                    gpuCulling->GetFallbackStats(frameIndex)) {
                 descriptorSet->BindIndirectBuffer(17, fallbackStats,
                                                   frameIndex);
             }
@@ -257,8 +322,8 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
 std::vector<f32>
 ShadowMapping::GetCascadeSplitDepths(const std::shared_ptr<ICamera> &camera) {
-    f32 nearClip = camera->GetNearPlane();
-    f32 farClip = camera->GetFarPlane();
+    f32 nearClip = std::max(camera->GetNearPlane(), 1e-4f);
+    f32 farClip = std::max(camera->GetFarPlane(), nearClip + 1e-3f);
     f32 clipRange = farClip - nearClip;
 
     f32 minZ = nearClip;
@@ -283,11 +348,12 @@ ShadowMapping::GetCascadeSplitDepths(const std::shared_ptr<ICamera> &camera) {
 
 std::vector<vec3> ShadowMapping::GetFrustumCornersWorldSpace(
     const std::shared_ptr<ICamera> &camera, f32 splitDist, f32 lastSplitDist) {
+    // Main camera uses Reversed-Z (near = 1.0, far = 0.0).
     std::vector<vec3> frustumCorners = {
-        vec3(-1.0f, 1.0f, 0.0f), vec3(1.0f, 1.0f, 0.0f),
-        vec3(1.0f, -1.0f, 0.0f), vec3(-1.0f, -1.0f, 0.0f),
         vec3(-1.0f, 1.0f, 1.0f), vec3(1.0f, 1.0f, 1.0f),
         vec3(1.0f, -1.0f, 1.0f), vec3(-1.0f, -1.0f, 1.0f),
+        vec3(-1.0f, 1.0f, 0.0f), vec3(1.0f, 1.0f, 0.0f),
+        vec3(1.0f, -1.0f, 0.0f), vec3(-1.0f, -1.0f, 0.0f),
     };
 
     glm::mat4 invCam =
@@ -308,29 +374,27 @@ std::vector<vec3> ShadowMapping::GetFrustumCornersWorldSpace(
 
 CascadeData
 ShadowMapping::GetCascadeData(const std::shared_ptr<ICamera> &camera,
-                              const DirectionalLight &light) {
-    CascadeData cascades;
+                              const DirectionalLight &light,
+                              const vec3 &sceneCenter, f32 sceneRadius) {
+    CascadeData cascades{};
 
-    f32 farClip = camera->GetFarPlane();
-    f32 nearClip = camera->GetNearPlane();
-    f32 clipRange = farClip - nearClip;
+    const f32 nearClip = std::max(camera->GetNearPlane(), 1e-4f);
+    const f32 farClip = std::max(camera->GetFarPlane(), nearClip + 1e-3f);
+    const f32 clipRange = farClip - nearClip;
 
-    f32 minZ = nearClip;
-    f32 maxZ = nearClip + clipRange;
+    const std::vector<f32> cascadeSplits = GetCascadeSplitDepths(camera);
+    const f32 dirLen = glm::length(light.Direction);
+    const vec3 lightDir =
+        dirLen > 1e-5f ? (-light.Direction / dirLen) : vec3(0.0f, 1.0f, 0.0f);
 
-    f32 range = maxZ - minZ;
-    f32 ratio = maxZ / minZ;
-
-    std::vector<f32> cascadeSplits = GetCascadeSplitDepths(camera);
-
-    f32 lastSplitDist = 0.0;
+    f32 lastSplitDist = 0.0f;
     for (u32 i = 0; i < mCascadeCount; i++) {
-        f32 splitDist = cascadeSplits[i];
+        const f32 splitDist = cascadeSplits[i];
 
-        std::vector<vec3> frustumCorners =
+        const std::vector<vec3> frustumCorners =
             GetFrustumCornersWorldSpace(camera, splitDist, lastSplitDist);
 
-        glm::vec3 frustumCenter = glm::vec3(0.0f);
+        vec3 frustumCenter(0.0f);
         for (u32 j = 0; j < 8; j++) {
             frustumCenter += frustumCorners[j];
         }
@@ -338,34 +402,120 @@ ShadowMapping::GetCascadeData(const std::shared_ptr<ICamera> &camera,
 
         f32 radius = 0.0f;
         for (u32 j = 0; j < 8; j++) {
-            f32 distance = glm::length(frustumCorners[j] - frustumCenter);
-            radius = glm::max(radius, distance);
+            radius = glm::max(radius,
+                              glm::length(frustumCorners[j] - frustumCenter));
         }
         radius = std::ceil(radius * 16.0f) / 16.0f;
 
-        vec3 maxExtents = glm::vec3(radius);
-        vec3 minExtents = -maxExtents;
+        // Casters between the sun and the visible slice (roofs, ceilings,
+        // overhangs) must still be rasterised into the shadow map. Extend the
+        // light-space near plane towards the light until it covers the whole
+        // scene bounds. The light-space origin sits `radius` towards the sun
+        // from the cascade centre, so the depth range grows accordingly.
+        const f32 towardLight =
+            glm::dot(sceneCenter - frustumCenter, lightDir) + sceneRadius;
+        const f32 casterExtent =
+            sceneRadius > 0.0f ? glm::max(0.0f, towardLight - radius) : 0.0f;
+        const f32 lightDepthRange = 2.0f * radius + casterExtent;
 
-        vec3 lightDir = glm::normalize(-light.Direction);
+        // A sun exactly overhead makes the default up vector parallel to the
+        // view direction and produces a degenerate view matrix.
+        vec3 up(0.0f, 1.0f, 0.0f);
+        if (glm::abs(glm::dot(lightDir, up)) > 0.999f) {
+            up = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+
         mat4 lightView =
-            glm::lookAt(frustumCenter + lightDir * -minExtents.z, frustumCenter,
-                        glm::vec3(0.0f, 1.0f, 0.0f));
-        mat4 lightProjection =
-            glm::ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y,
-                       0.0f, maxExtents.z - minExtents.z);
+            glm::lookAt(frustumCenter + lightDir * radius, frustumCenter, up);
+
+        // Snap the light-space projection to whole shadow texels so it does
+        // not swim when the camera moves. The reference must be a world-fixed
+        // point (here the origin): the cascade centre always maps to the view
+        // centre, so snapping it would be a no-op.
+        if (mResolution > 0 && radius > 0.0f) {
+            const f32 texelSize =
+                (2.0f * radius) / static_cast<f32>(mResolution);
+            const vec4 originLightSpace =
+                lightView * vec4(0.0f, 0.0f, 0.0f, 1.0f);
+            const vec3 snapDelta(
+                std::floor(originLightSpace.x / texelSize) * texelSize -
+                    originLightSpace.x,
+                std::floor(originLightSpace.y / texelSize) * texelSize -
+                    originLightSpace.y,
+                0.0f);
+            lightView = glm::translate(mat4(1.0f), snapDelta) * lightView;
+        }
+
+        const mat4 lightProjection = glm::ortho(
+            -radius, radius, -radius, radius, -casterExtent, 2.0f * radius);
 
         cascades.lightSpaceMatrices[i] = lightProjection * lightView;
-        cascades.cascadeWorldSize[i] = 2.0f * radius;
+        cascades.cascadeParams[i] =
+            vec4((nearClip + splitDist * clipRange) * -1.0f, 2.0f * radius,
+                 lightDepthRange, static_cast<f32>(mResolution));
 
-        cascades.splitDepths[i].x =
-            (camera->GetNearPlane() + splitDist * clipRange) * -1.0f;
-        cascades.splitDepths[i].y = 0.0f;
-        cascades.splitDepths[i].z = 0.0f;
-        cascades.splitDepths[i].w = 0.0f;
-
-        lastSplitDist = cascadeSplits[i];
+        lastSplitDist = splitDist;
     }
 
     return cascades;
+}
+
+b8 ShadowMapping::ComputeSceneBounds(const std::shared_ptr<Scene> &scene,
+                                     vec3 &sceneCenter,
+                                     f32 &sceneRadius) const {
+    vec3 boundsMin(std::numeric_limits<f32>::max());
+    vec3 boundsMax(std::numeric_limits<f32>::lowest());
+    b8 hasBounds = false;
+
+    scene->ForEach<TransformComponent, ModelComponent>(
+        [&](Entity entity, const TransformComponent &transform,
+            const ModelComponent &model) {
+            if (!model.Model.IsValid()) {
+                return;
+            }
+            if (entity.HasComponent<TagComponent>() &&
+                !entity.GetComponent<TagComponent>().Visible) {
+                return;
+            }
+            const mat4 currentModel =
+                entity.HasComponent<WorldTransformComponent>()
+                    ? entity.GetComponent<WorldTransformComponent>().Current
+                    : transform.LocalMatrix();
+            ModelVisitor::ForEachNodeWithTransform(
+                model.Model, currentModel,
+                [&](const Asset<Model> &node, const mat4 &nodeWorld) {
+                    // Longest model column so non-uniform scales never
+                    // under-estimate the world-space radius.
+                    const f32 scale =
+                        glm::max(glm::length(vec3(nodeWorld[0])),
+                                 glm::max(glm::length(vec3(nodeWorld[1])),
+                                          glm::length(vec3(nodeWorld[2]))));
+                    for (const auto &mesh : node->Meshes()) {
+                        if (!mesh.IsValid()) {
+                            continue;
+                        }
+                        const vec4 localBounds = mesh->GetBounds();
+                        if (localBounds.w <= 0.0f) {
+                            continue;
+                        }
+
+                        const vec3 worldCenter =
+                            vec3(nodeWorld * vec4(vec3(localBounds), 1.0f));
+                        const vec3 extent(localBounds.w * scale);
+
+                        boundsMin = glm::min(boundsMin, worldCenter - extent);
+                        boundsMax = glm::max(boundsMax, worldCenter + extent);
+                        hasBounds = true;
+                    }
+                });
+        });
+
+    if (!hasBounds) {
+        return false;
+    }
+
+    sceneCenter = (boundsMin + boundsMax) * 0.5f;
+    sceneRadius = glm::length((boundsMax - boundsMin) * 0.5f);
+    return true;
 }
 } // namespace SnowEngine

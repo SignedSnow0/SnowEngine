@@ -16,11 +16,26 @@ layout(set = 0, binding = 6) uniform sampler2D uHistoryCount;
 layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outRadiance;
 layout(set = 0, binding = 8, rgba16f) uniform writeonly image2D outHistory;
 layout(set = 0, binding = 9, r16f) uniform writeonly image2D outHistoryCount;
+layout(set = 0, binding = 10) uniform sampler2D uHistoryNormal;
+layout(set = 0, binding = 11, rg16f) uniform writeonly image2D outHistoryNormal;
 
 layout(push_constant) uniform PushConstants {
+    vec4 prevCameraPos;
     uint historyValid;
     float maxHistorySamples;
 } uPushConstants;
+
+vec3 DecodeOctNormal(vec2 e) {
+    if (abs(e.x) > 1.5 || abs(e.y) > 1.5) {
+        return vec3(0.0);
+    }
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.y += (n.y >= 0.0) ? -t : t;
+    float len = length(n);
+    return len > 1e-6 ? (n / len) : vec3(0.0);
+}
 
 vec3 GetWorldPos(vec2 uv, float depth) {
     vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
@@ -39,13 +54,18 @@ void main() {
 
     vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(screenSize);
     float depth = texelFetch(uDepthTexture, pixelCoord, 0).r;
-    vec3 sampleNormal = texelFetch(uNormalTexture, pixelCoord, 0).xyz;
+    vec2 encodedNormal = texelFetch(uNormalTexture, pixelCoord, 0).rg;
+    vec3 sampleNormal = DecodeOctNormal(encodedNormal);
     vec3 currentRadiance = texelFetch(uCurrentRadiance, pixelCoord, 0).rgb;
+    if (any(isnan(currentRadiance)) || any(isinf(currentRadiance))) {
+        currentRadiance = vec3(0.0);
+    }
 
-    if (depth >= 0.99999 || dot(sampleNormal, sampleNormal) < 0.5) {
+    if (depth <= 1e-6 || dot(sampleNormal, sampleNormal) < 0.5) {
         imageStore(outRadiance, pixelCoord, vec4(0.0));
         imageStore(outHistory, pixelCoord, vec4(0.0));
         imageStore(outHistoryCount, pixelCoord, vec4(0.0));
+        imageStore(outHistoryNormal, pixelCoord, vec4(2.0, 2.0, 0.0, 0.0));
         return;
     }
 
@@ -65,25 +85,35 @@ void main() {
                 all(lessThan(prevUV, vec2(1.0)));
 
         if (motionValid && inBounds) {
-            vec4 history = texture(uHistoryRadiance, prevUV);
+            // Point-sample history depth to avoid bilinear smearing across
+            // foreground/background silhouettes, and compare against the
+            // distance from the PREVIOUS camera position.
+            ivec2 prevPixel = clamp(ivec2(prevUV * vec2(screenSize)),
+                ivec2(0), screenSize - ivec2(1));
+            float prevHistoryDist = texelFetch(uHistoryRadiance, prevPixel, 0).a;
+            float expectedPrevDist =
+                length(sampleWorldPos - uPushConstants.prevCameraPos.xyz);
+            float depthTolerance = max(0.03, expectedPrevDist * 0.05);
+            bool depthValid = prevHistoryDist > 0.0 &&
+                    abs(prevHistoryDist - expectedPrevDist) < depthTolerance;
 
-            float depthTolerance = max(0.02, currentDistance * 0.03);
-            bool depthValid = history.a > 0.0 &&
-                    abs(history.a - currentDistance) < depthTolerance;
-
-            ivec2 prevPixel =
-                clamp(ivec2(prevUV * vec2(screenSize)), ivec2(0),
-                    screenSize - ivec2(1));
             vec3 prevNormal =
-                texelFetch(uNormalTexture, prevPixel, 0).xyz;
-            bool normalValid = dot(sampleNormal, prevNormal) > 0.85;
+                DecodeOctNormal(texelFetch(uHistoryNormal, prevPixel, 0).rg);
+            bool normalValid = dot(prevNormal, prevNormal) > 0.5 &&
+                    dot(sampleNormal, prevNormal) > 0.85;
 
             if (depthValid && normalValid) {
-                float previousCount = texture(uHistoryCount, prevUV).r;
+                vec3 historyRGB = texture(uHistoryRadiance, prevUV).rgb;
+                if (any(isnan(historyRGB)) || any(isinf(historyRGB))) {
+                    historyRGB = currentRadiance;
+                }
+
+                float previousCount =
+                    texelFetch(uHistoryCount, prevPixel, 0).r;
                 float maxSamples = max(uPushConstants.maxHistorySamples, 1.0);
                 float weight =
                     1.0 / (min(previousCount, maxSamples - 1.0) + 1.0);
-                result = mix(history.rgb, currentRadiance,
+                result = mix(historyRGB, currentRadiance,
                         clamp(weight, 0.0, 1.0));
                 resultCount = min(previousCount + 1.0, maxSamples);
             }
@@ -93,4 +123,5 @@ void main() {
     imageStore(outRadiance, pixelCoord, vec4(result, currentDistance));
     imageStore(outHistory, pixelCoord, vec4(result, currentDistance));
     imageStore(outHistoryCount, pixelCoord, vec4(resultCount));
+    imageStore(outHistoryNormal, pixelCoord, vec4(encodedNormal, 0.0, 0.0));
 }

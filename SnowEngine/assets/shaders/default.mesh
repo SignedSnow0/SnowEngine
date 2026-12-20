@@ -25,7 +25,6 @@ struct DrawInstance {
     uint MeshletCount;
     uint MaterialIndex;
     uint MeshIndex;
-    uint _pad;
 };
 
 struct MeshAddrs {
@@ -116,10 +115,16 @@ void main() {
         outPosition[i] = worldPos.xyz;
         outTexCoords[i] = v.uv;
 
-        vec3 N = normalize(normalMatrix * v.normal);
-        vec3 T = normalize(normalMatrix * v.tangent.xyz);
-
-        T = normalize(T - dot(T, N) * N);
+        vec3 rawN = normalMatrix * v.normal;
+        vec3 N = length(rawN) > 1e-6 ? normalize(rawN) : vec3(0.0, 1.0, 0.0);
+        vec3 rawT = mat3(worldMatrix) * v.tangent.xyz;
+        vec3 T = rawT - dot(rawT, N) * N;
+        if (dot(T, T) > 1e-10) {
+            T = normalize(T);
+        } else {
+            vec3 fallbackAxis = abs(N.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            T = normalize(cross(fallbackAxis, N));
+        }
 
         vec3 B = cross(N, T);
 

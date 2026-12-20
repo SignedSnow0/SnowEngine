@@ -16,19 +16,56 @@ VkCommandBuffer::VkCommandBuffer(std::shared_ptr<VkCore> core,
     : mCore(core) {
     CreateCommandPool(mCore->GetDevice(), queueFamilyIndex);
     CreateCommandBuffers(mCore->GetDevice(), commandBufferCount);
+    mInFlightFences.resize(mCommandBuffers.size(), VK_NULL_HANDLE);
+    VkFenceCreateInfo fenceInfo{
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .flags = VK_FENCE_CREATE_SIGNALED_BIT,
+    };
     for (u32 i = 0; i < mCommandBuffers.size(); i++) {
         SetDebugName(mCore, VK_OBJECT_TYPE_COMMAND_BUFFER,
                      (u64)mCommandBuffers[i],
                      debugName + "_" + std::to_string(i));
+        VK_CHECK(vkCreateFence(mCore->GetDevice(), &fenceInfo, nullptr,
+                               &mInFlightFences[i]));
     }
 }
 
 VkCommandBuffer::~VkCommandBuffer() {
+    for (VkFence fence : mInFlightFences) {
+        if (fence != VK_NULL_HANDLE) {
+            vkDestroyFence(mCore->GetDevice(), fence, nullptr);
+        }
+    }
+    mInFlightFences.clear();
+
     vkFreeCommandBuffers(mCore->GetDevice(), mCommandPool,
                          static_cast<u32>(mCommandBuffers.size()),
                          mCommandBuffers.data());
 
     vkDestroyCommandPool(mCore->GetDevice(), mCommandPool, nullptr);
+}
+
+void VkCommandBuffer::WaitForFrame(u32 frameIndex) {
+    if (frameIndex >= mInFlightFences.size() ||
+        mInFlightFences[frameIndex] == VK_NULL_HANDLE) {
+        return;
+    }
+
+    VK_CHECK(vkWaitForFences(mCore->GetDevice(), 1,
+                             &mInFlightFences[frameIndex], VK_TRUE,
+                             UINT64_MAX));
+    // Fence reset is deferred to VkCore::Submit() right before vkQueueSubmit so
+    // an early return or exception during recording can never leave a fence
+    // permanently unsignaled and deadlock the next WaitForFrame().
+    mCore->FlushDeletions(frameIndex);
+}
+
+b8 VkCommandBuffer::IsFrameComplete(u32 frameIndex) const {
+    if (!mCore || frameIndex >= mInFlightFences.size()) {
+        return true;
+    }
+    return vkGetFenceStatus(mCore->GetDevice(), mInFlightFences[frameIndex]) ==
+           VK_SUCCESS;
 }
 
 void VkCommandBuffer::Begin(u32 frameIndex) {
@@ -47,6 +84,10 @@ void VkCommandBuffer::End() {
 }
 
 void VkCommandBuffer::BeginDebugLabel(const std::string &labelName) {
+    if (vkCmdBeginDebugUtilsLabelEXT == nullptr) {
+        return;
+    }
+
     VkDebugUtilsLabelEXT labelInfo{
         .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
         .pLabelName = labelName.c_str(),
@@ -56,6 +97,10 @@ void VkCommandBuffer::BeginDebugLabel(const std::string &labelName) {
 }
 
 void VkCommandBuffer::EndDebugLabel() {
+    if (vkCmdEndDebugUtilsLabelEXT == nullptr) {
+        return;
+    }
+
     vkCmdEndDebugUtilsLabelEXT(mCommandBuffers[mCurrentCommandBufferIndex]);
 }
 
@@ -298,7 +343,7 @@ void VkCommandBuffer::MemoryBarrier() const {
 
 void VkCommandBuffer::BufferMemoryBarrier(
     const StorageBufferImpl *buffer) const {
-    const auto *vkBuffer = reinterpret_cast<const VkStorageBuffer *>(buffer);
+    const auto *vkBuffer = static_cast<const VkStorageBuffer *>(buffer);
 
     VkBufferMemoryBarrier2 barrier{
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
@@ -347,17 +392,24 @@ void VkCommandBuffer::PipelineBarrier(
             // Aliasing barrier: full pipeline stall plus a memory dependency
             // in both directions, so all accesses to the previously occupying
             // resource complete and become visible before the new occupant
-            // starts using the same memory. This is the Vulkan equivalent of
-            // D3D12's D3D12_RESOURCE_BARRIER_TYPE_ALIASING.
+            // starts using the same memory. Per Vulkan aliasing rules, the
+            // incoming occupant's layout/contents are now UNDEFINED so the
+            // subsequent image barrier must transition from UNDEFINED.
             vkMemoryBarriers.push_back(VkMemoryBarrier2{
                 .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                 .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                .srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT |
-                                 VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .srcAccessMask =
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
                 .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT |
-                                 VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstAccessMask =
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
             });
+            if (info.Image) {
+                auto *aliasedImage = static_cast<VkImage *>(info.Image);
+                aliasedImage->TrackLayout(VK_IMAGE_LAYOUT_UNDEFINED, 0,
+                                          aliasedImage->GetMipLevels(), 0,
+                                          aliasedImage->GetArrayLayers());
+            }
             continue;
         }
 
@@ -365,7 +417,7 @@ void VkCommandBuffer::PipelineBarrier(
             continue;
         }
 
-        auto *image = reinterpret_cast<VkImage *>(info.Image);
+        auto *image = static_cast<VkImage *>(info.Image);
         const VkImageLayout newLayout = ConvertImageLayout(info.NewLayout);
         const auto [dstStage, dstAccess] = GetBarrierFlagsForLayout(newLayout);
         const u32 imageMipLevels = std::max(1u, image->GetMipLevels());
@@ -442,20 +494,26 @@ void VkCommandBuffer::PipelineBarrier(
             continue;
         }
 
-        const auto *vkBuffer =
-            reinterpret_cast<const VkStorageBuffer *>(buffer);
+        const auto *vkBuffer = static_cast<const VkStorageBuffer *>(buffer);
 
         vkBufferBarriers.push_back(VkBufferMemoryBarrier2{
             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
             .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                            VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT |
+                            VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
                             VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            .srcAccessMask =
-                VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
-                            VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
+            .srcAccessMask = VK_ACCESS_2_SHADER_READ_BIT |
                              VK_ACCESS_2_SHADER_WRITE_BIT |
-                             VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+                             VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                            VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT |
+                            VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR |
+                            VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT |
+                            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+            .dstAccessMask =
+                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
+                VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT |
+                VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .buffer = vkBuffer->GetBuffer(),
@@ -489,7 +547,7 @@ void VkCommandBuffer::PipelineBarrier(
 
 void VkCommandBuffer::FillBuffer(const StorageBufferImpl *buffer, u64 offset,
                                  u64 size, u32 data) const {
-    const auto *vkBuffer = reinterpret_cast<const VkStorageBuffer *>(buffer);
+    const auto *vkBuffer = static_cast<const VkStorageBuffer *>(buffer);
 
     vkCmdFillBuffer(mCommandBuffers[mCurrentCommandBufferIndex],
                     vkBuffer->GetBuffer(), offset, size, data);
