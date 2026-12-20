@@ -1,0 +1,88 @@
+[project]
+site_name = "SnowEngine Documentation"
+site_description = "High-level architecture, editor usage guide, and C/C++23 API reference for SnowEngine and SnowEditor."
+site_author = "SignedSnow0"
+site_url = "https://signedsnow0.github.io/SnowEngine/"
+repo_url = "https://github.com/SignedSnow0/SnowEngine"
+repo_name = "SignedSnow0/SnowEngine"
+docs_dir = "docs"
+site_dir = "site"
+exclude_docs = """
+requirements.txt
+doxygen/
+"""
+
+nav = [
+    { "Home" = "index.md" },
+    { "Getting Started" = "getting-started/index.md" },
+    { "SnowEngine" = [
+        { "Overview" = "engine/index.md" },
+        { "Core Architecture" = "engine/architecture.md" },
+        { "ECS & Scene" = "engine/ecs-and-scene.md" },
+        { "Asset Pipeline" = "engine/assets.md" },
+        { "Render Graph" = "engine/render-graph.md" },
+        { "Rendering Pipeline" = "engine/rendering-pipeline.md" },
+        { "RHI & Shaders" = "engine/rhi-and-shaders.md" },
+        { "C API & Interop" = "engine/c-api-and-interop.md" },
+    ] },
+    { "SnowEditor" = [
+        { "Overview" = "editor/index.md" },
+        { "Interface & Layout" = "editor/interface-and-layout.md" },
+        { "Projects & Scenes" = "editor/projects-and-scenes.md" },
+        { "Viewport & Camera" = "editor/viewport-and-camera.md" },
+        { "Scene & Inspector" = "editor/scene-and-inspector.md" },
+        { "Assets & Importing" = "editor/assets-and-importing.md" },
+        { "Render Settings & Diagnostics" = "editor/render-settings-and-diagnostics.md" },
+    ] },
+    { "API Reference" = "api-reference.md" },
+]
+
+[project.theme]
+variant = "modern"
+language = "en"
+features = [
+    "navigation.instant",
+    "navigation.instant.prefetch",
+    "navigation.tracking",
+    "navigation.tabs",
+    "navigation.sections",
+    "navigation.indexes",
+    "navigation.top",
+    "search.suggest",
+    "search.highlight",
+    "content.code.copy",
+    "content.tabs.link",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "blue"
+accent = "light blue"
+toggle = { icon = "lucide/sun", name = "Switch to light mode" }
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "blue"
+accent = "light blue"
+toggle = { icon = "lucide/moon", name = "Switch to dark mode" }
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.tables]
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions."pymdownx.details"]
+[project.markdown_extensions."pymdownx.highlight"]
+anchor_linenums = true
+[project.markdown_extensions."pymdownx.inlinehilite"]
+[project.markdown_extensions."pymdownx.keys"]
+[project.markdown_extensions."pymdownx.tabbed"]
+alternate_style = true
+[project.markdown_extensions."pymdownx.superfences"]
+custom_fences = [
+    { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
