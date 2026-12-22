@@ -120,6 +120,12 @@ Mesh::Mesh(const PreparedMeshData &prepared, const Pipeline *pipeline)
     : mBounds(prepared.Bounds) {
     (void)pipeline;
 
+    mCpuPositions.reserve(prepared.Vertices.size());
+    for (const Vertex &vertex : prepared.Vertices) {
+        mCpuPositions.push_back(vertex.Position);
+    }
+    mCpuIndices = prepared.Indices;
+
     MeshGeometryInput geometryInput{
         .Vertices =
             prepared.Vertices.empty() ? nullptr : prepared.Vertices.data(),
@@ -159,6 +165,12 @@ Mesh::Mesh(const Vertex *vertices, u32 vertexCount, const u32 *indices,
     const PreparedMeshData prepared =
         BuildPreparedData(std::move(optVertices), std::move(optIndices));
     mBounds = prepared.Bounds;
+
+    mCpuPositions.reserve(prepared.Vertices.size());
+    for (const Vertex &vertex : prepared.Vertices) {
+        mCpuPositions.push_back(vertex.Position);
+    }
+    mCpuIndices = prepared.Indices;
 
     (void)pipeline;
     MeshGeometryInput geometryInput{

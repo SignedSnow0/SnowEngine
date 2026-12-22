@@ -3,6 +3,7 @@
 #extension GL_EXT_ray_tracing_position_fetch : require
 
 const uint PROBE_TEXEL_SIZE = 8u;
+const uint NEE_SAMPLES_PER_PROBE = 16u;
 const float PI = 3.14159265359;
 
 layout(set = 0, binding = 0) uniform CameraFrag {
@@ -91,12 +92,39 @@ layout(set = 0, binding = 11) uniform Settings {
     float SunIntensity;
 } uSky;
 
+struct EmissiveTriangle {
+    vec4 v0Area;      // xyz = world v0, w = world-space area
+    vec4 v1Cdf;       // xyz = world v1, w = cumulative CDF weight
+    vec4 v2Pad;       // xyz = world v2, w = unused
+    vec4 radiancePad; // rgb = emitted radiance, w = unused
+};
+
+layout(std430, set = 0, binding = 12) readonly buffer EmissiveTriangles {
+    uint count;
+    float totalWeight;
+    uint _pad0;
+    uint _pad1;
+    EmissiveTriangle triangles[];
+} uEmissive;
+
+struct SphericalHarmonic {
+    vec3 coeff[9];
+};
+
+layout(std430, set = 0, binding = 13) writeonly buffer ProbeNEESH {
+    SphericalHarmonic neeSH[];
+} outNEESH;
+
+shared vec3 sNEESH[9 * NEE_SAMPLES_PER_PROBE];
+
 layout(push_constant) uniform PushConstants {
     uvec2 screenSize;
+    uvec2 gridJitter;
     uint atlasTilesX;
     float maxRayDistance;
     float directionJitterX;
     float directionJitterY;
+    uint frameIndex;
 } uPushConstants;
 
 vec3 EvaluateSkyMiss(vec3 rayDir) {
@@ -244,6 +272,219 @@ vec2 ProbeHash2(uint probeId) {
     return vec2(float(h1 & 0x00FFFFFFu), float(h2 & 0x00FFFFFFu)) / 16777216.0;
 }
 
+uint HashU32(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+float HashToUnit(uint x) {
+    return float(x & 0x00FFFFFFu) / 16777216.0;
+}
+
+// Stable per-probe seed keyed by the coarse screen cell rather than the probe
+// index: probe IDs are assigned with atomicAdd and can change every frame,
+// which would re-randomize the low-discrepancy offsets each frame and destroy
+// temporal convergence. Fine probes are transient, so they also mix in their
+// probe ID.
+uint ProbeSeed(uint probeId, uvec2 probePixel) {
+    uvec2 rel = probePixel - uPushConstants.gridJitter;
+    uvec2 cell = rel / 16u;
+    uvec2 cellOrigin = cell * 16u + uPushConstants.gridJitter;
+    uint h = cell.x * 73856093u ^ cell.y * 19349663u;
+    if (any(notEqual(probePixel, cellOrigin))) {
+        h ^= probeId * 83492791u;
+    }
+    return HashU32(h);
+}
+
+// Cranley-Patterson rotated R3 sequence: each NEE sample slot keeps a fixed
+// per-probe offset and sweeps the [0,1)^3 domain evenly across frames.
+vec3 EmissiveSampleRng(uint probeSeed, uint frameIndex, uint sampleIndex) {
+    uint seed = probeSeed * 747796405u + sampleIndex * 2891336453u + 12345u;
+    vec3 offset = vec3(HashToUnit(HashU32(seed)),
+                       HashToUnit(HashU32(seed + 1u)),
+                       HashToUnit(HashU32(seed + 2u)));
+    return fract(offset +
+                 float(frameIndex) * vec3(0.8191725134, 0.6710436067, 0.5497004779));
+}
+
+// Samples a point on an emissive triangle from the power CDF. Returns false if
+// the triangle list is empty or the sampled triangle is degenerate.
+bool SampleEmissiveSurface(vec3 rng, out vec3 samplePos, out vec3 emission,
+                           out vec3 lightNormal, out float triLuma) {
+    samplePos = vec3(0.0);
+    emission = vec3(0.0);
+    lightNormal = vec3(0.0, 0.0, 1.0);
+    triLuma = 0.0;
+
+    uint triCount = min(uEmissive.count, uint(uEmissive.triangles.length()));
+    if (triCount == 0u || !(uEmissive.totalWeight > 0.0)) {
+        return false;
+    }
+
+    // Sample a triangle from the cumulative power CDF.
+    float target = min(rng.x, 0.999999) * uEmissive.totalWeight;
+    uint lo = 0u;
+    uint hi = triCount - 1u;
+    while (lo < hi) {
+        uint mid = (lo + hi) >> 1u;
+        if (uEmissive.triangles[mid].v1Cdf.w < target) {
+            lo = mid + 1u;
+        } else {
+            hi = mid;
+        }
+    }
+
+    EmissiveTriangle tri = uEmissive.triangles[lo];
+    vec3 p0 = tri.v0Area.xyz;
+    vec3 p1 = tri.v1Cdf.xyz;
+    vec3 p2 = tri.v2Pad.xyz;
+
+    // Uniform point on the triangle via square-root barycentric mapping.
+    float sqrtU = sqrt(clamp(rng.y, 0.0, 1.0));
+    float b0 = 1.0 - sqrtU;
+    float b1 = sqrtU * (1.0 - clamp(rng.z, 0.0, 1.0));
+    float b2 = sqrtU * clamp(rng.z, 0.0, 1.0);
+    samplePos = b0 * p0 + b1 * p1 + b2 * p2;
+
+    emission = max(tri.radiancePad.rgb, vec3(0.0));
+    triLuma = dot(emission, vec3(0.2126, 0.7152, 0.0722));
+    if (triLuma <= 1e-6) {
+        return false;
+    }
+
+    vec3 lightCross = cross(p1 - p0, p2 - p0);
+    float crossLen = length(lightCross);
+    if (crossLen <= 1e-12) {
+        return false;
+    }
+    lightNormal = lightCross / crossLen;
+    return true;
+}
+
+// Evaluates one next-event-estimation sample for an emissive triangle and
+// returns its contribution to the probe's radiance SH coefficients.
+//
+// The SH projection integrates L(w) * Y_i(w) over the hemisphere, so the area
+// sampling estimator for a point y on an emissive triangle is:
+//   emission * Y_i(w) * cos(theta_y) / r^2 / pdf(y)
+// where pdf(y) = luminance_t / totalWeight (triangles are sampled proportional
+// to area * luminance and uniformly within the chosen triangle).
+void ComputeEmissiveNEESample(uint probeSeed, uint sampleIndex, vec3 origin,
+                              vec3 normal, out vec3 sh[9]) {
+    for (int i = 0; i < 9; ++i) {
+        sh[i] = vec3(0.0);
+    }
+
+    vec3 rng = EmissiveSampleRng(probeSeed, uPushConstants.frameIndex, sampleIndex);
+    vec3 samplePos;
+    vec3 emission;
+    vec3 lightNormal;
+    float triLuma;
+    if (!SampleEmissiveSurface(rng, samplePos, emission, lightNormal, triLuma)) {
+        return;
+    }
+
+    vec3 toLight = samplePos - origin;
+    float dist2 = dot(toLight, toLight);
+    if (dist2 < 1e-4) {
+        return;
+    }
+    float dist = sqrt(dist2);
+    vec3 wi = toLight / dist;
+
+    // Only directions in the probe's hemisphere are part of its radiance SH.
+    if (dot(normal, wi) <= 0.0) {
+        return;
+    }
+
+    // Emissive materials glow from both sides (matching direct ray hits), so
+    // use the absolute cosine at the emitter.
+    float cosLight = abs(dot(lightNormal, wi));
+    if (cosLight <= 1e-6) {
+        return;
+    }
+
+    if (IsOccluded(origin, wi, max(dist - 0.02, 0.0))) {
+        return;
+    }
+
+    float weight = uEmissive.totalWeight * cosLight / (dist2 * triLuma);
+    vec3 contrib = emission * (weight / float(NEE_SAMPLES_PER_PROBE));
+
+    float Y0 = 0.282095;
+    float Y1 = 0.488603 * wi.y;
+    float Y2 = 0.488603 * wi.z;
+    float Y3 = 0.488603 * wi.x;
+    float Y4 = 1.092548 * wi.x * wi.y;
+    float Y5 = 1.092548 * wi.y * wi.z;
+    float Y6 = 0.315392 * (3.0 * wi.z * wi.z - 1.0);
+    float Y7 = 1.092548 * wi.x * wi.z;
+    float Y8 = 0.546274 * (wi.x * wi.x - wi.y * wi.y);
+
+    sh[0] = Y0 * contrib;
+    sh[1] = Y1 * contrib;
+    sh[2] = Y2 * contrib;
+    sh[3] = Y3 * contrib;
+    sh[4] = Y4 * contrib;
+    sh[5] = Y5 * contrib;
+    sh[6] = Y6 * contrib;
+    sh[7] = Y7 * contrib;
+    sh[8] = Y8 * contrib;
+}
+
+// Next-event estimation at a secondary (hemisphere-ray) hit point.
+//
+// Without this, an emissive mesh only contributes the direct emitter->probe
+// term, so it never colours the walls it illuminates: the emitter->wall->probe
+// path is missing and area lights look colourless compared to point lights
+// (which are evaluated at hit points by EvaluateDirectLighting). Here we sample
+// the emitter from the hit point and return the Lambertian reflected radiance
+// leaving the surface toward the probe:
+//   albedo/PI * emission * cosSurface * cosLight / (dist2 * pdf)
+// with pdf = triLuma / totalWeight.
+vec3 EvaluateEmissiveAtHit(uint seed, uint sampleIndex, vec3 position,
+                           vec3 normal, vec3 albedo) {
+    vec3 rng = EmissiveSampleRng(seed, uPushConstants.frameIndex, sampleIndex);
+    vec3 samplePos;
+    vec3 emission;
+    vec3 lightNormal;
+    float triLuma;
+    if (!SampleEmissiveSurface(rng, samplePos, emission, lightNormal, triLuma)) {
+        return vec3(0.0);
+    }
+
+    vec3 toLight = samplePos - position;
+    float dist2 = dot(toLight, toLight);
+    if (dist2 < 1e-4) {
+        return vec3(0.0);
+    }
+    float dist = sqrt(dist2);
+    vec3 wi = toLight / dist;
+
+    float cosSurface = dot(normal, wi);
+    if (cosSurface <= 0.0) {
+        return vec3(0.0);
+    }
+
+    // Emitters are two-sided, matching the probe-origin NEE pass.
+    float cosLight = abs(dot(lightNormal, wi));
+    if (cosLight <= 1e-6) {
+        return vec3(0.0);
+    }
+
+    if (IsOccluded(position + normal * 0.01, wi, max(dist - 0.02, 0.0))) {
+        return vec3(0.0);
+    }
+
+    float weight = uEmissive.totalWeight * cosLight / (dist2 * triLuma);
+    return albedo / PI * emission * (weight * cosSurface);
+}
+
 vec3 DecodeOctNormal(vec2 e) {
     if (abs(e.x) > 1.5 || abs(e.y) > 1.5) {
         return vec3(0.0);
@@ -290,7 +531,14 @@ void main() {
     surfaceNormal = normalize(surfaceNormal);
     rayOrigin += surfaceNormal * 0.01;
 
-    vec2 probeOffset = ProbeHash2(probeId);
+    // Low-discrepancy rotation per probe and frame: each probe's 8x8 strata
+    // sweep the hemisphere evenly over time instead of jumping randomly, which
+    // lets the per-probe temporal accumulation converge at ~1/N.
+    uint probeSeed = ProbeSeed(probeId, pixelCoord);
+    vec2 probeOffset =
+        fract(ProbeHash2(probeSeed) +
+              float(uPushConstants.frameIndex) *
+                  vec2(0.61803398875, 0.41421356237));
     vec2 directionJitter =
         fract(vec2(uPushConstants.directionJitterX,
                    uPushConstants.directionJitterY) +
@@ -339,10 +587,39 @@ void main() {
 
         vec3 diffuseAlbedo = mat.Color * (1.0 - clamp(mat.MetallicFactor, 0.0, 1.0));
         vec3 directLighting = EvaluateDirectLighting(hitPosition, hitNormal, diffuseAlbedo);
-        radiance = directLighting + mat.EmissiveColor * mat.EmissiveFactor;
+        // Point/spot lights are already evaluated at the hit point above, so
+        // area emitters need the same treatment: sample the emitter from the
+        // hit point to capture emitter->surface->probe bounces. Emission itself
+        // is still excluded from the direct ray hit to avoid double counting.
+        directLighting += EvaluateEmissiveAtHit(
+            probeSeed, 64u + gl_LocalInvocationIndex, hitPosition, hitNormal,
+            diffuseAlbedo);
+        radiance = directLighting;
     } else {
         radiance = EvaluateSkyMiss(rayDir);
     }
 
     imageStore(outRadianceAtlas, atlasTexel, vec4(radiance, hitDistance));
+
+    // Next-event estimation: sample emissive triangles directly and project
+    // their contribution into SH. The 64-thread workgroup handles 16 triangle
+    // samples, then reduces the 9 SH coefficients into the per-probe buffer.
+    if (gl_LocalInvocationIndex < NEE_SAMPLES_PER_PROBE) {
+        vec3 neeSH[9];
+        ComputeEmissiveNEESample(probeSeed, gl_LocalInvocationIndex, rayOrigin,
+                                 surfaceNormal, neeSH);
+        for (int i = 0; i < 9; ++i) {
+            sNEESH[gl_LocalInvocationIndex * 9u + uint(i)] = neeSH[i];
+        }
+    }
+
+    barrier();
+
+    if (gl_LocalInvocationIndex < 9u) {
+        vec3 sum = vec3(0.0);
+        for (uint s = 0u; s < NEE_SAMPLES_PER_PROBE; ++s) {
+            sum += sNEESH[s * 9u + gl_LocalInvocationIndex];
+        }
+        outNEESH.neeSH[probeId].coeff[gl_LocalInvocationIndex] = sum;
+    }
 }

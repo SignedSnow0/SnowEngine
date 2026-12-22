@@ -1,0 +1,203 @@
+#version 460
+
+// Temporally accumulates the raw per-probe SH produced by projectToSH.comp.
+//
+// The screen-space probe grid is re-jittered every frame, so each probe only
+// carries 64 fresh rays per frame and the gathered image is dominated by
+// per-frame noise. The coarsest grid level (gridSize) always has exactly one
+// probe per screen cell, so its cells form a stable key for history: each
+// coarse probe blends its new SH into the accumulated SH of its cell. Probe
+// movement inside the cell from the jitter is intentional (temporal
+// supersampling of the probe position) and absorbed by the accumulated value;
+// history is discarded when the cell starts covering a different world
+// position (camera motion, dynamic objects, disocclusion).
+
+struct SphericalHarmonic {
+    vec3 coeff[9];
+};
+
+struct ProbeHistoryMeta {
+    vec4 worldPosCount; // xyz = last probe world position, w = sample count
+    vec4 stats;         // x = accumulated mean luminance, yzw = last normal
+};
+
+layout(set = 0, binding = 0) uniform CameraFrag {
+    mat4 ViewProj;
+    mat4 InvViewProj;
+    vec4 CameraPos;
+} uCamera;
+
+layout(set = 0, binding = 1) uniform sampler2D gDepthTexture;
+layout(set = 0, binding = 2) uniform sampler2D gNormalTexture;
+
+layout(std430, set = 0, binding = 3) readonly buffer ProbesBuffer {
+    uint count;
+    layout(offset = 32) uvec2 probeCoords[];
+} inProbes;
+
+layout(std430, set = 0, binding = 4) readonly buffer SHBuffer {
+    SphericalHarmonic probeSH[];
+} inSH;
+
+layout(std430, set = 0, binding = 5) writeonly buffer AccumSHBuffer {
+    SphericalHarmonic probeSH[];
+} outAccumSH;
+
+layout(std430, set = 0, binding = 6) buffer HistorySHBuffer {
+    SphericalHarmonic probeSH[];
+} inoutHistorySH;
+
+layout(std430, set = 0, binding = 7) buffer HistoryMetaBuffer {
+    ProbeHistoryMeta cellMeta[];
+} inoutHistoryMeta;
+
+layout(push_constant) uniform PushConstants {
+    uvec2 screenSize;
+    uvec2 gridJitter;
+    uint gridSize;
+    uint cellsX;
+    uint maxHistorySamples;
+    uint historyValid;
+} uPushConstants;
+
+vec3 DecodeOctNormal(vec2 e) {
+    if (abs(e.x) > 1.5 || abs(e.y) > 1.5) {
+        return vec3(0.0);
+    }
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.y += (n.y >= 0.0) ? -t : t;
+    float len = length(n);
+    return len > 1e-6 ? (n / len) : vec3(0.0);
+}
+
+vec3 GetWorldPos(vec2 uv, float depth) {
+    vec4 clipSpacePos = vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    vec4 worldSpacePos = uCamera.InvViewProj * clipSpacePos;
+    return worldSpacePos.xyz / worldSpacePos.w;
+}
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+void main() {
+    uint probeId = gl_GlobalInvocationID.x;
+    uint maxProbes = min(inProbes.probeCoords.length(), inSH.probeSH.length());
+    uint activeProbes = min(inProbes.count, maxProbes);
+
+    if (probeId >= activeProbes) {
+        return;
+    }
+
+    SphericalHarmonic current = inSH.probeSH[probeId];
+    uvec2 probePixel = inProbes.probeCoords[probeId];
+
+    // Only the coarsest level has a guaranteed, stable probe per screen cell.
+    // Fine-level probes (placed at depth/normal discontinuities) pass through
+    // unaccumulated; they are spatially denser and feed the same gather.
+    int gridSize = int(uPushConstants.gridSize);
+    ivec2 jitter = ivec2(uPushConstants.gridJitter);
+    ivec2 relativePixel = ivec2(probePixel) - jitter;
+    bool isCoarse = relativePixel.x >= 0 && relativePixel.y >= 0;
+    ivec2 cellCoord = ivec2(0);
+    if (isCoarse) {
+        cellCoord = relativePixel / gridSize;
+        uvec2 cellOrigin =
+            uvec2(cellCoord) * uPushConstants.gridSize + uPushConstants.gridJitter;
+        isCoarse = all(equal(probePixel, cellOrigin));
+    }
+
+    if (!isCoarse) {
+        outAccumSH.probeSH[probeId] = current;
+        return;
+    }
+
+    uvec2 cellExtent =
+        (uPushConstants.screenSize + uPushConstants.gridSize - 1u) /
+        uPushConstants.gridSize;
+    if (cellCoord.x < 0 || cellCoord.y < 0 ||
+        cellCoord.x >= int(cellExtent.x) || cellCoord.y >= int(cellExtent.y)) {
+        outAccumSH.probeSH[probeId] = current;
+        return;
+    }
+
+    // Validate history using a fixed screen-space anchor inside the cell
+    // instead of the jittered probe pixel: the probe deliberately sweeps the
+    // whole cell over time, so its world position and (on normal-mapped or
+    // curved surfaces) its sampled normal change every frame even for a static
+    // camera. The anchor is stable for the cell index and only changes when the
+    // surface under the cell changes (camera/scene motion, disocclusion).
+    ivec2 screenSizeI = ivec2(uPushConstants.screenSize);
+    ivec2 anchorPixel =
+        ivec2(cellCoord) * gridSize + ivec2(gridSize / 2);
+    anchorPixel = clamp(anchorPixel, ivec2(0), screenSizeI - ivec2(1));
+    float depth = texelFetch(gDepthTexture, anchorPixel, 0).r;
+    vec3 anchorNormal = DecodeOctNormal(
+        texelFetch(gNormalTexture, anchorPixel, 0).rg);
+    if (depth <= 1e-6 || dot(anchorNormal, anchorNormal) < 0.5) {
+        anchorPixel = ivec2(probePixel);
+        depth = texelFetch(gDepthTexture, anchorPixel, 0).r;
+        anchorNormal = DecodeOctNormal(
+            texelFetch(gNormalTexture, anchorPixel, 0).rg);
+        if (depth <= 1e-6 || dot(anchorNormal, anchorNormal) < 0.5) {
+            outAccumSH.probeSH[probeId] = current;
+            return;
+        }
+    }
+
+    uint cellIndex =
+        uint(cellCoord.y) * uPushConstants.cellsX + uint(cellCoord.x);
+    if (cellIndex >= inoutHistorySH.probeSH.length() ||
+        cellIndex >= inoutHistoryMeta.cellMeta.length()) {
+        outAccumSH.probeSH[probeId] = current;
+        return;
+    }
+
+    vec2 uv = (vec2(anchorPixel) + 0.5) / vec2(uPushConstants.screenSize);
+    vec3 worldPos = GetWorldPos(uv, depth);
+    vec3 probeNormal = anchorNormal;
+    vec3 viewDir = normalize(uCamera.CameraPos.xyz - worldPos);
+    float cameraDistance = length(uCamera.CameraPos.xyz - worldPos);
+    float NdotV = max(0.15, abs(dot(probeNormal, viewDir)));
+
+    float worldTolerance =
+        max(0.05, 4.0 * 0.0015 * cameraDistance * float(gridSize) / NdotV);
+
+    // The DC coefficient is proportional to the probe's mean radiance.
+    float currentMean =
+        dot(abs(current.coeff[0]), vec3(0.2126, 0.7152, 0.0722)) / 1.7724539;
+
+    ProbeHistoryMeta meta = inoutHistoryMeta.cellMeta[cellIndex];
+    float previousCount = meta.worldPosCount.w;
+    // The normal threshold is deliberately loose: the jittered probe sweeps
+    // across the cell every frame and on normal-mapped/curved surfaces the
+    // sampled normal can change noticeably within a 16px cell even though the
+    // cell still covers the same surface. A strict threshold would reject
+    // history on most frames and prevent accumulation entirely.
+    bool historyOk = uPushConstants.historyValid != 0u &&
+                     previousCount >= 1.0 &&
+                     distance(meta.worldPosCount.xyz, worldPos) < worldTolerance &&
+                     dot(meta.stats.yzw, probeNormal) > 0.5;
+
+    SphericalHarmonic accumulated;
+    float resultCount = 1.0;
+    float meanLuminance = currentMean;
+
+    if (historyOk) {
+        float maxSamples = max(float(uPushConstants.maxHistorySamples), 1.0);
+        float weight = 1.0 / (min(previousCount, maxSamples - 1.0) + 1.0);
+        SphericalHarmonic history = inoutHistorySH.probeSH[cellIndex];
+        for (int i = 0; i < 9; ++i) {
+            accumulated.coeff[i] = mix(history.coeff[i], current.coeff[i], weight);
+        }
+        resultCount = min(previousCount + 1.0, maxSamples);
+        meanLuminance = mix(meta.stats.x, currentMean, weight);
+    } else {
+        accumulated = current;
+    }
+
+    outAccumSH.probeSH[probeId] = accumulated;
+    inoutHistorySH.probeSH[cellIndex] = accumulated;
+    meta.worldPosCount = vec4(worldPos, resultCount);
+    meta.stats = vec4(meanLuminance, probeNormal);
+    inoutHistoryMeta.cellMeta[cellIndex] = meta;
+}

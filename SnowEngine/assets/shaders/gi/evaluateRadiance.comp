@@ -34,6 +34,8 @@ layout(push_constant) uniform PushConstants {
 } uPushConstants;
 
 vec3 EvalSHIrradiance(vec3 normal, SphericalHarmonic sh) {
+    // Radiance SH convolved with the clamped-cosine lobe (Lambertian
+    // irradiance reconstruction constants).
     const float c1 = 0.429043;
     const float c2 = 0.511664;
     const float c3 = 0.743125;

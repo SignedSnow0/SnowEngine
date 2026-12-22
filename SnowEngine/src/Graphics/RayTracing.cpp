@@ -5,6 +5,7 @@
 
 #include "Core/Application.h"
 #include "Core/Components.h"
+#include "Core/Logger.h"
 #include "Core/Scene.h"
 #include "Graphics/Material.h"
 #include "Graphics/Mesh.h"
@@ -22,14 +23,23 @@ void RayTracing::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
     mTopLevelAccelerationStructure.reset();
     mBottomLevelAccelerationStructures.clear();
     mInstances.clear();
+    mEmissiveTriangles.clear();
+    mEmissiveTotalWeight = 0.0f;
     ++mTlasGeneration;
 }
 
 void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
                         u32 frameIndex) {
     if (!mScene) {
+        mEmissiveTriangles.clear();
+        mEmissiveTotalWeight = 0.0f;
         return;
     }
+
+    mEmissiveTriangles.clear();
+    mEmissiveTotalWeight = 0.0f;
+    b8 emissiveLimitHit = false;
+    constexpr vec3 kLuminance{0.2126f, 0.7152f, 0.0722f};
 
     const size_t prevCount =
         mTopLevelAccelerationStructure ? mInstances.size() : 0;
@@ -92,9 +102,65 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
                                 mBottomLevelAccelerationStructures[mesh].get(),
                             .InstanceCustomIndex = material->GetMaterialIndex(),
                         });
+
+                        // Collect emissive geometry in world space for
+                        // next-event estimation in the GI probe ray tracer.
+                        const MaterialSettings &settings =
+                            material->GetMaterialSettings();
+                        const vec3 emission = glm::max(
+                            settings.EmissiveColor * settings.EmissiveFactor,
+                            vec3(0.0f));
+                        const f32 luminance = glm::dot(emission, kLuminance);
+                        if (luminance > 1e-6f) {
+                            const auto &positions = mesh->GetCpuPositions();
+                            const auto &indices = mesh->GetCpuIndices();
+                            const u32 positionCount =
+                                static_cast<u32>(positions.size());
+                            const u32 indexCount =
+                                static_cast<u32>(indices.size());
+                            for (u32 t = 0; t + 2 < indexCount; t += 3) {
+                                if (mEmissiveTriangles.size() >=
+                                    kMaxEmissiveTriangles) {
+                                    emissiveLimitHit = true;
+                                    break;
+                                }
+                                const u32 i0 = indices[t];
+                                const u32 i1 = indices[t + 1];
+                                const u32 i2 = indices[t + 2];
+                                if (i0 >= positionCount || i1 >= positionCount ||
+                                    i2 >= positionCount) {
+                                    continue;
+                                }
+                                const vec3 p0 = vec3(
+                                    nodeWorld * vec4(positions[i0], 1.0f));
+                                const vec3 p1 = vec3(
+                                    nodeWorld * vec4(positions[i1], 1.0f));
+                                const vec3 p2 = vec3(
+                                    nodeWorld * vec4(positions[i2], 1.0f));
+                                const f32 area = 0.5f * glm::length(
+                                    glm::cross(p1 - p0, p2 - p0));
+                                if (!(area > 1e-10f)) {
+                                    continue;
+                                }
+                                mEmissiveTotalWeight += area * luminance;
+                                mEmissiveTriangles.push_back(EmissiveTriangle{
+                                    .V0Area = vec4(p0, area),
+                                    .V1Cdf = vec4(p1, mEmissiveTotalWeight),
+                                    .V2Pad = vec4(p2, 0.0f),
+                                    .RadiancePad = vec4(emission, 0.0f),
+                                });
+                            }
+                        }
                     }
                 });
         });
+
+    if (emissiveLimitHit && !mWarnedEmissiveLimit) {
+        LOG_WARNING("RayTracing: emissive triangle limit ({}) reached; "
+                    "remaining emissive geometry is not sampled by NEE.",
+                    kMaxEmissiveTriangles);
+        mWarnedEmissiveLimit = true;
+    }
 
     // Evict BLAS entries for meshes no longer present in the scene so removed
     // models do not leak BLAS and geometry VRAM forever.

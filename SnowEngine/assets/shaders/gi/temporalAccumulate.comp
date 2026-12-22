@@ -108,6 +108,15 @@ void main() {
                     historyRGB = currentRadiance;
                 }
 
+                // Depth and normal validation already reject history across
+                // disocclusions and surface changes. Do NOT clip history to a
+                // spatial variance window of the current frame here: GI
+                // radiance is interpolated from a 16px probe grid, so adjacent
+                // pixels share almost the same noise and the 3x3 variance is
+                // near zero. Clipping to it would overwrite the accumulated
+                // history with the noisy current frame every frame and prevent
+                // convergence entirely.
+
                 float previousCount =
                     texelFetch(uHistoryCount, prevPixel, 0).r;
                 float maxSamples = max(uPushConstants.maxHistorySamples, 1.0);

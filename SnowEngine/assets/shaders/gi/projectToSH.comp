@@ -2,6 +2,9 @@
 
 const float PI = 3.14159265359;
 const uint PROBE_TEXEL_SIZE = 8u;
+// Per-sample radiance above this multiple of the probe's mean luminance is
+// treated as a firefly and clamped before SH projection.
+const float FIREFLY_CLAMP = 16.0;
 
 layout(set = 0, binding = 0) uniform sampler2D uRadianceAtlas;
 layout(set = 0, binding = 3) uniform sampler2D gNormalTexture;
@@ -19,10 +22,16 @@ layout(std430, set = 0, binding = 2) writeonly buffer SHBuffer {
     SphericalHarmonic probeSH[];
 };
 
+layout(std430, set = 0, binding = 4) readonly buffer ProbeNEESH {
+    SphericalHarmonic neeSH[];
+} inNEESH;
+
 layout(push_constant) uniform PushConstants {
+    uvec2 gridJitter;
     uint atlasTilesX;
     float directionJitterX;
     float directionJitterY;
+    uint frameIndex;
 } uPushConstants;
 
 // Must match rayTrace.comp's uniform hemisphere parameterization & per-probe
@@ -50,6 +59,28 @@ vec2 ProbeHash2(uint probeId) {
     h2 = ((h2 >> ((h2 >> 28u) + 4u)) ^ h2) * 668265263u;
     h2 = (h2 >> 22u) ^ h2;
     return vec2(float(h1 & 0x00FFFFFFu), float(h2 & 0x00FFFFFFu)) / 16777216.0;
+}
+
+uint HashU32(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+// Must match rayTrace.comp: stable per-probe seed keyed by coarse screen cell
+// instead of the unstable atomic probe index.
+uint ProbeSeed(uint probeId, uvec2 probePixel) {
+    uvec2 rel = probePixel - uPushConstants.gridJitter;
+    uvec2 cell = rel / 16u;
+    uvec2 cellOrigin = cell * 16u + uPushConstants.gridJitter;
+    uint h = cell.x * 73856093u ^ cell.y * 19349663u;
+    if (any(notEqual(probePixel, cellOrigin))) {
+        h ^= probeId * 83492791u;
+    }
+    return HashU32(h);
 }
 
 vec3 DecodeOctNormal(vec2 e) {
@@ -90,12 +121,39 @@ void main() {
     // Uniform hemisphere PDF = 1 / (2 * PI), so Monte Carlo weight is constant.
     const float sampleWeight =
         (2.0 * PI) / float(PROBE_TEXEL_SIZE * PROBE_TEXEL_SIZE);
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
 
-    vec2 probeOffset = ProbeHash2(probeId);
+    // Low-discrepancy rotation per probe and frame; must match rayTrace.comp.
+    uint probeSeed = ProbeSeed(probeId, probePixelCoord);
+    vec2 probeOffset =
+        fract(ProbeHash2(probeSeed) +
+              float(uPushConstants.frameIndex) *
+                  vec2(0.61803398875, 0.41421356237));
     vec2 directionJitter =
         fract(vec2(uPushConstants.directionJitterX,
                    uPushConstants.directionJitterY) +
               probeOffset) - 0.5;
+
+    // First pass: estimate the probe's mean radiance. Samples far above that
+    // mean (e.g. a ray hitting a small, very bright emissive mesh) are
+    // clamped before projection so a handful of fireflies cannot dominate the
+    // SH coefficients and ring through the reconstruction filter.
+    float sumLuminance = 0.0;
+    for (uint y = 0u; y < PROBE_TEXEL_SIZE; ++y) {
+        for (uint x = 0u; x < PROBE_TEXEL_SIZE; ++x) {
+            ivec2 atlasTexel = tileBaseTexel + ivec2(x, y);
+            vec3 radiance = texelFetch(uRadianceAtlas, atlasTexel, 0).rgb;
+            if (any(isnan(radiance)) || any(isinf(radiance))) {
+                radiance = vec3(0.0);
+            }
+            radiance = max(radiance, vec3(0.0));
+            sumLuminance += dot(radiance, luma);
+        }
+    }
+    const float sampleCount =
+        float(PROBE_TEXEL_SIZE * PROBE_TEXEL_SIZE);
+    const float clampLuminance =
+        max((sumLuminance / sampleCount) * FIREFLY_CLAMP, 1e-4);
 
     for (uint y = 0u; y < PROBE_TEXEL_SIZE; ++y) {
         for (uint x = 0u; x < PROBE_TEXEL_SIZE; ++x) {
@@ -107,6 +165,11 @@ void main() {
                 radiance = vec3(0.0);
             }
             radiance = max(radiance, vec3(0.0));
+
+            float luminance = dot(radiance, luma);
+            if (luminance > clampLuminance) {
+                radiance *= clampLuminance / luminance;
+            }
 
             vec2 stratum =
                 (vec2(x, y) + 0.5 + directionJitter) /
@@ -136,6 +199,21 @@ void main() {
             sh[6] += Y6 * weightedRadiance;
             sh[7] += Y7 * weightedRadiance;
             sh[8] += Y8 * weightedRadiance;
+        }
+    }
+
+    // Add the emissive-triangle NEE SH computed by rayTrace.comp. These
+    // coefficients are already integrated over the hemisphere (no Monte Carlo
+    // weight needed here) and may legitimately be negative, so only reject
+    // non-finite values.
+    if (probeId < inNEESH.neeSH.length()) {
+        SphericalHarmonic nee = inNEESH.neeSH[probeId];
+        for (int i = 0; i < 9; ++i) {
+            vec3 value = nee.coeff[i];
+            if (any(isnan(value)) || any(isinf(value))) {
+                value = vec3(0.0);
+            }
+            sh[i] += value;
         }
     }
 

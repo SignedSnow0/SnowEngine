@@ -88,8 +88,16 @@ void main() {
             SCREEN_PROBE_GRID_SIZE +
         ivec2(uPushConstants.gridJitter);
 
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
+    // 5x5 bilateral kernel over neighbouring probes. The input SH has already
+    // been temporally accumulated, so the wider footprint smooths residual
+    // per-probe variance without bleeding across normals or depth planes.
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            if (x == 0 && y == 0) {
+                continue;
+            }
+            float spatialWeight = exp(-float(x * x + y * y) / 2.88);
+
             ivec2 neighborPixel =
                 clamp(gridCenter + ivec2(x, y) * SCREEN_PROBE_GRID_SIZE,
                     ivec2(0), screenSize - ivec2(1));
@@ -129,7 +137,7 @@ void main() {
                 1.0 - clamp(distanceToPlane / planeThreshold, 0.0, 1.0);
             planeWeight *= planeWeight;
 
-            float weight = normalWeight * planeWeight;
+            float weight = normalWeight * planeWeight * spatialWeight;
 
             if (!(weight > 0.0001)) continue;
 

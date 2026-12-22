@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <random>
 #include <vector>
 
 #include "Core/Types.h"
@@ -118,14 +117,18 @@ private:
     };
 
     struct Settings {
-        u32 MaxProbes{16384};
+        u32 MaxProbes{32768};
         u32 ProbeTexelSize{8};
         u32 ProbesPerAtlasRow{128};
         u32 ProbeGridSizes[3]{16, 8, 4};
         u32 ProbeGridLevels{static_cast<u32>(std::size(ProbeGridSizes))};
         u32 FloodFillStep{ProbeGridSizes[0]};
         u32 SHProbeBytes{9u * 16u};
-        f32 MaxHistorySamples{32.0f};
+        f32 MaxHistorySamples{64.0f};
+        // Coarsest probe grid size; also the cell size used to key the
+        // persistent per-probe SH history.
+        u32 ProbeHistoryGridSize{ProbeGridSizes[0]};
+        u32 ProbeHistoryMaxSamples{128};
 
         uvec2 AtlasExtent() const;
         u64 ProbesBufferSize() const;
@@ -145,6 +148,17 @@ private:
     ResourceHandle mProbeIndirectionDensifiedHandle;
     ResourceHandle mProbeErrorMaskHandle;
     BufferHandle mProbesBufferHandle;
+    BufferHandle mAccumSHBufferHandle;
+    BufferHandle mNEEShBufferHandle;
+
+    // Per-frame world-space emissive triangle list for NEE (header + array).
+    std::vector<std::shared_ptr<StorageBufferImpl>> mEmissiveBuffers;
+
+    // Persistent per-cell SH history for the coarsest probe level.
+    std::shared_ptr<StorageBufferImpl> mProbeHistorySH;
+    std::shared_ptr<StorageBufferImpl> mProbeHistoryMeta;
+    u32 mProbeHistoryCells{0};
+    u32 mProbeHistoryCellsX{0};
 
     RayTracing mRayTracing;
 
@@ -161,10 +175,13 @@ private:
 
     uvec2 mGridJitter{0};
     vec2 mDirectionJitter{0.0f};
+    u32 mFrameCounter{0};
     vec4 mCurrCameraPos{0.0f};
     vec4 mPrevCameraPos{0.0f};
     b8 mHasPrevCameraPos{false};
-    std::mt19937 mJitterRng{std::random_device{}()};
+    vec3 mPrevCameraForward{0.0f};
+    b8 mHasPrevCameraForward{false};
+    b8 mResetProbeHistory{true};
 
     std::shared_ptr<ComputePipeline> mPlaceProbesPipeline;
     std::shared_ptr<DescriptorSet> mPlaceProbesDescriptorSet;
@@ -177,6 +194,9 @@ private:
 
     std::shared_ptr<ComputePipeline> mProjectToSHPipeline;
     std::shared_ptr<DescriptorSet> mProjectToSHDescriptorSet;
+
+    std::shared_ptr<ComputePipeline> mAccumulateProbeSHPipeline;
+    std::shared_ptr<DescriptorSet> mAccumulateProbeSHDescriptorSet;
 
     std::shared_ptr<ComputePipeline> mFilterProbeSHPipeline;
     std::shared_ptr<DescriptorSet> mFilterProbeSHDescriptorSet;

@@ -13,6 +13,33 @@ namespace SnowEngine {
 class CommandBuffer;
 class Scene;
 
+/// Maximum number of emissive triangles uploaded for direct light sampling.
+static constexpr u32 kMaxEmissiveTriangles = 65536;
+
+/**
+ * @brief One world-space emissive triangle used for next-event estimation.
+ *
+ * Packed as four vec4s so the C++ layout matches GLSL std430 exactly.
+ */
+struct EmissiveTriangle {
+    vec4 V0Area{0.0f};      ///< xyz = world v0, w = world-space area.
+    vec4 V1Cdf{0.0f};       ///< xyz = world v1, w = cumulative weight.
+    vec4 V2Pad{0.0f};       ///< xyz = world v2, w = unused.
+    vec4 RadiancePad{0.0f}; ///< rgb = emitted radiance, w = unused.
+};
+static_assert(sizeof(EmissiveTriangle) == 64);
+
+/**
+ * @brief Header preceding the emissive triangle array in the GPU buffer.
+ */
+struct EmissiveTriangleHeader {
+    u32 Count{0};
+    f32 TotalWeight{0.0f};
+    u32 _Pad0{0};
+    u32 _Pad1{0};
+};
+static_assert(sizeof(EmissiveTriangleHeader) == 16);
+
 /**
  * @brief Builds and maintains the bottom- and top-level acceleration
  * structures used for ray-traced global illumination.
@@ -56,6 +83,22 @@ public:
      *  created, recreated, or destroyed (prevents raw-pointer ABA hazards). */
     u64 GetTlasGeneration() const { return mTlasGeneration; }
 
+    /**
+     * @brief Gets the world-space emissive triangles collected this frame.
+     *
+     * @return const std::vector<EmissiveTriangle>& The triangle list with
+     * cumulative power CDF.
+     */
+    const std::vector<EmissiveTriangle> &GetEmissiveTriangles() const {
+        return mEmissiveTriangles;
+    }
+    /**
+     * @brief Gets the total CDF weight of the emissive triangle list.
+     *
+     * @return f32 The total weight (sum of area * luminance).
+     */
+    f32 GetEmissiveTotalWeight() const { return mEmissiveTotalWeight; }
+
 private:
     std::shared_ptr<Scene> mScene;
 
@@ -66,5 +109,9 @@ private:
         mTopLevelAccelerationStructure;
     std::vector<AccelerationStructureInstance> mInstances;
     u64 mTlasGeneration{0};
+
+    std::vector<EmissiveTriangle> mEmissiveTriangles;
+    f32 mEmissiveTotalWeight{0.0f};
+    b8 mWarnedEmissiveLimit{false};
 };
 } // namespace SnowEngine

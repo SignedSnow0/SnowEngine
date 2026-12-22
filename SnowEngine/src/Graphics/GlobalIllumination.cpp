@@ -1,5 +1,7 @@
 #include "Graphics/GlobalIllumination.h"
 
+#include <algorithm>
+
 #include "Core/Application.h"
 #include "Core/Assets/AssetLoader.h"
 #include "Core/ICamera.h"
@@ -44,6 +46,12 @@ void GlobalIllumination::OnAttach(u32 imageCount) {
         "SnowEngine/assets/shaders/gi/projectToSH.comp", ShaderStage::Compute);
     mProjectToSHPipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(projectToSHShader));
+
+    Asset<Shader> accumulateProbeSHShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/gi/accumulateProbeSH.comp",
+        ShaderStage::Compute);
+    mAccumulateProbeSHPipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(accumulateProbeSHShader));
 
     Asset<Shader> filterProbeSHShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/gi/filterProbeSH.comp",
@@ -90,14 +98,39 @@ void GlobalIllumination::OnUpdate(const std::shared_ptr<ICamera> &camera,
     };
     mRayTraceCameraBuffers[frameIndex]->Update(&rayTraceCamera);
 
-    std::uniform_int_distribution<u32> gridJitterDistribution(0, 15);
-    std::uniform_real_distribution<f32> directionJitterDistribution(-0.5f,
-                                                                    0.5f);
+    // Low-discrepancy R2 sequence instead of random jitter: the grid offset
+    // and ray direction jitter sweep their domains evenly over time, so
+    // temporal accumulation converges at ~1/N instead of 1/sqrt(N).
+    constexpr f32 kR2X = 0.7548776662f;
+    constexpr f32 kR2Y = 0.5698402910f;
+    mFrameCounter++;
+    const f32 frame = static_cast<f32>(mFrameCounter);
+    const f32 gridPhaseX = std::fmod(frame * kR2X, 1.0f);
+    const f32 gridPhaseY = std::fmod(frame * kR2Y, 1.0f);
+    const u32 gridSize = mSettings.ProbeGridSizes[0];
+    mGridJitter = uvec2(static_cast<u32>(gridPhaseX * static_cast<f32>(gridSize)) %
+                            gridSize,
+                        static_cast<u32>(gridPhaseY * static_cast<f32>(gridSize)) %
+                            gridSize);
+    mDirectionJitter = vec2(std::fmod(frame * kR2X, 1.0f),
+                            std::fmod(frame * kR2Y, 1.0f)) -
+                       0.5f;
 
-    mGridJitter = uvec2(gridJitterDistribution(mJitterRng),
-                        gridJitterDistribution(mJitterRng));
-    mDirectionJitter = vec2(directionJitterDistribution(mJitterRng),
-                            directionJitterDistribution(mJitterRng));
+    // Per-probe SH history is keyed by screen cell, so it is only meaningful
+    // while the camera stays put. Any noticeable camera motion invalidates it;
+    // the pixel-level temporal pass keeps handling reprojection meanwhile.
+    const mat4 view = camera->GetViewMatrix();
+    const vec3 forward = -vec3(view[0][2], view[1][2], view[2][2]);
+    const f32 positionDelta =
+        glm::length(vec3(currentCameraPos) - vec3(mPrevCameraPos));
+    const f32 forwardDot =
+        mHasPrevCameraForward ? glm::dot(forward, mPrevCameraForward) : 1.0f;
+    if (mHasPrevCameraForward &&
+        (positionDelta > 1e-3f || forwardDot < 0.99999f)) {
+        mResetProbeHistory = true;
+    }
+    mPrevCameraForward = forward;
+    mHasPrevCameraForward = true;
 }
 
 void GlobalIllumination::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
@@ -116,6 +149,8 @@ void GlobalIllumination::ResetHistory() {
     mHistory.Parity = 0;
     mHistory.Valid = false;
     mHasPrevCameraPos = false;
+    mResetProbeHistory = true;
+    mHasPrevCameraForward = false;
 }
 
 void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
@@ -315,6 +350,7 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
     struct RayTracePassData {
         ResourceHandle radianceAtlas;
         BufferHandle probesBuffer;
+        BufferHandle neeSHBuffer;
         uvec2 extent;
     };
 
@@ -326,14 +362,19 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                 {.Width = mSettings.AtlasExtent().x,
                  .Height = mSettings.AtlasExtent().y,
                  .Format = ImageFormat::R16G16B16A16_SFLOAT});
+            passData.neeSHBuffer = builder.CreateBuffer(
+                "ProbeNEESH", {.Size = mSettings.SHBufferSize()});
 
             builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
             builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
             builder.WriteTexture(passData.radianceAtlas,
                                  ResourceUsage::ShaderWrite);
+            builder.WriteBuffer(passData.neeSHBuffer,
+                                ResourceUsage::ShaderWrite);
 
             mRayAtlasHandle = passData.radianceAtlas;
+            mNEEShBufferHandle = passData.neeSHBuffer;
             passData.probesBuffer = mProbesBufferHandle;
             passData.extent = extent;
         },
@@ -382,14 +423,36 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                 mBoundMaterialBufferGeneration[frameIndex] = matGen;
             }
 
+            // Upload this frame's CPU-collected emissive triangles for NEE.
+            if (frameIndex < mEmissiveBuffers.size() &&
+                mEmissiveBuffers[frameIndex]) {
+                const auto &triangles = mRayTracing.GetEmissiveTriangles();
+                const u32 count = std::min<u32>(
+                    static_cast<u32>(triangles.size()),
+                    kMaxEmissiveTriangles);
+                EmissiveTriangleHeader header{};
+                header.Count = count;
+                header.TotalWeight = mRayTracing.GetEmissiveTotalWeight();
+                mEmissiveBuffers[frameIndex]->Update(&header, 0,
+                                                     sizeof(header));
+                if (count > 0) {
+                    mEmissiveBuffers[frameIndex]->Update(
+                        triangles.data(), sizeof(header),
+                        count * static_cast<u32>(sizeof(EmissiveTriangle)));
+                }
+            }
+
             struct RayTracePushConstants {
                 uvec2 screenSize;
+                uvec2 gridJitter;
                 u32 atlasTilesX;
                 f32 maxRayDistance;
                 f32 directionJitterX;
                 f32 directionJitterY;
-            } push{passData.extent, mSettings.ProbesPerAtlasRow, 1000.0f,
-                   mDirectionJitter.x, mDirectionJitter.y};
+                u32 frameIndex;
+            } push{passData.extent, mGridJitter, mSettings.ProbesPerAtlasRow,
+                   1000.0f, mDirectionJitter.x, mDirectionJitter.y,
+                   mFrameCounter};
 
             mRayTracePipeline->Bind(cmd);
             mRayTracePipeline->PushConstant(cmd, "PushConstants", &push,
@@ -412,6 +475,7 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             builder.ReadTexture(mRayAtlasHandle, ResourceUsage::ShaderRead);
             builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
             builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mNEEShBufferHandle, ResourceUsage::ShaderRead);
             builder.WriteBuffer(passData.shBuffer, ResourceUsage::ShaderWrite);
 
             mSHBufferHandle = passData.shBuffer;
@@ -425,11 +489,13 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             }
 
             struct ProjectToSHPushConstants {
+                uvec2 gridJitter;
                 u32 atlasTilesX;
                 f32 directionJitterX;
                 f32 directionJitterY;
-            } push{mSettings.ProbesPerAtlasRow, mDirectionJitter.x,
-                   mDirectionJitter.y};
+                u32 frameIndex;
+            } push{mGridJitter, mSettings.ProbesPerAtlasRow,
+                   mDirectionJitter.x, mDirectionJitter.y, mFrameCounter};
 
             mProjectToSHPipeline->Bind(cmd);
             mProjectToSHPipeline->PushConstant(cmd, "PushConstants", &push,
@@ -438,6 +504,61 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                                                     mProjectToSHDescriptorSet);
             mProjectToSHPipeline->Dispatch(cmd,
                                            (mSettings.MaxProbes + 63) / 64);
+        });
+
+    struct AccumulateProbeSHData {
+        BufferHandle accumSHBuffer;
+        BufferHandle probesBuffer;
+    };
+
+    graph.AddPass<AccumulateProbeSHData>(
+        "Accumulate Probe SH", PassType::Compute,
+        [this](RgBuilder &builder, AccumulateProbeSHData &passData) {
+            passData.accumSHBuffer = builder.CreateBuffer(
+                "ProbeSHAccumulated", {.Size = mSettings.SHBufferSize()});
+
+            builder.ReadTexture(mGDepthHandle, ResourceUsage::ShaderRead);
+            builder.ReadTexture(mGNormalHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mSHBufferHandle, ResourceUsage::ShaderRead);
+            builder.WriteBuffer(passData.accumSHBuffer,
+                                ResourceUsage::ShaderWrite);
+
+            mAccumSHBufferHandle = passData.accumSHBuffer;
+            passData.probesBuffer = mProbesBufferHandle;
+        },
+        [this]([[maybe_unused]] AccumulateProbeSHData &passData,
+               [[maybe_unused]] const RgContext &ctx,
+               const std::shared_ptr<CommandBuffer> &cmd) {
+            if (!mAccumulateProbeSHDescriptorSet) {
+                return;
+            }
+
+            struct AccumulateProbeSHPushConstants {
+                uvec2 screenSize;
+                uvec2 gridJitter;
+                u32 gridSize;
+                u32 cellsX;
+                u32 maxHistorySamples;
+                u32 historyValid;
+            } push{uvec2{0, 0}, mGridJitter, mSettings.ProbeHistoryGridSize,
+                   mProbeHistoryCellsX, mSettings.ProbeHistoryMaxSamples,
+                   mResetProbeHistory ? 0u : 1u};
+            if (auto depthImage = ctx.GetTexture(mGDepthHandle)) {
+                push.screenSize = depthImage->GetExtent();
+            }
+            mResetProbeHistory = false;
+
+            mAccumulateProbeSHPipeline->Bind(cmd);
+            mAccumulateProbeSHPipeline->PushConstant(cmd, "PushConstants",
+                                                     &push, sizeof(push));
+            mAccumulateProbeSHPipeline->BindDescriptorSet(
+                cmd, mAccumulateProbeSHDescriptorSet);
+            mAccumulateProbeSHPipeline->Dispatch(
+                cmd, (mSettings.MaxProbes + 63) / 64);
+            // History buffers are external to the render graph, so make the
+            // writes visible before the next frame reads them.
+            cmd->MemoryBarrier();
         });
 
     struct FilterProbeSHData {
@@ -456,7 +577,7 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             builder.ReadTexture(mProbeIndirectionDensifiedHandle,
                                 ResourceUsage::ShaderRead);
             builder.ReadBuffer(mProbesBufferHandle, ResourceUsage::ShaderRead);
-            builder.ReadBuffer(mSHBufferHandle, ResourceUsage::ShaderRead);
+            builder.ReadBuffer(mAccumSHBufferHandle, ResourceUsage::ShaderRead);
             builder.WriteBuffer(passData.filteredSHBuffer,
                                 ResourceUsage::ShaderWrite);
 
@@ -625,6 +746,21 @@ void GlobalIllumination::Rebuild(
     }
 
     mGatherIndirectionTextures.resize(imageCount);
+    const u32 emissiveBufferSize = static_cast<u32>(
+        sizeof(EmissiveTriangleHeader) +
+        sizeof(EmissiveTriangle) * kMaxEmissiveTriangles);
+    mEmissiveBuffers.resize(imageCount);
+    for (u32 i = 0; i < imageCount; ++i) {
+        if (mEmissiveBuffers[i]) {
+            continue;
+        }
+        mEmissiveBuffers[i] = std::shared_ptr<StorageBufferImpl>(
+            StorageBufferImpl::Create(emissiveBufferSize, nullptr,
+                                      "EmissiveTriangles_" +
+                                          std::to_string(i)));
+        EmissiveTriangleHeader header{};
+        mEmissiveBuffers[i]->Update(&header, 0, sizeof(header));
+    }
     for (u32 i = 0; i < imageCount; ++i) {
         mMotionTextures[i] =
             std::make_shared<Texture>(graph.GetTexture(mGMotionHandle, i));
@@ -674,6 +810,33 @@ void GlobalIllumination::Rebuild(
     }
     mHistory.Parity = 0;
     mHistory.Valid = false;
+
+    // Persistent per-cell SH history for the coarsest probe level. Indexed by
+    // 16px screen cell, so it only needs one entry per cell rather than one
+    // per probe slot. Zero-initialized so stale counts are never trusted.
+    const uvec2 historyExtent =
+        temporalImage ? temporalImage->GetExtent() : uvec2{1, 1};
+    const u32 historyGridSize = mSettings.ProbeHistoryGridSize;
+    mProbeHistoryCellsX =
+        (historyExtent.x + historyGridSize - 1) / historyGridSize;
+    const u32 historyCellsY =
+        (historyExtent.y + historyGridSize - 1) / historyGridSize;
+    mProbeHistoryCells =
+        std::max(1u, mProbeHistoryCellsX * historyCellsY);
+    const u32 historySHBytes = mProbeHistoryCells * mSettings.SHProbeBytes;
+    const u32 historyMetaBytes = mProbeHistoryCells * 32u;
+    {
+        std::vector<u8> zeroSH(historySHBytes, 0);
+        mProbeHistorySH = std::shared_ptr<StorageBufferImpl>(
+            StorageBufferImpl::Create(zeroSH.data(), historySHBytes, nullptr,
+                                      "ProbeSHHistory"));
+        std::vector<u8> zeroMeta(historyMetaBytes, 0);
+        mProbeHistoryMeta = std::shared_ptr<StorageBufferImpl>(
+            StorageBufferImpl::Create(zeroMeta.data(), historyMetaBytes,
+                                      nullptr, "ProbeSHHistoryMeta"));
+    }
+    mResetProbeHistory = true;
+    mHasPrevCameraForward = false;
 
     std::vector<std::shared_ptr<Image>> indirection(imageCount);
     std::vector<std::shared_ptr<Image>> errorMask(imageCount);
@@ -764,6 +927,18 @@ void GlobalIllumination::Rebuild(
             "Materials", MaterialManager::Get().GetMaterialsBuffer(i), i);
         mBoundMaterialBufferGeneration[i] =
             MaterialManager::Get().GetMaterialsBufferGeneration(i);
+        if (i < mEmissiveBuffers.size() && mEmissiveBuffers[i]) {
+            mRayTraceDescriptorSet->BindStorageBuffer(
+                "EmissiveTriangles", mEmissiveBuffers[i].get(), i, 0,
+                emissiveBufferSize);
+        }
+        std::shared_ptr<StorageBufferImpl> neeShBuffer =
+            graph.GetBuffer(mNEEShBufferHandle, i);
+        if (neeShBuffer) {
+            mRayTraceDescriptorSet->BindStorageBuffer(
+                "ProbeNEESH", neeShBuffer.get(), i, 0,
+                mSettings.SHBufferSize());
+        }
         if (i < lightCountsBuffers.size()) {
             mRayTraceDescriptorSet->BindUniformBuffer(
                 "LightCounts", lightCountsBuffers[i].get(), i);
@@ -780,7 +955,10 @@ void GlobalIllumination::Rebuild(
     for (u32 i = 0; i < imageCount; ++i) {
         std::shared_ptr<StorageBufferImpl> shBuffer =
             graph.GetBuffer(mSHBufferHandle, i);
-        if (!shBuffer || !probesBuffer[i] || !mRayAtlasTextures[i]) {
+        std::shared_ptr<StorageBufferImpl> neeShBuffer =
+            graph.GetBuffer(mNEEShBufferHandle, i);
+        if (!shBuffer || !probesBuffer[i] || !mRayAtlasTextures[i] ||
+            !neeShBuffer) {
             continue;
         }
         mProjectToSHDescriptorSet->BindTexture("uRadianceAtlas",
@@ -794,13 +972,50 @@ void GlobalIllumination::Rebuild(
             mSettings.ProbesBufferSize());
         mProjectToSHDescriptorSet->BindStorageBuffer(
             "SHBuffer", shBuffer.get(), i, 0, mSettings.SHBufferSize());
+        mProjectToSHDescriptorSet->BindStorageBuffer(
+            "ProbeNEESH", neeShBuffer.get(), i, 0,
+            mSettings.SHBufferSize());
+    }
+
+    mAccumulateProbeSHDescriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(mAccumulateProbeSHPipeline.get(), 0, imageCount));
+    for (u32 i = 0; i < imageCount; ++i) {
+        std::shared_ptr<StorageBufferImpl> shBuffer =
+            graph.GetBuffer(mSHBufferHandle, i);
+        std::shared_ptr<StorageBufferImpl> accumSHBuffer =
+            graph.GetBuffer(mAccumSHBufferHandle, i);
+        if (!shBuffer || !accumSHBuffer || !probesBuffer[i] ||
+            !mProbeHistorySH || !mProbeHistoryMeta) {
+            continue;
+        }
+        mAccumulateProbeSHDescriptorSet->BindUniformBuffer(
+            "CameraFrag", mRayTraceCameraBuffers[i].get(), i);
+        mAccumulateProbeSHDescriptorSet->BindTexture(
+            "gDepthTexture", mGatherDepthTextures[i].get(), i,
+            ImageLayout::ShaderReadOnly);
+        mAccumulateProbeSHDescriptorSet->BindTexture(
+            "gNormalTexture", mGatherNormalTextures[i].get(), i,
+            ImageLayout::ShaderReadOnly);
+        mAccumulateProbeSHDescriptorSet->BindStorageBuffer(
+            "ProbesBuffer", probesBuffer[i].get(), i, 0,
+            mSettings.ProbesBufferSize());
+        mAccumulateProbeSHDescriptorSet->BindStorageBuffer(
+            "SHBuffer", shBuffer.get(), i, 0, mSettings.SHBufferSize());
+        mAccumulateProbeSHDescriptorSet->BindStorageBuffer(
+            "AccumSHBuffer", accumSHBuffer.get(), i, 0,
+            mSettings.SHBufferSize());
+        mAccumulateProbeSHDescriptorSet->BindStorageBuffer(
+            "HistorySHBuffer", mProbeHistorySH.get(), i, 0, historySHBytes);
+        mAccumulateProbeSHDescriptorSet->BindStorageBuffer(
+            "HistoryMetaBuffer", mProbeHistoryMeta.get(), i, 0,
+            historyMetaBytes);
     }
 
     mFilterProbeSHDescriptorSet = std::shared_ptr<DescriptorSet>(
         DescriptorSet::Create(mFilterProbeSHPipeline.get(), 0, imageCount));
     for (u32 i = 0; i < imageCount; ++i) {
         std::shared_ptr<StorageBufferImpl> shBuffer =
-            graph.GetBuffer(mSHBufferHandle, i);
+            graph.GetBuffer(mAccumSHBufferHandle, i);
         std::shared_ptr<StorageBufferImpl> filteredSHBuffer =
             graph.GetBuffer(mFilteredSHBufferHandle, i);
         if (!shBuffer || !filteredSHBuffer || !probesBuffer[i]) {

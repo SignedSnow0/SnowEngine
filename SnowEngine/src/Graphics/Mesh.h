@@ -151,8 +151,24 @@ public:
      */
     u64 GetIndexDeviceAddress() const;
 
+    /**
+     * @brief Gets the CPU-side vertex positions kept for emissive triangle
+     * sampling.
+     *
+     * @return const std::vector<vec3>& The object-space vertex positions.
+     */
+    const std::vector<vec3> &GetCpuPositions() const { return mCpuPositions; }
+    /**
+     * @brief Gets the CPU-side index list kept for emissive triangle sampling.
+     *
+     * @return const std::vector<u32>& The triangle index list.
+     */
+    const std::vector<u32> &GetCpuIndices() const { return mCpuIndices; }
+
 private:
     u32 mMeshIndex{0};
     vec4 mBounds{0.0f, 0.0f, 0.0f, 0.0f};
+    std::vector<vec3> mCpuPositions;
+    std::vector<u32> mCpuIndices;
 };
 } // namespace SnowEngine
