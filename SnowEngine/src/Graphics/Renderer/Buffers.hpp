@@ -472,6 +472,11 @@ public:
     const void *GetDataPointer() const { return mImpl->GetDataPointer(); }
 
     /**
+     * @brief Invalidates cached host memory after GPU writes to the buffer.
+     */
+    void Invalidate() const { mImpl->Invalidate(); }
+
+    /**
      * @brief Returns the number of elements in the storage buffer.
      *
      * @return u32 The element count.

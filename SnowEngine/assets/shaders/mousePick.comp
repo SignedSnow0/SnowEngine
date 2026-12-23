@@ -1,0 +1,188 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+#include "material.glsl"
+
+struct Vertex {
+    vec3 position;
+    vec3 normal;
+    vec4 tangent;
+    vec2 uv;
+};
+
+struct MeshAddrs {
+    uvec2 vertex;
+    uvec2 indices;
+    uvec2 meshlets;
+    uvec2 meshletVerts;
+    uvec2 meshletTris;
+    uvec2 bounds;
+};
+
+struct RtInstanceInfo {
+    uint MeshIndex;
+    uint MaterialIndex;
+    uint Flags;
+    uint EntityId;
+};
+
+layout(buffer_reference, std430) readonly buffer VertexBuffer {
+    Vertex vertices[];
+};
+
+layout(buffer_reference, std430) readonly buffer IndexBuffer {
+    uint indices[];
+};
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT uTLAS;
+
+layout(std430, set = 0, binding = 1) readonly buffer RtInstances {
+    RtInstanceInfo rtInstances[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer MeshAddresses {
+    MeshAddrs Meshes[];
+};
+
+layout(std430, set = 0, binding = 3) readonly buffer Materials {
+    Material materials[];
+};
+
+layout(std430, set = 0, binding = 4) writeonly buffer PickResultBuffer {
+    uint Hit;
+    uint EntityId;
+    float Distance;
+    uint _pad0;
+    vec4 WorldPosition;
+} outResult;
+
+layout(set = 1, binding = 0) uniform sampler2D uTextures[];
+
+layout(push_constant) uniform PushConstants {
+    vec4 RayOriginTMin;
+    vec4 RayDirTMax;
+    uint CullMask;
+    uint InvalidEntityId;
+    uint _pad0;
+    uint _pad1;
+} uPush;
+
+bool FetchTriangleUV(uint instanceId, uint primitiveId, vec2 bary,
+                     out vec2 outUV) {
+    outUV = vec2(0.0);
+    if (instanceId >= rtInstances.length()) {
+        return false;
+    }
+    RtInstanceInfo info = rtInstances[instanceId];
+    if (info.MeshIndex >= Meshes.length()) {
+        return false;
+    }
+    MeshAddrs addrs = Meshes[info.MeshIndex];
+    if (addrs.vertex == uvec2(0u)) {
+        return false;
+    }
+
+    VertexBuffer vbuf = VertexBuffer(addrs.vertex);
+    uint i0 = primitiveId * 3u + 0u;
+    uint i1 = primitiveId * 3u + 1u;
+    uint i2 = primitiveId * 3u + 2u;
+    if (addrs.indices != uvec2(0u)) {
+        IndexBuffer ibuf = IndexBuffer(addrs.indices);
+        i0 = ibuf.indices[i0];
+        i1 = ibuf.indices[i1];
+        i2 = ibuf.indices[i2];
+    }
+
+    Vertex v0 = vbuf.vertices[i0];
+    Vertex v1 = vbuf.vertices[i1];
+    Vertex v2 = vbuf.vertices[i2];
+
+    float w0 = 1.0 - bary.x - bary.y;
+    outUV = v0.uv * w0 + v1.uv * bary.x + v2.uv * bary.y;
+    return true;
+}
+
+bool PassesCandidatePickTest(uint instanceId, uint primitiveId, vec2 bary,
+                             bool frontFace) {
+    if (instanceId >= rtInstances.length()) {
+        return true;
+    }
+    RtInstanceInfo info = rtInstances[instanceId];
+    if (!frontFace && (info.Flags & MATERIAL_FLAG_DOUBLE_SIDED) == 0u) {
+        return false;
+    }
+
+    uint alphaMode = info.Flags & MATERIAL_FLAG_ALPHA_MODE_MASK;
+    if (alphaMode == MATERIAL_ALPHA_MODE_OPAQUE) {
+        return true;
+    }
+    if (info.MaterialIndex >= materials.length()) {
+        return true;
+    }
+
+    Material mat = materials[info.MaterialIndex];
+    vec2 uv;
+    if (!FetchTriangleUV(instanceId, primitiveId, bary, uv)) {
+        return true;
+    }
+
+    float alpha =
+        textureLod(uTextures[nonuniformEXT(mat.AlbedoTexIndex)], uv, 0.0).a *
+        mat.Opacity;
+    if (alphaMode == MATERIAL_ALPHA_MODE_MASK) {
+        return alpha >= mat.AlphaCutoff;
+    }
+    // AlphaMode::Blend: skip fully transparent texels matching transparent.frag.
+    return alpha > 1e-4;
+}
+
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+    outResult.Hit = 0u;
+    outResult.EntityId = uPush.InvalidEntityId;
+    outResult.Distance = 0.0;
+    outResult.WorldPosition = vec4(0.0);
+
+    vec3 origin = uPush.RayOriginTMin.xyz;
+    float tMin = max(uPush.RayOriginTMin.w, 0.0);
+    vec3 dir = uPush.RayDirTMax.xyz;
+    float tMax = uPush.RayDirTMax.w;
+
+    if (!(tMax > tMin) || dot(dir, dir) < 1e-8) {
+        return;
+    }
+
+    rayQueryEXT rayQuery;
+    rayQueryInitializeEXT(rayQuery, uTLAS, gl_RayFlagsCullBackFacingTrianglesEXT,
+                          uPush.CullMask, origin, tMin, dir, tMax);
+
+    while (rayQueryProceedEXT(rayQuery)) {
+        if (rayQueryGetIntersectionTypeEXT(rayQuery, false) ==
+            gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint instId = rayQueryGetIntersectionInstanceIdEXT(rayQuery, false);
+            uint primId =
+                rayQueryGetIntersectionPrimitiveIndexEXT(rayQuery, false);
+            vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rayQuery, false);
+            bool frontFace =
+                rayQueryGetIntersectionFrontFaceEXT(rayQuery, false);
+            if (PassesCandidatePickTest(instId, primId, bary, frontFace)) {
+                rayQueryConfirmIntersectionEXT(rayQuery);
+            }
+        }
+    }
+
+    if (rayQueryGetIntersectionTypeEXT(rayQuery, true) !=
+        gl_RayQueryCommittedIntersectionNoneEXT) {
+        uint instId = rayQueryGetIntersectionInstanceIdEXT(rayQuery, true);
+        float hitT = rayQueryGetIntersectionTEXT(rayQuery, true);
+        if (instId < rtInstances.length()) {
+            outResult.Hit = 1u;
+            outResult.EntityId = rtInstances[instId].EntityId;
+            outResult.Distance = hitT;
+            outResult.WorldPosition = vec4(origin + dir * hitT, 1.0);
+        }
+    }
+}

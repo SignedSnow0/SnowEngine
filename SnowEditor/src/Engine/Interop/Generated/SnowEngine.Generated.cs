@@ -398,6 +398,20 @@ namespace SnowEditor.Engine.Interop
         }
     }
 
+    internal partial struct SnowEnginePickResult
+    {
+        [NativeTypeName("uint32_t")]
+        public uint Hit;
+
+        [NativeTypeName("uint32_t")]
+        public uint EntityId;
+
+        public float Distance;
+
+        [NativeTypeName("SnowEngine_Vec3")]
+        public SnowEngineVec3 WorldPosition;
+    }
+
     internal partial struct SnowEngineRenderSettings
     {
         [NativeTypeName("SnowEngine_Vec3")]
@@ -732,6 +746,10 @@ namespace SnowEditor.Engine.Interop
         [DllImport("SnowEngine", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: NativeTypeName("SnowEngine_Result")]
         public static extern SnowEngineResult SnowEngine_GraphicsGetPerformanceStats([NativeTypeName("SnowEngine_Engine *")] SnowEngineEngine* engine, [NativeTypeName("SnowEngine_PerformanceStats *")] SnowEnginePerformanceStats* outStats);
+
+        [DllImport("SnowEngine", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: NativeTypeName("SnowEngine_Result")]
+        public static extern SnowEngineResult SnowEngine_PickEntity([NativeTypeName("SnowEngine_Engine *")] SnowEngineEngine* engine, float normalizedX, float normalizedY, [NativeTypeName("SnowEngine_PickResult *")] SnowEnginePickResult* outResult);
 
         [NativeTypeName("#define SNOWENGINE_API_VERSION 4u")]
         public const uint SNOWENGINE_API_VERSION = 4U;

@@ -14,15 +14,21 @@ namespace SnowEngine {
 class CommandBuffer;
 class Scene;
 
+/// TLAS instance visibility masks shared by ray-traced GI and mouse picking.
+inline constexpr u32 kRtMaskOpaqueOrMask = 0x01u;
+inline constexpr u32 kRtMaskTransparent = 0x02u;
+inline constexpr u32 kRtMaskAll = kRtMaskOpaqueOrMask | kRtMaskTransparent;
+
 /**
  * @brief Per-TLAS-instance metadata indexed by gl_RayQueryInstanceId so ray
- * queries can resolve mesh BDA vertex/index buffers and bindless textures.
+ * queries can resolve mesh BDA vertex/index buffers, bindless textures, and
+ * owning ECS entity IDs.
  */
 struct RtInstanceInfo {
     u32 MeshIndex{0};
     u32 MaterialIndex{0};
     u32 Flags{0};
-    u32 _pad{0};
+    u32 EntityId{0xFFFFFFFFu};
 };
 static_assert(sizeof(RtInstanceInfo) == 16);
 

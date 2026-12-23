@@ -205,6 +205,13 @@ typedef struct SnowEngine_CameraMatrices {
     float Padding;
 } SnowEngine_CameraMatrices;
 
+typedef struct SnowEngine_PickResult {
+    uint32_t Hit;
+    uint32_t EntityId; /* SNOWENGINE_INVALID_ENTITY_ID when Hit == 0 */
+    float Distance;
+    SnowEngine_Vec3 WorldPosition;
+} SnowEngine_PickResult;
+
 typedef struct SnowEngine_RenderSettings {
     SnowEngine_Vec3 SunPosition;
     float SunIntensity;
@@ -469,3 +476,9 @@ SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_GraphicsSetSettings(
 
 SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_GraphicsGetPerformanceStats(
     SnowEngine_Engine *engine, SnowEngine_PerformanceStats *outStats);
+
+/* ── Viewport Picking ───────────────────────────────────────────────────── */
+
+SNOWENGINE_API SnowEngine_Result SNOWENGINE_CALL SnowEngine_PickEntity(
+    SnowEngine_Engine *engine, float normalizedX, float normalizedY,
+    SnowEngine_PickResult *outResult);

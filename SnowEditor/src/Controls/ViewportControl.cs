@@ -104,6 +104,7 @@ public sealed class ViewportControl : Control
     public event Action? DeleteSelectedRequested;
     public event Action<ViewportGizmoMode>? GizmoModeChangeRequested;
     public event Action<TransformDto>? GizmoTransformChanged;
+    public event Action<float, float>? PickRequested;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -161,6 +162,22 @@ public sealed class ViewportControl : Control
                 InvalidateVisual();
                 e.Handled = true;
                 return;
+            }
+        }
+
+        // 1b. Mouse picking on plain Left-Click in all modes when not dragging a gizmo handle
+        if (props.IsLeftButtonPressed && !mods.HasFlag(KeyModifiers.Alt))
+        {
+            if (bounds.Width >= 1.0 && bounds.Height >= 1.0)
+            {
+                float u = (float)((pos.X - bounds.X) / bounds.Width);
+                float v = (float)((pos.Y - bounds.Y) / bounds.Height);
+                if (u is >= 0f and <= 1f && v is >= 0f and <= 1f)
+                {
+                    PickRequested?.Invoke(u, v);
+                    e.Handled = true;
+                    return;
+                }
             }
         }
 

@@ -185,6 +185,91 @@ internal static class EngineSelfTest
                 Console.WriteLine($"[PASS] Imported & spawned model into FreshProject: {Path.GetFileName(importedManifest)}");
             }
 
+            // 3. Test GPU ray-query mouse picking (opaque, transparent, paused, hidden, sky miss)
+            var pickSceneIdx = service.CreateSceneAsync("PickingTestScene", activate: true).GetAwaiter().GetResult();
+            Assert(pickSceneIdx.HasValue, "Create PickingTestScene");
+
+            var emptyPick = service.PickEntityAsync(0.5f, 0.5f).GetAwaiter().GetResult();
+            Assert(!emptyPick.Hit && emptyPick.EntityId is null, "Pick on empty scene misses");
+
+            var cubeObjPath = Path.Combine(tempRoot, "pick_cube.obj");
+            File.WriteAllText(cubeObjPath,
+                """
+                # Unit cube centered at origin (CCW outward faces)
+                v -1 -1  1
+                v  1 -1  1
+                v  1  1  1
+                v -1  1  1
+                v -1 -1 -1
+                v  1 -1 -1
+                v  1  1 -1
+                v -1  1 -1
+                f 1 2 3
+                f 1 3 4
+                f 2 6 7
+                f 2 7 3
+                f 6 5 8
+                f 6 8 7
+                f 5 1 4
+                f 5 4 8
+                f 4 3 7
+                f 4 7 8
+                f 5 6 2
+                f 5 2 1
+                """);
+
+            var cubeManifest = service.ImportModelAsync(cubeObjPath, "PickCube").GetAwaiter().GetResult();
+            Assert(!string.IsNullOrWhiteSpace(cubeManifest) && File.Exists(cubeManifest), "Import PickCube OBJ");
+            var cubeId = service.CreateModelEntityAsync(cubeManifest!, "PickCube").GetAwaiter().GetResult();
+            Assert(cubeId.HasValue, "Spawn PickCube entity");
+
+            service.ResetCamera();
+            service.FocusCamera(Vector3.Zero, 6.0f);
+
+            var opaquePick = service.PickEntityAsync(0.5f, 0.5f).GetAwaiter().GetResult();
+            Assert(opaquePick.Hit && opaquePick.EntityId == cubeId!.Value,
+                $"Expected opaque pick hit on cube {cubeId}, got Hit={opaquePick.Hit}, EntityId={opaquePick.EntityId}");
+            Assert(opaquePick.Distance > 4.0f && opaquePick.Distance < 5.0f,
+                $"Expected front-face hit distance in (4.0, 5.0), got {opaquePick.Distance}");
+            Assert(MathF.Abs(opaquePick.WorldPosition.X) <= 1.05f &&
+                   MathF.Abs(opaquePick.WorldPosition.Y) <= 1.05f &&
+                   MathF.Abs(opaquePick.WorldPosition.Z) <= 1.05f,
+                $"Expected hit world position on unit cube, got {opaquePick.WorldPosition}");
+
+            var skyPick = service.PickEntityAsync(0.02f, 0.02f).GetAwaiter().GetResult();
+            Assert(!skyPick.Hit && skyPick.EntityId is null, "Pick on sky corner misses");
+
+            var oobPick = service.PickEntityAsync(-0.5f, 1.5f).GetAwaiter().GetResult();
+            Assert(!oobPick.Hit && oobPick.EntityId is null, "Out-of-bounds pick misses gracefully");
+
+            // Picking while paused must still work
+            host.SetPaused(true);
+            var pausedPick = service.PickEntityAsync(0.5f, 0.5f).GetAwaiter().GetResult();
+            Assert(pausedPick.Hit && pausedPick.EntityId == cubeId!.Value, "Pick succeeds while viewport is paused");
+            host.SetPaused(false);
+
+            // Transparent (AlphaMode::Blend) mesh must also be pickable
+            var cubeDetails = service.GetEntityDetailsAsync(cubeId!.Value).GetAwaiter().GetResult();
+            Assert(cubeDetails is not null && cubeDetails.MaterialSlots.Count > 0, "PickCube has material slot");
+            var cubeSlot = cubeDetails!.MaterialSlots[0];
+            service.SetEntityMaterialSettings(
+                cubeId.Value,
+                cubeSlot.NodePath,
+                cubeSlot.SlotIndex,
+                cubeSlot.Settings with { AlphaMode = 2, Opacity = 0.5f },
+                saveToDisk: false);
+
+            var transparentPick = service.PickEntityAsync(0.5f, 0.5f).GetAwaiter().GetResult();
+            Assert(transparentPick.Hit && transparentPick.EntityId == cubeId.Value,
+                $"Expected transparent pick hit on cube {cubeId}, got Hit={transparentPick.Hit}, EntityId={transparentPick.EntityId}");
+
+            // Hidden entity must not be picked
+            service.SetEntityVisible(cubeId.Value, false);
+            var hiddenPick = service.PickEntityAsync(0.5f, 0.5f).GetAwaiter().GetResult();
+            Assert(!hiddenPick.Hit && hiddenPick.EntityId is null, "Hidden entity is not picked");
+
+            Console.WriteLine($"[PASS] GPU ray-query mouse picking verified (opaque hit dist={opaquePick.Distance:F2} at {opaquePick.WorldPosition}, transparent hit, paused hit, hidden/sky miss)");
+
             // Verify native frame readback
             bool gotFrame = false;
             for (int i = 0; i < 40 && !gotFrame; i++)

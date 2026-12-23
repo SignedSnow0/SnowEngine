@@ -208,6 +208,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ViewportDocument.GizmoTransformEdited += (id, tf) => Inspector.ApplyTransformFromGizmo(id, tf);
         ViewportDocument.DeleteSelectedEntityRequested += () => _ = SceneHierarchy.DeleteSelectedEntityAsync();
         ViewportDocument.ModelAssetDropped += path => _ = SpawnModelFromAssetsAsync(path);
+        ViewportDocument.EntityPicked += result => SceneHierarchy.SelectEntityById(result.Hit ? result.EntityId : null);
 
         Assets.SpawnModelRequested += path => _ = SpawnModelFromAssetsAsync(path);
         Assets.ReimportModelRequested += path => _ = ReimportModelAsync(path);

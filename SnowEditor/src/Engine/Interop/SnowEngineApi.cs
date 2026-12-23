@@ -553,4 +553,19 @@ internal static unsafe partial class SnowEngineApi
         outStats = stats;
         return result;
     }
+
+    /* ── Viewport Picking ───────────────────────────────────────────────── */
+
+    public static SnowEngineResult PickEntity(
+        IntPtr engine,
+        float normalizedX,
+        float normalizedY,
+        out SnowEnginePickResult outResult)
+    {
+        SnowEnginePickResult picked = default;
+        var result = SnowEngineNative.SnowEngine_PickEntity(
+            Native(engine), normalizedX, normalizedY, &picked);
+        outResult = picked;
+        return result;
+    }
 }

@@ -975,4 +975,27 @@ internal sealed class EditorEngineService
 
     private void Log(string message) =>
         EditorLog?.Invoke($"[{DateTime.Now:HH:mm:ss}] [Editor] {message}");
+
+    /* ── Viewport Picking ───────────────────────────────────────────────── */
+
+    public Task<PickResultDto> PickEntityAsync(float normalizedX, float normalizedY)
+    {
+        return _host.InvokeAsync(h =>
+        {
+            var res = SnowEngineApi.PickEntity(h, normalizedX, normalizedY, out var raw);
+            if (res != SnowEngineResult.Ok || raw.Hit == 0 || raw.EntityId == SnowEngineApi.InvalidEntityId)
+            {
+                return PickResultDto.Miss;
+            }
+
+            return new PickResultDto(
+                Hit: true,
+                EntityId: raw.EntityId,
+                Distance: raw.Distance,
+                WorldPosition: new Vector3(
+                    raw.WorldPosition.X,
+                    raw.WorldPosition.Y,
+                    raw.WorldPosition.Z));
+        }, requestRedrawIfPaused: false);
+    }
 }

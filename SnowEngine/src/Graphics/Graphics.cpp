@@ -2,6 +2,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <cmath>
 #include <unordered_map>
 
 #include "Core/Application.h"
@@ -10,6 +11,7 @@
 #include "Core/ICamera.h"
 #include "Core/Logger.h"
 #include "Core/Scene.h"
+#include "Core/TransformPropagationSystem.h"
 #include "Graphics/GpuCulling.h"
 #include "Graphics/Material.h"
 #include "Graphics/MaterialManager.h"
@@ -19,6 +21,7 @@
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Pipeline.h"
+#include "Graphics/Renderer/RenderDevice.h"
 #include "Graphics/Renderer/Shader.h"
 #include "Graphics/Renderer/Texture.h"
 
@@ -145,6 +148,20 @@ void Graphics::OnAttach() {
     mHzbPipeline = std::shared_ptr<ComputePipeline>(
         ComputePipeline::Create(hzbShader, "HzbDownsamplePipeline"));
 
+    Asset<Shader> pickShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/mousePick.comp", ShaderStage::Compute);
+
+    mPickPipeline = std::shared_ptr<ComputePipeline>(
+        ComputePipeline::Create(pickShader, "MousePickPipeline"));
+    if (mPickPipeline) {
+        mPickDescriptorSet = std::shared_ptr<DescriptorSet>(
+            DescriptorSet::Create(mPickPipeline.get(), 0, 1));
+    }
+    mPickCommandBuffer = std::shared_ptr<CommandBuffer>(
+        CommandBuffer::Create(1, "MousePickCommandBuffer"));
+    mPickResultBuffer = std::unique_ptr<StorageBuffer<GpuPickResult>>(
+        StorageBuffer<GpuPickResult>::Create(1, nullptr, "MousePickResult"));
+
     mGI.OnAttach(imageCount);
     mAutoExposure.OnAttach();
     mGpuCulling.Initialize(imageCount);
@@ -203,6 +220,10 @@ void Graphics::OnDetach() {
         mFramebufferResizedEvent->Unsubscribe(mResizedSubscriptionId);
         mResizedSubscriptionId = 0;
     }
+    mPickDescriptorSet.reset();
+    mPickPipeline.reset();
+    mPickCommandBuffer.reset();
+    mPickResultBuffer.reset();
     mLightManager.SetExternalDirectionalLight(nullptr);
     delete mSkyDirectionalLight;
     mSkyDirectionalLight = nullptr;
@@ -1907,5 +1928,137 @@ void Graphics::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
 }
 
 void Graphics::ResetRenderStats() { mRenderStats = RenderStats{}; }
+
+PickResult Graphics::PickEntity(f32 normalizedX, f32 normalizedY) {
+    PickResult miss{};
+    auto &app = Application::Get();
+    if (!app || !mCamera || !mPickPipeline || !mPickDescriptorSet ||
+        !mPickCommandBuffer || !mPickResultBuffer) {
+        return miss;
+    }
+    if (!std::isfinite(normalizedX) || !std::isfinite(normalizedY) ||
+        normalizedX < 0.0f || normalizedX > 1.0f || normalizedY < 0.0f ||
+        normalizedY > 1.0f) {
+        return miss;
+    }
+
+    auto activeScene = app->GetActiveScene();
+    auto renderDevice = app->GetRenderDevice();
+    if (!activeScene || !renderDevice || !renderDevice->IsValid()) {
+        return miss;
+    }
+
+    // Drain any in-flight frame work before updating slot-0 buffers/TLAS and
+    // reusing the single-slot pick descriptor set.
+    app->WaitGpuIdle();
+
+    TransformPropagationSystem::Propagate(*activeScene);
+    mGI.GetRayTracing().Update(nullptr, 0);
+    MaterialManager::Get().SyncFrame(0);
+    MeshManager::Get().SyncFrame(0);
+
+    const TopLevelAccelerationStructure *tlas =
+        mGI.GetRayTracing().GetTopLevelAccelerationStructure();
+    if (!tlas) {
+        return miss;
+    }
+
+    auto *rtInstances = mGI.GetRayTracing().GetInstanceInfoBuffer(0);
+    auto *meshAddresses = MeshManager::Get().GetAddressBuffer(0);
+    auto *materialsBuffer = MaterialManager::Get().GetMaterialsBuffer(0);
+    if (!rtInstances || !meshAddresses || !materialsBuffer) {
+        return miss;
+    }
+
+    // Build camera ray matching SnowEngine's reversed-Z projection (near = 1,
+    // far = 0) and top-left origin viewport UVs.
+    const mat4 viewProj =
+        mCamera->GetProjectionMatrix() * mCamera->GetViewMatrix();
+    const mat4 invViewProj = glm::inverse(viewProj);
+    const f32 ndcX = normalizedX * 2.0f - 1.0f;
+    const f32 ndcY = 1.0f - normalizedY * 2.0f;
+
+    const vec4 nearClip = invViewProj * vec4(ndcX, ndcY, 1.0f, 1.0f);
+    const vec4 farClip = invViewProj * vec4(ndcX, ndcY, 0.0f, 1.0f);
+    if (std::abs(nearClip.w) < 1e-6f || std::abs(farClip.w) < 1e-6f) {
+        return miss;
+    }
+
+    const vec3 nearWorld = vec3(nearClip) / nearClip.w;
+    const vec3 farWorld = vec3(farClip) / farClip.w;
+    const vec3 rayDelta = farWorld - nearWorld;
+    const f32 rayDeltaLen = glm::length(rayDelta);
+    if (!(rayDeltaLen > 1e-6f)) {
+        return miss;
+    }
+
+    const vec3 rayOrigin = mCamera->GetPosition();
+    const vec3 rayDir = rayDelta / rayDeltaLen;
+    const f32 tMin = std::max(0.0f, glm::dot(nearWorld - rayOrigin, rayDir));
+    const f32 tMax = glm::dot(farWorld - rayOrigin, rayDir);
+    if (!(tMax > tMin)) {
+        return miss;
+    }
+
+    mPickDescriptorSet->BindAccelerationStructure(0u, tlas, 0u);
+    mPickDescriptorSet->BindStorageBuffer("RtInstances", rtInstances, 0u);
+    mPickDescriptorSet->BindStorageBuffer("MeshAddresses", meshAddresses, 0u);
+    mPickDescriptorSet->BindStorageBuffer("Materials", materialsBuffer, 0u);
+    mPickDescriptorSet->BindStorageBuffer("PickResultBuffer",
+                                          mPickResultBuffer.get(), 0u);
+
+    struct PickPushConstants {
+        vec4 RayOriginTMin;
+        vec4 RayDirTMax;
+        u32 CullMask;
+        u32 InvalidEntityId;
+        u32 _pad0{0};
+        u32 _pad1{0};
+    } push{
+        .RayOriginTMin = vec4(rayOrigin, tMin),
+        .RayDirTMax = vec4(rayDir, tMax),
+        .CullMask = kRtMaskAll,
+        .InvalidEntityId = 0xFFFFFFFFu,
+    };
+    static_assert(sizeof(PickPushConstants) == 48);
+
+    mPickCommandBuffer->Begin(0);
+    mPickCommandBuffer->BeginDebugLabel("Mouse Pick");
+    mPickPipeline->Bind(mPickCommandBuffer);
+    mPickPipeline->PushConstant(mPickCommandBuffer, "PushConstants", &push,
+                                sizeof(push));
+    mPickPipeline->BindDescriptorSet(mPickCommandBuffer, mPickDescriptorSet);
+    if (auto bindlessSet =
+            MaterialManager::Get().GetOrCreateComputeBindlessTextureSet(
+                mPickPipeline)) {
+        mPickPipeline->BindDescriptorSet(mPickCommandBuffer, bindlessSet);
+    }
+    mPickPipeline->Dispatch(mPickCommandBuffer, uvec3{1u, 1u, 1u});
+    mPickCommandBuffer->EndDebugLabel();
+    mPickCommandBuffer->End();
+
+    renderDevice->Submit(mPickCommandBuffer, 0);
+    renderDevice->WaitIdle();
+
+    mPickResultBuffer->Invalidate();
+    const auto *gpuResult =
+        static_cast<const GpuPickResult *>(mPickResultBuffer->GetDataPointer());
+    if (!gpuResult || gpuResult->Hit == 0u ||
+        gpuResult->EntityId == 0xFFFFFFFFu) {
+        return miss;
+    }
+
+    Entity hitEntity = activeScene->GetEntity(gpuResult->EntityId);
+    if (!hitEntity.IsValid()) {
+        return miss;
+    }
+
+    return PickResult{
+        .Hit = true,
+        .EntityId = gpuResult->EntityId,
+        .Distance = gpuResult->Distance,
+        .WorldPosition = vec3(gpuResult->WorldPosition),
+    };
+}
 
 } // namespace SnowEngine

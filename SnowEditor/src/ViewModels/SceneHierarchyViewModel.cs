@@ -103,6 +103,13 @@ public sealed partial class SceneEntityItem : ObservableObject
         _suppressVisibilityCallback = false;
     }
 
+    public void SetExpandedSilently(bool expanded)
+    {
+        _suppressExpandCallback = true;
+        IsExpanded = expanded;
+        _suppressExpandCallback = false;
+    }
+
     private static string ResolveEntityType(bool isRoot, SnowEngineComponent flags)
     {
         if (isRoot) return "Scene";
@@ -199,6 +206,50 @@ public sealed partial class SceneHierarchyViewModel : Tool
     {
         var item = _allEntities.FirstOrDefault(e => !e.IsRoot && e.EntityId == entityId);
         item?.SetVisibleSilently(visible);
+    }
+
+    public void SelectEntityById(uint? entityId)
+    {
+        if (!entityId.HasValue)
+        {
+            SelectedEntity = null;
+            return;
+        }
+
+        var targetId = entityId.Value;
+        var changedExpansion = false;
+        if (_snapshotById.TryGetValue(targetId, out var snap))
+        {
+            var cursor = snap.ParentId;
+            int guard = 0;
+            while (cursor.HasValue && guard++ < 4096)
+            {
+                if (_collapsedEntityIds.Remove(cursor.Value))
+                {
+                    changedExpansion = true;
+                    var ancestorItem = _allEntities.FirstOrDefault(e => !e.IsRoot && e.EntityId == cursor.Value);
+                    ancestorItem?.SetExpandedSilently(true);
+                }
+
+                cursor = _snapshotById.TryGetValue(cursor.Value, out var parentSnap)
+                    ? parentSnap.ParentId
+                    : null;
+            }
+        }
+
+        if (changedExpansion)
+        {
+            ApplyFilter();
+        }
+
+        var match = FilteredEntities.FirstOrDefault(e => !e.IsRoot && e.EntityId == targetId);
+        if (match is null && !string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            SearchQuery = string.Empty;
+            match = FilteredEntities.FirstOrDefault(e => !e.IsRoot && e.EntityId == targetId);
+        }
+
+        SelectedEntity = match;
     }
 
     public void SetDropTarget(SceneEntityItem? targetItem, bool rootHighlight = false)

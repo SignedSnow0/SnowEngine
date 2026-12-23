@@ -17,8 +17,6 @@ namespace {
 constexpr u32 kVkGeometryInstanceTriangleFacingCullDisableBit = 0x00000001u;
 constexpr u32 kVkGeometryInstanceForceOpaqueBit = 0x00000004u;
 constexpr u32 kVkGeometryInstanceForceNoOpaqueBit = 0x00000008u;
-constexpr u32 kRtMaskOpaqueOrMask = 0x01u;
-constexpr u32 kRtMaskTransparent = 0x02u;
 } // namespace
 
 void RayTracing::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
@@ -101,142 +99,136 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
     newInstanceInfos.reserve(mInstances.size());
     std::unordered_set<Asset<Mesh>> activeMeshes;
 
-    mScene->ForEach<TransformComponent, ModelComponent>(
-        [&](Entity entity, const TransformComponent &transform,
-            const ModelComponent &model) {
-            if (!model.Model.IsValid()) {
-                return;
-            }
-            if (entity.HasComponent<TagComponent>() &&
-                !entity.GetComponent<TagComponent>().Visible) {
-                return;
-            }
-            const mat4 parentTransform =
-                entity.HasComponent<WorldTransformComponent>()
-                    ? entity.GetComponent<WorldTransformComponent>().Current
-                    : transform.LocalMatrix();
-            ModelVisitor::ForEachNodeWithTransform(
-                model.Model, parentTransform,
-                [&, this](const Asset<Model> &m, const mat4 &nodeWorld) {
-                    const auto &meshes = m->Meshes();
-                    const auto &materials = m->Materials();
-                    const u32 count = static_cast<u32>(
-                        std::min(meshes.size(), materials.size()));
-                    for (u32 i = 0; i < count; ++i) {
-                        const auto &mesh = meshes[i];
-                        const auto &material = materials[i];
-                        if (!mesh.IsValid() || !material.IsValid()) {
+    mScene->ForEach<TransformComponent,
+                    ModelComponent>([&](Entity entity,
+                                        const TransformComponent &transform,
+                                        const ModelComponent &model) {
+        if (!model.Model.IsValid()) {
+            return;
+        }
+        if (entity.HasComponent<TagComponent>() &&
+            !entity.GetComponent<TagComponent>().Visible) {
+            return;
+        }
+        const mat4 parentTransform =
+            entity.HasComponent<WorldTransformComponent>()
+                ? entity.GetComponent<WorldTransformComponent>().Current
+                : transform.LocalMatrix();
+        ModelVisitor::ForEachNodeWithTransform(
+            model.Model, parentTransform,
+            [&, this](const Asset<Model> &m, const mat4 &nodeWorld) {
+                const auto &meshes = m->Meshes();
+                const auto &materials = m->Materials();
+                const u32 count =
+                    static_cast<u32>(std::min(meshes.size(), materials.size()));
+                for (u32 i = 0; i < count; ++i) {
+                    const auto &mesh = meshes[i];
+                    const auto &material = materials[i];
+                    if (!mesh.IsValid() || !material.IsValid()) {
+                        continue;
+                    }
+                    activeMeshes.insert(mesh);
+                    if (!mBottomLevelAccelerationStructures.contains(mesh)) {
+                        const u64 vertexAddress =
+                            mesh->GetVertexDeviceAddress();
+                        const u64 indexAddress = mesh->GetIndexDeviceAddress();
+                        if (vertexAddress == 0 || mesh->GetVertexCount() == 0) {
                             continue;
                         }
-                        activeMeshes.insert(mesh);
-                        if (!mBottomLevelAccelerationStructures.contains(mesh)) {
-                            const u64 vertexAddress =
-                                mesh->GetVertexDeviceAddress();
-                            const u64 indexAddress =
-                                mesh->GetIndexDeviceAddress();
-                            if (vertexAddress == 0 ||
-                                mesh->GetVertexCount() == 0) {
+                        mBottomLevelAccelerationStructures[mesh] =
+                            std::unique_ptr<BottomLevelAccelerationStructure>(
+                                BottomLevelAccelerationStructure::
+                                    CreateFromAddresses(
+                                        vertexAddress, mesh->GetVertexCount(),
+                                        sizeof(Vertex), indexAddress,
+                                        mesh->GetIndexCount()));
+                    }
+
+                    const MaterialSettings &settings =
+                        material->GetMaterialSettings();
+                    u32 instanceFlags = 0u;
+                    u32 mask = kRtMaskOpaqueOrMask;
+                    if (settings.AlphaMode == AlphaMode::Mask) {
+                        instanceFlags |= kVkGeometryInstanceForceNoOpaqueBit;
+                    } else if (settings.AlphaMode == AlphaMode::Blend) {
+                        instanceFlags |= kVkGeometryInstanceForceNoOpaqueBit;
+                        mask = kRtMaskTransparent;
+                    } else {
+                        instanceFlags |= kVkGeometryInstanceForceOpaqueBit;
+                    }
+                    if (settings.DoubleSided ||
+                        settings.AlphaMode != AlphaMode::Opaque) {
+                        instanceFlags |=
+                            kVkGeometryInstanceTriangleFacingCullDisableBit;
+                    }
+
+                    newInstances.push_back(AccelerationStructureInstance{
+                        .Transform = nodeWorld,
+                        .Blas = mBottomLevelAccelerationStructures[mesh].get(),
+                        .InstanceCustomIndex = material->GetMaterialIndex(),
+                        .Mask = mask,
+                        .Flags = instanceFlags,
+                    });
+                    newInstanceInfos.push_back(RtInstanceInfo{
+                        .MeshIndex = mesh->GetMeshIndex(),
+                        .MaterialIndex = material->GetMaterialIndex(),
+                        .Flags =
+                            (static_cast<u32>(settings.AlphaMode) &
+                             kMaterialFlagAlphaModeMask) |
+                            (settings.DoubleSided ? kMaterialFlagDoubleSided
+                                                  : 0u),
+                        .EntityId = entity.GetId(),
+                    });
+
+                    // Collect emissive geometry in world space for
+                    // next-event estimation in the GI probe ray tracer.
+                    const vec3 emission = glm::max(settings.EmissiveColor *
+                                                       settings.EmissiveFactor,
+                                                   vec3(0.0f));
+                    const f32 luminance = glm::dot(emission, kLuminance);
+                    if (luminance > 1e-6f) {
+                        const auto &positions = mesh->GetCpuPositions();
+                        const auto &indices = mesh->GetCpuIndices();
+                        const u32 positionCount =
+                            static_cast<u32>(positions.size());
+                        const u32 indexCount = static_cast<u32>(indices.size());
+                        for (u32 t = 0; t + 2 < indexCount; t += 3) {
+                            if (mEmissiveTriangles.size() >=
+                                kMaxEmissiveTriangles) {
+                                emissiveLimitHit = true;
+                                break;
+                            }
+                            const u32 i0 = indices[t];
+                            const u32 i1 = indices[t + 1];
+                            const u32 i2 = indices[t + 2];
+                            if (i0 >= positionCount || i1 >= positionCount ||
+                                i2 >= positionCount) {
                                 continue;
                             }
-                            mBottomLevelAccelerationStructures[mesh] =
-                                std::unique_ptr<
-                                    BottomLevelAccelerationStructure>(
-                                    BottomLevelAccelerationStructure::
-                                        CreateFromAddresses(
-                                            vertexAddress,
-                                            mesh->GetVertexCount(),
-                                            sizeof(Vertex), indexAddress,
-                                            mesh->GetIndexCount()));
-                        }
-
-                        const MaterialSettings &settings =
-                            material->GetMaterialSettings();
-                        u32 instanceFlags = 0u;
-                        u32 mask = kRtMaskOpaqueOrMask;
-                        if (settings.AlphaMode == AlphaMode::Mask) {
-                            instanceFlags |=
-                                kVkGeometryInstanceForceNoOpaqueBit;
-                        } else if (settings.AlphaMode == AlphaMode::Blend) {
-                            instanceFlags |=
-                                kVkGeometryInstanceForceNoOpaqueBit;
-                            mask = kRtMaskTransparent;
-                        } else {
-                            instanceFlags |= kVkGeometryInstanceForceOpaqueBit;
-                        }
-                        if (settings.DoubleSided ||
-                            settings.AlphaMode != AlphaMode::Opaque) {
-                            instanceFlags |=
-                                kVkGeometryInstanceTriangleFacingCullDisableBit;
-                        }
-
-                        newInstances.push_back(AccelerationStructureInstance{
-                            .Transform = nodeWorld,
-                            .Blas =
-                                mBottomLevelAccelerationStructures[mesh].get(),
-                            .InstanceCustomIndex = material->GetMaterialIndex(),
-                            .Mask = mask,
-                            .Flags = instanceFlags,
-                        });
-                        newInstanceInfos.push_back(RtInstanceInfo{
-                            .MeshIndex = mesh->GetMeshIndex(),
-                            .MaterialIndex = material->GetMaterialIndex(),
-                            .Flags =
-                                (static_cast<u32>(settings.AlphaMode) &
-                                 kMaterialFlagAlphaModeMask) |
-                                (settings.DoubleSided ? kMaterialFlagDoubleSided
-                                                      : 0u),
-                            ._pad = 0,
-                        });
-
-                        // Collect emissive geometry in world space for
-                        // next-event estimation in the GI probe ray tracer.
-                        const vec3 emission = glm::max(
-                            settings.EmissiveColor * settings.EmissiveFactor,
-                            vec3(0.0f));
-                        const f32 luminance = glm::dot(emission, kLuminance);
-                        if (luminance > 1e-6f) {
-                            const auto &positions = mesh->GetCpuPositions();
-                            const auto &indices = mesh->GetCpuIndices();
-                            const u32 positionCount =
-                                static_cast<u32>(positions.size());
-                            const u32 indexCount =
-                                static_cast<u32>(indices.size());
-                            for (u32 t = 0; t + 2 < indexCount; t += 3) {
-                                if (mEmissiveTriangles.size() >=
-                                    kMaxEmissiveTriangles) {
-                                    emissiveLimitHit = true;
-                                    break;
-                                }
-                                const u32 i0 = indices[t];
-                                const u32 i1 = indices[t + 1];
-                                const u32 i2 = indices[t + 2];
-                                if (i0 >= positionCount || i1 >= positionCount ||
-                                    i2 >= positionCount) {
-                                    continue;
-                                }
-                                const vec3 p0 = vec3(
-                                    nodeWorld * vec4(positions[i0], 1.0f));
-                                const vec3 p1 = vec3(
-                                    nodeWorld * vec4(positions[i1], 1.0f));
-                                const vec3 p2 = vec3(
-                                    nodeWorld * vec4(positions[i2], 1.0f));
-                                const f32 area = 0.5f * glm::length(
-                                    glm::cross(p1 - p0, p2 - p0));
-                                if (!(area > 1e-10f)) {
-                                    continue;
-                                }
-                                mEmissiveTotalWeight += area * luminance;
-                                mEmissiveTriangles.push_back(EmissiveTriangle{
-                                    .V0Area = vec4(p0, area),
-                                    .V1Cdf = vec4(p1, mEmissiveTotalWeight),
-                                    .V2Pad = vec4(p2, 0.0f),
-                                    .RadiancePad = vec4(emission, 0.0f),
-                                });
+                            const vec3 p0 =
+                                vec3(nodeWorld * vec4(positions[i0], 1.0f));
+                            const vec3 p1 =
+                                vec3(nodeWorld * vec4(positions[i1], 1.0f));
+                            const vec3 p2 =
+                                vec3(nodeWorld * vec4(positions[i2], 1.0f));
+                            const f32 area =
+                                0.5f *
+                                glm::length(glm::cross(p1 - p0, p2 - p0));
+                            if (!(area > 1e-10f)) {
+                                continue;
                             }
+                            mEmissiveTotalWeight += area * luminance;
+                            mEmissiveTriangles.push_back(EmissiveTriangle{
+                                .V0Area = vec4(p0, area),
+                                .V1Cdf = vec4(p1, mEmissiveTotalWeight),
+                                .V2Pad = vec4(p2, 0.0f),
+                                .RadiancePad = vec4(emission, 0.0f),
+                            });
                         }
                     }
-                });
-        });
+                }
+            });
+    });
 
     if (emissiveLimitHit && !mWarnedEmissiveLimit) {
         LOG_WARNING("RayTracing: emissive triangle limit ({}) reached; "
@@ -282,7 +274,8 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
                 a.InstanceCustomIndex != b.InstanceCustomIndex ||
                 a.Mask != b.Mask || a.Flags != b.Flags ||
                 a.Transform != b.Transform || ia.MeshIndex != ib.MeshIndex ||
-                ia.MaterialIndex != ib.MaterialIndex || ia.Flags != ib.Flags) {
+                ia.MaterialIndex != ib.MaterialIndex || ia.Flags != ib.Flags ||
+                ia.EntityId != ib.EntityId) {
                 changed = true;
                 break;
             }

@@ -30,6 +30,7 @@
 --remap-type SnowEngine_LightData=SnowEngineLightData
 --remap-type SnowEngine_CameraState=SnowEngineCameraState
 --remap-type SnowEngine_CameraMatrices=SnowEngineCameraMatrices
+--remap-type SnowEngine_PickResult=SnowEnginePickResult
 --remap-type SnowEngine_RenderSettings=SnowEngineRenderSettings
 --remap-type SnowEngine_PassStats=SnowEnginePassStats
 --remap-type SnowEngine_PerformanceStats=SnowEnginePerformanceStats

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Mvvm.Controls;
@@ -19,6 +20,7 @@ public sealed partial class ViewportDocumentViewModel : Document
 {
     private readonly EditorEngineService? _engine;
     private uint? _selectedEntityId;
+    private int _pickSequence;
 
     [ObservableProperty]
     private IFrameSource? _frameSource;
@@ -86,6 +88,7 @@ public sealed partial class ViewportDocumentViewModel : Document
     public event Action<uint, TransformDto>? GizmoTransformEdited;
     public event Action? DeleteSelectedEntityRequested;
     public event Action<string>? ModelAssetDropped;
+    public event Action<PickResultDto>? EntityPicked;
 
     partial void OnIsPausedChanged(bool value) => OnPropertyChanged(nameof(PauseButtonText));
 
@@ -128,6 +131,41 @@ public sealed partial class ViewportDocumentViewModel : Document
     }
 
     public void HandleDeleteRequested() => DeleteSelectedEntityRequested?.Invoke();
+
+    public void HandleViewportPick(float normalizedX, float normalizedY)
+    {
+        if (_engine is null)
+        {
+            return;
+        }
+
+        var seq = Interlocked.Increment(ref _pickSequence);
+        _ = PickEntityInternalAsync(normalizedX, normalizedY, seq);
+    }
+
+    private async Task PickEntityInternalAsync(float normalizedX, float normalizedY, int sequence)
+    {
+        try
+        {
+            var result = await _engine!.PickEntityAsync(normalizedX, normalizedY);
+            if (Volatile.Read(ref _pickSequence) != sequence)
+            {
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (Volatile.Read(ref _pickSequence) == sequence)
+                {
+                    EntityPicked?.Invoke(result);
+                }
+            });
+        }
+        catch
+        {
+            // Ignore pick cancellation during shutdown.
+        }
+    }
 
     public void SetModelDragOver(bool active, string? fileName)
     {

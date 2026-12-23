@@ -994,8 +994,8 @@ void RenderGraph::AllocateTransientMemory(u32 frameCount) {
                     }
                     block.SizeBytes =
                         std::min(block.SizeBytes, block.Heaps[i]->GetSize());
-                    block.Alignment =
-                        std::min(block.Alignment, block.Heaps[i]->GetAlignment());
+                    block.Alignment = std::min(block.Alignment,
+                                               block.Heaps[i]->GetAlignment());
                 }
             }
 

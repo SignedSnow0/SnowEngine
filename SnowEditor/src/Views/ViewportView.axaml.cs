@@ -20,6 +20,7 @@ public partial class ViewportView : UserControl
             ViewportSurface.DeleteSelectedRequested += OnDeleteSelected;
             ViewportSurface.GizmoModeChangeRequested += OnGizmoModeChange;
             ViewportSurface.GizmoTransformChanged += OnGizmoTransformChanged;
+            ViewportSurface.PickRequested += OnPickRequested;
         }
 
         if (ViewportRootGrid is not null)
@@ -39,6 +40,7 @@ public partial class ViewportView : UserControl
     private void OnDeleteSelected() => ViewModel?.HandleDeleteRequested();
     private void OnGizmoModeChange(ViewportGizmoMode mode) => ViewModel?.SetGizmoMode(mode);
     private void OnGizmoTransformChanged(TransformDto tf) => ViewModel?.HandleGizmoTransformChanged(tf);
+    private void OnPickRequested(float u, float v) => ViewModel?.HandleViewportPick(u, v);
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {

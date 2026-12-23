@@ -108,6 +108,16 @@ struct RenderStats {
 class SceneResizedEvent : public IAnonymousEvent<uvec2> {};
 
 /**
+ * @brief Result of a GPU ray-query viewport mouse pick.
+ */
+struct PickResult {
+    b8 Hit{false};             ///< True when a visible mesh was intersected.
+    u32 EntityId{0xFFFFFFFFu}; ///< ECS entity ID of the hit object.
+    f32 Distance{0.0f};        ///< Euclidean distance from the camera to hit.
+    vec3 WorldPosition{0.0f};  ///< World-space intersection point.
+};
+
+/**
  * @brief Rendering system that owns the render graph, GPU scene, culling,
  * shadows, global illumination, post-processing, and the final output image.
  */
@@ -293,6 +303,17 @@ public:
     }
 
     /**
+     * @brief Performs an on-demand GPU ray-query mouse pick against the active
+     * scene's TLAS using normalized viewport coordinates in [0, 1]^2
+     * ((0, 0) top-left, (1, 1) bottom-right).
+     *
+     * @param normalizedX Horizontal viewport coordinate in [0, 1].
+     * @param normalizedY Vertical viewport coordinate in [0, 1].
+     * @return PickResult Hit details, or a miss if no entity was intersected.
+     */
+    PickResult PickEntity(f32 normalizedX, f32 normalizedY);
+
+    /**
      * @brief Called when the graphics system is attached to the application.
      */
     void OnAttach() override;
@@ -343,6 +364,16 @@ private:
         mat4 InvProj;
         vec4 NearFar; // x = near, y = far
     };
+
+    struct alignas(16) GpuPickResult {
+        u32 Hit{0};
+        u32 EntityId{0xFFFFFFFFu};
+        f32 Distance{0.0f};
+        u32 _pad0{0};
+        vec4 WorldPosition{0.0f};
+    };
+    static_assert(sizeof(GpuPickResult) == 32,
+                  "GpuPickResult layout must match mousePick.comp");
 
     static constexpr u32 kClusterX = 16;
     static constexpr u32 kClusterY = 9;
@@ -473,6 +504,12 @@ private:
     std::shared_ptr<ComputePipeline> mPbrPipeline;
     std::shared_ptr<ComputePipeline> mCompositePipeline;
     std::shared_ptr<DescriptorSet> mCompositeDescriptorSet;
+
+    // On-demand GPU ray-query mouse picking resources (1x1x1 compute dispatch).
+    std::shared_ptr<ComputePipeline> mPickPipeline;
+    std::shared_ptr<DescriptorSet> mPickDescriptorSet;
+    std::shared_ptr<CommandBuffer> mPickCommandBuffer;
+    std::unique_ptr<StorageBuffer<GpuPickResult>> mPickResultBuffer;
 
     // Shared immutable samplers reused across resizes instead of creating new
     // VkSampler handles on every render graph rebuild.

@@ -105,6 +105,15 @@ public sealed record CameraMatricesDto(
     public Matrix4x4 ViewProjection => Matrix4x4.Multiply(View, Projection);
 }
 
+public readonly record struct PickResultDto(
+    bool Hit,
+    uint? EntityId,
+    float Distance,
+    Vector3 WorldPosition)
+{
+    public static PickResultDto Miss { get; } = new(false, null, 0f, Vector3.Zero);
+}
+
 public readonly record struct RenderSettingsDto(
     Vector3 SunPosition,
     float SunIntensity,

@@ -2518,3 +2518,38 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsGetPerformanceStats(
         return SE_OK;
     });
 }
+
+/* ── Viewport Picking ───────────────────────────────────────────────────── */
+
+SNOWENGINE_API SnowEngine_Result SnowEngine_PickEntity(
+    SnowEngine_Engine *engine, float normalizedX, float normalizedY,
+    SnowEngine_PickResult *outResult) {
+    return GuardApi(__func__, engine, [&]() -> SnowEngine_Result {
+        if (!engine || !engine->graphics || !outResult) {
+            return SE_ERROR_INVALID_ARGUMENT;
+        }
+        if (!std::isfinite(normalizedX) || !std::isfinite(normalizedY)) {
+            return SE_ERROR_INVALID_ARGUMENT;
+        }
+
+        outResult->Hit = 0u;
+        outResult->EntityId = SNOWENGINE_INVALID_ENTITY_ID;
+        outResult->Distance = 0.0f;
+        outResult->WorldPosition = SnowEngine_Vec3{0.0f, 0.0f, 0.0f};
+
+        if (normalizedX < 0.0f || normalizedX > 1.0f || normalizedY < 0.0f ||
+            normalizedY > 1.0f) {
+            return SE_OK;
+        }
+
+        const SnowEngine::PickResult picked =
+            engine->graphics->PickEntity(normalizedX, normalizedY);
+        if (picked.Hit) {
+            outResult->Hit = 1u;
+            outResult->EntityId = picked.EntityId;
+            outResult->Distance = picked.Distance;
+            outResult->WorldPosition = ToC(picked.WorldPosition);
+        }
+        return SE_OK;
+    });
+}
