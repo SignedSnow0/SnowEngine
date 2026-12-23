@@ -55,6 +55,18 @@ public sealed partial class RenderSettingsViewModel : Tool
     private double _exposure = 1.0;
 
     [ObservableProperty]
+    private bool _autoExposureEnabled = true;
+
+    [ObservableProperty]
+    private double _exposureCompensationEV = 0.0;
+
+    [ObservableProperty]
+    private double _autoExposureSpeedUp = 3.0;
+
+    [ObservableProperty]
+    private double _autoExposureSpeedDown = 1.5;
+
+    [ObservableProperty]
     private int _debugViewIndex = 0;
 
     [ObservableProperty]
@@ -94,6 +106,7 @@ public sealed partial class RenderSettingsViewModel : Tool
 
     public bool IsMotionDebugView => DebugViewIndex == 1;
     public bool IsMraDebugView => DebugViewIndex == 4;
+    public bool IsManualExposure => !AutoExposureEnabled;
 
     public async Task RefreshFromEngineAsync()
     {
@@ -138,6 +151,10 @@ public sealed partial class RenderSettingsViewModel : Tool
             BloomRadius = dto.BloomRadius;
             BloomIntensity = dto.BloomIntensity;
             Exposure = dto.Exposure;
+            AutoExposureEnabled = dto.AutoExposureEnabled;
+            ExposureCompensationEV = dto.ExposureCompensationEV;
+            AutoExposureSpeedUp = dto.AutoExposureSpeedUp;
+            AutoExposureSpeedDown = dto.AutoExposureSpeedDown;
             DebugViewIndex = Math.Clamp(dto.DebugView, 0, DebugViewNames.Count - 1);
             MotionScale = dto.MotionScale;
             ShowAO = dto.ShowAO;
@@ -185,6 +202,14 @@ public sealed partial class RenderSettingsViewModel : Tool
     partial void OnBloomRadiusChanged(double value) => PushToEngine();
     partial void OnBloomIntensityChanged(double value) => PushToEngine();
     partial void OnExposureChanged(double value) => PushToEngine();
+    partial void OnAutoExposureEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsManualExposure));
+        PushToEngine();
+    }
+    partial void OnExposureCompensationEVChanged(double value) => PushToEngine();
+    partial void OnAutoExposureSpeedUpChanged(double value) => PushToEngine();
+    partial void OnAutoExposureSpeedDownChanged(double value) => PushToEngine();
     partial void OnMotionScaleChanged(double value) => PushToEngine();
     partial void OnShowAOChanged(bool value) => PushToEngine();
     partial void OnShowMetalnessChanged(bool value) => PushToEngine();
@@ -228,7 +253,11 @@ public sealed partial class RenderSettingsViewModel : Tool
             ShowRoughness,
             (float)Math.Clamp(ShadowSplitLambda, 0.0, 1.0),
             GpuCullingEnabled,
-            OcclusionCullingEnabled);
+            OcclusionCullingEnabled,
+            AutoExposureEnabled,
+            (float)Math.Clamp(ExposureCompensationEV, -8.0, 8.0),
+            (float)Math.Clamp(AutoExposureSpeedUp, 0.05, 20.0),
+            (float)Math.Clamp(AutoExposureSpeedDown, 0.05, 20.0));
 
         _engine.SetRenderSettings(dto);
     }

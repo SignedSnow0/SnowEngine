@@ -68,6 +68,27 @@
           <controls:FloatDragBox Grid.Column="1" Value="{Binding EmissiveFactor, Mode=TwoWay}" Minimum="0" Step="0.1" FormatString="F2" />
         </Grid>
 
+        <!-- Alpha Mode & Double-Sided -->
+        <Grid ColumnDefinitions="72,*,6,Auto">
+          <TextBlock Grid.Column="0" Text="Alpha Mode" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1"
+                    ItemsSource="{x:Static vm:MaterialSlotViewModel.AlphaModeNames}"
+                    SelectedIndex="{Binding AlphaModeIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch"
+                    FontSize="11" />
+          <CheckBox Grid.Column="3" Content="2-Sided" IsChecked="{Binding DoubleSided, Mode=TwoWay}" FontSize="10.5" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Opacity & Alpha Cutoff / IOR -->
+        <Grid ColumnDefinitions="72,*,6,72,*" IsVisible="{Binding IsNotOpaque}">
+          <TextBlock Grid.Column="0" Text="Opacity" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+          <controls:FloatDragBox Grid.Column="1" Value="{Binding Opacity, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" />
+          <TextBlock Grid.Column="3" Text="Cutoff" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" IsVisible="{Binding IsAlphaMask}" />
+          <controls:FloatDragBox Grid.Column="4" Value="{Binding AlphaCutoff, Mode=TwoWay}" Minimum="0" Maximum="1" Step="0.01" FormatString="F2" IsVisible="{Binding IsAlphaMask}" />
+          <TextBlock Grid.Column="3" Text="IOR" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" IsVisible="{Binding IsAlphaBlend}" />
+          <controls:FloatDragBox Grid.Column="4" Value="{Binding Ior, Mode=TwoWay}" Minimum="1" Maximum="3" Step="0.02" FormatString="F2" IsVisible="{Binding IsAlphaBlend}" />
+        </Grid>
+
         <!-- Bound Textures -->
         <Expander Header="Textures" IsExpanded="{Binding IsTexturesExpanded, Mode=TwoWay}" Padding="0,4,0,0">
           <ItemsControl ItemsSource="{Binding Textures}">

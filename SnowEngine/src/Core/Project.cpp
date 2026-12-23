@@ -110,6 +110,22 @@ void ReadRenderConfig(const YAML::Node &settingsNode,
             ReadIVec3(comp["showAoMetalnessRoughness"],
                       config.Composite.ShowAOMetalnessRoughness);
         }
+        if (comp["autoExposure"]) {
+            config.AutoExposure.Enabled = comp["autoExposure"].as<b8>();
+            config.Composite.AutoExposureEnabled =
+                config.AutoExposure.Enabled ? 1u : 0u;
+        }
+        if (comp["exposureCompensationEV"]) {
+            config.AutoExposure.ExposureCompensationEV =
+                comp["exposureCompensationEV"].as<f32>();
+        }
+        if (comp["autoExposureSpeedUp"]) {
+            config.AutoExposure.SpeedUp = comp["autoExposureSpeedUp"].as<f32>();
+        }
+        if (comp["autoExposureSpeedDown"]) {
+            config.AutoExposure.SpeedDown =
+                comp["autoExposureSpeedDown"].as<f32>();
+        }
     }
 
     if (const YAML::Node bloom = settingsNode["bloom"];
@@ -162,6 +178,14 @@ void EmitRenderConfig(YAML::Emitter &out, const SceneRenderConfig &config) {
         << config.Composite.MotionScale;
     out << YAML::Key << "showAoMetalnessRoughness" << YAML::Value;
     EmitIVec3(out, config.Composite.ShowAOMetalnessRoughness);
+    out << YAML::Key << "autoExposure" << YAML::Value
+        << config.AutoExposure.Enabled;
+    out << YAML::Key << "exposureCompensationEV" << YAML::Value
+        << config.AutoExposure.ExposureCompensationEV;
+    out << YAML::Key << "autoExposureSpeedUp" << YAML::Value
+        << config.AutoExposure.SpeedUp;
+    out << YAML::Key << "autoExposureSpeedDown" << YAML::Value
+        << config.AutoExposure.SpeedDown;
     out << YAML::EndMap;
 
     out << YAML::Key << "bloom" << YAML::Value << YAML::BeginMap;
@@ -599,6 +623,7 @@ void Project::CaptureActiveSceneState(const Graphics *graphics,
         active.RenderConfig.Sky = graphics->GetSkySettings();
         active.RenderConfig.Bloom = graphics->GetBloomSettings();
         active.RenderConfig.Composite = graphics->GetCompositeSettings();
+        active.RenderConfig.AutoExposure = graphics->GetAutoExposureSettings();
         active.RenderConfig.GpuCullingEnabled = graphics->IsGpuCullingEnabled();
         active.RenderConfig.OcclusionCullingEnabled =
             graphics->IsOcclusionCullingEnabled();
@@ -623,6 +648,7 @@ void Project::ApplyActiveSceneState(Graphics *graphics,
         graphics->SetSkySettings(active.RenderConfig.Sky);
         graphics->SetBloomSettings(active.RenderConfig.Bloom);
         graphics->SetCompositeSettings(active.RenderConfig.Composite);
+        graphics->SetAutoExposureSettings(active.RenderConfig.AutoExposure);
         graphics->SetGpuCullingEnabled(active.RenderConfig.GpuCullingEnabled);
         graphics->SetOcclusionCullingEnabled(
             active.RenderConfig.OcclusionCullingEnabled);

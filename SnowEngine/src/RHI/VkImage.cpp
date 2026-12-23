@@ -84,11 +84,13 @@ VkCompareOp ConvertCompareOp(CompareOp compareOp) {
 
 VkImageSampler::VkImageSampler(std::shared_ptr<VkCore> vkCore,
                                AddressMode addressMode, FilterMode filterMode,
-                               BorderColor borderColor, CompareOp compareOp)
+                               BorderColor borderColor, CompareOp compareOp,
+                               f32 maxAnisotropy)
     : mVkCore(vkCore) {
     CreateSampler(ConvertAddressMode(addressMode),
                   ConvertFilterMode(filterMode),
-                  ConvertBorderColor(borderColor), ConvertCompareOp(compareOp));
+                  ConvertBorderColor(borderColor), ConvertCompareOp(compareOp),
+                  maxAnisotropy);
 }
 
 VkImageSampler::~VkImageSampler() {
@@ -99,9 +101,9 @@ VkImageSampler::~VkImageSampler() {
 void VkImageSampler::CreateSampler(VkSamplerAddressMode addressMode,
                                    VkFilter filterMode,
                                    VkBorderColor borderColor,
-                                   VkCompareOp compareOp) {
+                                   VkCompareOp compareOp, f32 maxAnisotropy) {
     mSampler = mVkCore->GetOrCreateSampler(addressMode, filterMode, borderColor,
-                                           compareOp);
+                                           compareOp, maxAnisotropy);
 }
 
 VkImage::VkImage(std::shared_ptr<VkCore> core, u32 width, u32 height,

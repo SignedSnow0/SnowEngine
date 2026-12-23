@@ -85,6 +85,22 @@ GpuScene::BuildEntities(const std::shared_ptr<Scene> &scene) {
                             continue;
                         }
 
+                        const MaterialSettings &matSettings =
+                            material->GetMaterialSettings();
+                        u32 entityFlags = 0u;
+                        if (matSettings.AlphaMode == AlphaMode::Blend) {
+                            entityFlags |= kGpuEntityFlagTransparent;
+                        } else if (matSettings.AlphaMode == AlphaMode::Mask) {
+                            entityFlags |= kGpuEntityFlagAlphaMask;
+                        } else if (matSettings.DoubleSided) {
+                            entityFlags |= kGpuEntityFlagOpaqueDoubleSided;
+                        } else {
+                            entityFlags |= kGpuEntityFlagOpaque;
+                        }
+                        if (matSettings.DoubleSided) {
+                            entityFlags |= kGpuEntityFlagDoubleSided;
+                        }
+
                         entities.push_back(GpuEntity{
                             .Model = nodeCurrentModel,
                             .TransposeInverseModel = transposeInverse,
@@ -93,7 +109,7 @@ GpuScene::BuildEntities(const std::shared_ptr<Scene> &scene) {
                             .MeshletCount = mesh->GetMeshletCount(),
                             .MaterialIndex = material->GetMaterialIndex(),
                             .MeshIndex = mesh->GetMeshIndex(),
-                            .Flags = 0,
+                            .Flags = entityFlags,
                         });
                     }
                 });

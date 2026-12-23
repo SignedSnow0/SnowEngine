@@ -33,7 +33,7 @@ struct alignas(16) GpuCullCameraData {
     u32 EntityCount{0};
     u32 HzbMipCount{0};
     u32 EnableOcclusion{0};
-    u32 _pad0{0};
+    u32 FlagsMask{0}; ///< 0 = accept all; non-zero requires (Flags & FlagsMask) != 0.
 };
 static_assert(sizeof(GpuCullCameraData) == 320,
               "GpuCullCameraData layout must match gpuCull.comp");
@@ -68,11 +68,14 @@ public:
     /** Must match local_size_x in gpuCull.comp. */
     static constexpr u32 kGroupSize = 64;
 
-    /** View slot assignments. 0 is the visible main view, 1 is the depth
-     *  prepass, and shadow cascades start at 2. */
+    /** View slot assignments. 0 is opaque main view, 1 is two-sided/mask
+     *  main view, 2 is depth prepass, 3..6 are opaque shadow cascades, and
+     *  7..10 are alpha-mask shadow cascades. */
     static constexpr u32 kMainView = 0;
-    static constexpr u32 kPrepassView = 1;
-    static constexpr u32 kFirstCascadeView = 2;
+    static constexpr u32 kMainTwoSidedMaskView = 1;
+    static constexpr u32 kPrepassView = 2;
+    static constexpr u32 kFirstCascadeView = 3;
+    static constexpr u32 kFirstCascadeAlphaMaskView = 7;
 
     /** Elements of the per-view draw count buffer. Element 0 is consumed by
      *  DrawMeshTasksIndirectCount; the task shader accumulates the others. */
@@ -107,7 +110,7 @@ public:
                 const mat4 &view, const mat4 &proj,
                 const std::array<vec4, 6> &frustumPlanes, GpuScene &gpuScene,
                 u32 entityCount, Texture *hzb, uvec2 hzbExtent, u32 hzbMipCount,
-                b8 occlusion);
+                b8 occlusion, u32 flagsMask = 0u);
 
     /**
      * @brief Gets a view's culled draw instance buffer.

@@ -154,6 +154,12 @@ void BloomPass::Render(const std::shared_ptr<CommandBuffer> &commandBuffer) {
         u32 groupCountX = (targetWidth + 15) / 16;
         u32 groupCountY = (targetHeight + 15) / 16;
 
+        struct UpsampleSettings {
+            f32 FilterRadius;
+        } upSettings{.FilterRadius = mBloomSettings.Radius};
+        mBloomUpsamplePipeline->PushConstant(
+            commandBuffer, "Settings", &upSettings, sizeof(UpsampleSettings));
+
         std::shared_ptr<DescriptorSet> descriptorSet =
             mBloomUpsampleDescriptorSets[targetMip];
         mBloomUpsamplePipeline->BindDescriptorSet(commandBuffer, descriptorSet);

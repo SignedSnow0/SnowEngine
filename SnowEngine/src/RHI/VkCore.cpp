@@ -263,12 +263,22 @@ void VkCore::FlushAllDeletions() {
 VkSampler VkCore::GetOrCreateSampler(VkSamplerAddressMode addressMode,
                                      VkFilter filterMode,
                                      VkBorderColor borderColor,
-                                     VkCompareOp compareOp) {
+                                     VkCompareOp compareOp,
+                                     f32 maxAnisotropy) {
+    const b8 useAniso = (filterMode == VK_FILTER_LINEAR) &&
+                        (compareOp == VK_COMPARE_OP_NEVER) &&
+                        (maxAnisotropy > 1.0f) && mAnisotropySupported;
+    const f32 clampedAniso =
+        useAniso ? std::clamp(maxAnisotropy, 1.0f, mMaxSamplerAnisotropy)
+                 : 1.0f;
+    const u32 anisoKey = useAniso ? static_cast<u32>(clampedAniso + 0.5f) : 1u;
+
     const u64 key =
-        (static_cast<u64>(static_cast<u32>(addressMode)) & 0xFFFFull) |
-        ((static_cast<u64>(static_cast<u32>(filterMode)) & 0xFFFFull) << 16) |
-        ((static_cast<u64>(static_cast<u32>(borderColor)) & 0xFFFFull) << 32) |
-        ((static_cast<u64>(static_cast<u32>(compareOp)) & 0xFFFFull) << 48);
+        (static_cast<u64>(static_cast<u32>(addressMode)) & 0xFFull) |
+        ((static_cast<u64>(static_cast<u32>(filterMode)) & 0xFFull) << 8) |
+        ((static_cast<u64>(static_cast<u32>(borderColor)) & 0xFFull) << 16) |
+        ((static_cast<u64>(static_cast<u32>(compareOp)) & 0xFFull) << 24) |
+        ((static_cast<u64>(anisoKey) & 0xFFull) << 32);
 
     {
         std::lock_guard<std::mutex> lock(mSamplerCacheMutex);
@@ -289,7 +299,8 @@ VkSampler VkCore::GetOrCreateSampler(VkSamplerAddressMode addressMode,
         .addressModeV = addressMode,
         .addressModeW = addressMode,
         .mipLodBias = 0.0f,
-        .anisotropyEnable = VK_FALSE,
+        .anisotropyEnable = useAniso ? VK_TRUE : VK_FALSE,
+        .maxAnisotropy = clampedAniso,
         .compareEnable = compareOp == VK_COMPARE_OP_NEVER ? VK_FALSE : VK_TRUE,
         .compareOp = compareOp,
         .minLod = 0.0f,
@@ -654,6 +665,16 @@ void VkCore::CreateLogicalDevice(
             .rayTracingPositionFetch = VK_TRUE,
         };
 
+    VkPhysicalDeviceFeatures supportedFeatures{};
+    vkGetPhysicalDeviceFeatures(mPhysicalDevice, &supportedFeatures);
+    VkPhysicalDeviceProperties deviceProps{};
+    vkGetPhysicalDeviceProperties(mPhysicalDevice, &deviceProps);
+    mAnisotropySupported = supportedFeatures.samplerAnisotropy == VK_TRUE;
+    mMaxSamplerAnisotropy =
+        mAnisotropySupported
+            ? std::min(16.0f, deviceProps.limits.maxSamplerAnisotropy)
+            : 1.0f;
+
     VkPhysicalDeviceFeatures2 features2{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &rayTracingPositionFetchFeatures,
@@ -662,6 +683,7 @@ void VkCore::CreateLogicalDevice(
                 .multiDrawIndirect = VK_TRUE,
                 .drawIndirectFirstInstance = VK_TRUE,
                 .depthClamp = VK_TRUE,
+                .samplerAnisotropy = mAnisotropySupported ? VK_TRUE : VK_FALSE,
             },
     };
 

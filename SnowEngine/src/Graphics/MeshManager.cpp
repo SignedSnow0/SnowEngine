@@ -206,6 +206,7 @@ u32 MeshManager::RegisterMesh(const MeshGeometryInput &input) {
 
     MeshBufferAddresses addresses{
         .Vertex = addrOf(slices[0]),
+        .Indices = addrOf(slices[1]),
         .Meshlets = addrOf(slices[2]),
         .MeshletVertices = addrOf(slices[3]),
         .MeshletTriangles = addrOf(slices[4]),

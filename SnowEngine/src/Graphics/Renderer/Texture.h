@@ -29,7 +29,7 @@ public:
     Create(AddressMode addressMode = AddressMode::Repeat,
            FilterMode filterMode = FilterMode::Linear,
            BorderColor borderColor = BorderColor::OpaqueBlack,
-           CompareOp compareOp = CompareOp::Never);
+           CompareOp compareOp = CompareOp::Never, f32 maxAnisotropy = 1.0f);
     /** @brief Releases the sampler. */
     virtual ~ImageSampler() = default;
 

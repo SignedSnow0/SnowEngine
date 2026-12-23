@@ -269,15 +269,16 @@ struct PipelineSettings {
         DepthTest::LessEqual}; ///< Depth test function.
     SnowEngine::DepthWrite DepthWrite{
         DepthWrite::Write};      ///< Depth write state.
-    b8 BlendEnable{false};       ///< Enables alpha blending.
-    b8 DepthClampEnable{false};  ///< Enables depth clamping.
-    f32 DepthBiasConstant{0.0f}; ///< Constant depth bias.
-    f32 DepthBiasSlope{0.0f};    ///< Slope-scaled depth bias.
+    b8 BlendEnable{false};        ///< Enables alpha blending.
+    b8 PremultipliedAlpha{false}; ///< Uses ONE / ONE_MINUS_SRC_ALPHA blending.
+    b8 DepthClampEnable{false};   ///< Enables depth clamping.
+    f32 DepthBiasConstant{0.0f};  ///< Constant depth bias.
+    f32 DepthBiasSlope{0.0f};     ///< Slope-scaled depth bias.
 
     SnowEngine::VertexDescription VertexDescription{
         ///< Input vertex layout.
         {VertexAttributeType::Float3, VertexAttributeType::Float3,
-         VertexAttributeType::Float3, VertexAttributeType::Float2}};
+         VertexAttributeType::Float4, VertexAttributeType::Float2}};
 };
 
 /**

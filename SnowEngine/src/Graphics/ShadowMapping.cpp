@@ -14,6 +14,8 @@
 #include "Core/Scene.h"
 #include "Graphics/GpuCulling.h"
 #include "Graphics/GpuScene.h"
+#include "Graphics/Material.h"
+#include "Graphics/MaterialManager.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/MeshManager.h"
 #include "Graphics/Model.h"
@@ -51,11 +53,16 @@ void ShadowMapping::EnsureResources(u32 imageCount) {
         }
     }
     if (mDescriptorSets.size() != mCascadeCount ||
+        mAlphaMaskDescriptorSets.size() != mCascadeCount ||
         mInstanceDescriptorImageCount != imageCount) {
         mDescriptorSets.clear();
+        mAlphaMaskDescriptorSets.clear();
         for (u32 c = 0; c < mCascadeCount; c++) {
             mDescriptorSets.push_back(std::shared_ptr<DescriptorSet>(
                 DescriptorSet::Create(mShadowPipeline.get(), 0, imageCount)));
+            mAlphaMaskDescriptorSets.push_back(std::shared_ptr<DescriptorSet>(
+                DescriptorSet::Create(mShadowAlphaMaskPipeline.get(), 0,
+                                      imageCount)));
         }
         mInstanceDescriptorImageCount = imageCount;
     }
@@ -68,19 +75,27 @@ ShadowMapping::ShadowMapping(u32 resolution, u32 cascadeCount)
         "SnowEngine/assets/shaders/meshletCuller.task", ShaderStage::Task);
     Asset<Shader> shadowMeshShader = AssetLoader::LoadShader(
         "SnowEngine/assets/shaders/shadow.mesh", ShaderStage::Mesh);
+    Asset<Shader> shadowAlphaFragShader = AssetLoader::LoadShader(
+        "SnowEngine/assets/shaders/shadowAlpha.frag", ShaderStage::Fragment);
 
     PipelineSettings settings{};
     settings.CullMode = CullMode::None;
     settings.DepthClampEnable = true;
-    settings.DepthBiasConstant = 1.25f;
-    settings.DepthBiasSlope = 1.75f;
+    settings.DepthBiasConstant = 0.75f;
+    settings.DepthBiasSlope = 1.25f;
 
     PipelineDynamicInfo dynamicInfo{
-        .DepthAttachmentFormat = ImageFormat::D16_UNORM,
+        .DepthAttachmentFormat = ImageFormat::D32_SFLOAT,
     };
 
     mShadowPipeline = std::unique_ptr<Pipeline>(Pipeline::CreateDynamic(
-        {shadowTaskShader, shadowMeshShader}, dynamicInfo, settings));
+        {shadowTaskShader, shadowMeshShader}, dynamicInfo, settings,
+        "ShadowPipeline"));
+
+    mShadowAlphaMaskPipeline = std::unique_ptr<Pipeline>(
+        Pipeline::CreateDynamic(
+            {shadowTaskShader, shadowMeshShader, shadowAlphaFragShader},
+            dynamicInfo, settings, "ShadowAlphaMaskPipeline"));
 }
 
 ImageSampler *ShadowMapping::GetShadowSampler() const {
@@ -122,17 +137,19 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
     }
 
     const b8 useGpuCulling = gpuCulling != nullptr && gpuScene != nullptr;
-    u32 cpuDrawCount = 0;
+    u32 cpuOpaqueDrawCount = 0;
+    u32 cpuAlphaMaskDrawCount = 0;
 
     if (!useGpuCulling) {
-        // CPU fallback: flatten the scene and build one full draw list shared
-        // by every cascade.
+        // CPU fallback: flatten the scene into opaque and alpha-mask caster lists.
         struct ShadowDrawItem {
             Asset<Mesh> mesh;
+            u32 materialIndex;
             mat4 model;
             mat4 transposeInverse;
         };
-        std::vector<ShadowDrawItem> draws;
+        std::vector<ShadowDrawItem> opaqueDraws;
+        std::vector<ShadowDrawItem> alphaMaskDraws;
         scene->ForEach<TransformComponent, ModelComponent>(
             [&](Entity entity, const TransformComponent &transform,
                 const ModelComponent &model) {
@@ -153,41 +170,71 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
                     hasWorld ? entity.GetComponent<WorldTransformComponent>()
                                    .InverseTranspose
                              : glm::transpose(glm::inverse(currentModel));
-                auto meshes = ModelVisitor::TraverseModel<Asset<Mesh>>(
-                    model.Model,
-                    [](const Asset<Model> &m) -> std::vector<Asset<Mesh>> {
-                        return m->Meshes();
+                ModelVisitor::ForEachNodeWithTransform(
+                    model.Model, currentModel,
+                    [&](const Asset<Model> &node, const mat4 &nodeWorld) {
+                        const auto &meshes = node->Meshes();
+                        const auto &materials = node->Materials();
+                        const u32 count = static_cast<u32>(
+                            std::min(meshes.size(), materials.size()));
+                        for (u32 i = 0; i < count; ++i) {
+                            const auto &mesh = meshes[i];
+                            const auto &mat = materials[i];
+                            if (!mesh.IsValid() || !mat.IsValid()) {
+                                continue;
+                            }
+                            const AlphaMode mode =
+                                mat->GetMaterialSettings().AlphaMode;
+                            if (mode == AlphaMode::Blend) {
+                                continue;
+                            }
+                            ShadowDrawItem item{mesh, mat->GetMaterialIndex(),
+                                                nodeWorld, transposeInverse};
+                            if (mode == AlphaMode::Mask) {
+                                alphaMaskDraws.push_back(item);
+                            } else {
+                                opaqueDraws.push_back(item);
+                            }
+                        }
                     });
-                for (const auto &mesh : meshes) {
-                    if (mesh.IsValid()) {
-                        draws.push_back({mesh, currentModel, transposeInverse});
-                    }
-                }
             });
 
-        cpuDrawCount = static_cast<u32>(draws.size());
-        EnsureCapacity(frameIndex, imageCount, cpuDrawCount);
+        cpuOpaqueDrawCount = static_cast<u32>(opaqueDraws.size());
+        cpuAlphaMaskDrawCount = static_cast<u32>(alphaMaskDraws.size());
+        EnsureCapacity(frameIndex, imageCount, cpuOpaqueDrawCount);
+        mShadowAlphaMaskDrawBuffers.EnsureCapacity(frameIndex, imageCount,
+                                                   cpuAlphaMaskDrawCount);
 
-        if (cpuDrawCount > 0) {
-            std::vector<MeshDrawInstance> instances(cpuDrawCount);
-            std::vector<MeshTasksIndirectCommand> commands(cpuDrawCount);
-            for (u32 i = 0; i < cpuDrawCount; i++) {
-                instances[i].Model = draws[i].model;
-                instances[i].TransposeInverseModel = draws[i].transposeInverse;
-                instances[i].PrevModel = draws[i].model;
-                instances[i].MeshletCount = draws[i].mesh->GetMeshletCount();
-                instances[i].MaterialIndex = 0;
-                instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
-                commands[i].GroupCountX =
-                    (draws[i].mesh->GetMeshletCount() + 31) / 32;
-                commands[i].GroupCountY = 1;
-                commands[i].GroupCountZ = 1;
-            }
-            mShadowDrawBuffers.GetInstance(frameIndex)
-                ->Update(instances.data(), 0, cpuDrawCount);
-            mShadowDrawBuffers.GetIndirect(frameIndex)
-                ->Update(commands.data(), 0, cpuDrawCount);
-        }
+        auto uploadDraws =
+            [frameIndex](const std::vector<ShadowDrawItem> &draws,
+                         DrawBufferSet<MeshDrawInstance,
+                                       MeshTasksIndirectCommand> &bufSet) {
+                if (draws.empty()) {
+                    return;
+                }
+                const u32 n = static_cast<u32>(draws.size());
+                std::vector<MeshDrawInstance> instances(n);
+                std::vector<MeshTasksIndirectCommand> commands(n);
+                for (u32 i = 0; i < n; i++) {
+                    instances[i].Model = draws[i].model;
+                    instances[i].TransposeInverseModel =
+                        draws[i].transposeInverse;
+                    instances[i].PrevModel = draws[i].model;
+                    instances[i].MeshletCount =
+                        draws[i].mesh->GetMeshletCount();
+                    instances[i].MaterialIndex = draws[i].materialIndex;
+                    instances[i].MeshIndex = draws[i].mesh->GetMeshIndex();
+                    commands[i].GroupCountX =
+                        (draws[i].mesh->GetMeshletCount() + 31) / 32;
+                    commands[i].GroupCountY = 1;
+                    commands[i].GroupCountZ = 1;
+                }
+                bufSet.GetInstance(frameIndex)->Update(instances.data(), 0, n);
+                bufSet.GetIndirect(frameIndex)->Update(commands.data(), 0, n);
+            };
+
+        uploadDraws(opaqueDraws, mShadowDrawBuffers);
+        uploadDraws(alphaMaskDraws, mShadowAlphaMaskDrawBuffers);
     } else {
         // The GPU scene was uploaded once for the frame; only per-cascade
         // resources (UBOs, descriptor sets) are needed here.
@@ -196,6 +243,11 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
     StorageBuffer<MeshBufferAddresses> *meshAddresses =
         MeshManager::Get().GetAddressBuffer(frameIndex);
+    StorageBuffer<GpuMaterial> *materialsBuffer =
+        MaterialManager::Get().GetMaterialsBuffer(frameIndex);
+    auto alphaBindlessSet =
+        MaterialManager::Get().GetOrCreateBindlessTextureSet(
+            mShadowAlphaMaskPipeline.get());
 
     // Update cascade task cameras and batch all cascade GPU cull dispatches
     // upfront so shadow render passes run back-to-back without interleaved
@@ -211,90 +263,27 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
         mTaskCameraBuffers[frameIndex][cascadeIndex]->Update(&taskCamera);
 
         if (useGpuCulling) {
-            u32 viewIndex = GpuCulling::kFirstCascadeView + cascadeIndex;
+            const u32 opaqueViewIndex =
+                GpuCulling::kFirstCascadeView + cascadeIndex;
             gpuCulling->Record(
-                commandBuffer, viewIndex, frameIndex, lightSpaceMatrix,
+                commandBuffer, opaqueViewIndex, frameIndex, lightSpaceMatrix,
                 mat4(1.0f), mat4(1.0f), taskCamera.FrustumPlanes, *gpuScene,
-                gpuScene->GetEntityCount(), nullptr, {0, 0}, 0, false);
+                gpuScene->GetEntityCount(), nullptr, {0, 0}, 0, false,
+                kGpuEntityFlagOpaque | kGpuEntityFlagOpaqueDoubleSided);
+
+            const u32 maskViewIndex =
+                GpuCulling::kFirstCascadeAlphaMaskView + cascadeIndex;
+            gpuCulling->Record(
+                commandBuffer, maskViewIndex, frameIndex, lightSpaceMatrix,
+                mat4(1.0f), mat4(1.0f), taskCamera.FrustumPlanes, *gpuScene,
+                gpuScene->GetEntityCount(), nullptr, {0, 0}, 0, false,
+                kGpuEntityFlagAlphaMask);
         }
     }
 
-    mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution}, {0, 0});
-
     for (u32 cascadeIndex = 0; cascadeIndex < mCascadeCount; cascadeIndex++) {
         mat4 lightSpaceMatrix = mCascadeData.lightSpaceMatrices[cascadeIndex];
-
-        StorageBuffer<MeshDrawInstance> *instances = nullptr;
-        IndirectBuffer<MeshTasksIndirectCommand> *indirect = nullptr;
-        IndirectBuffer<u32> *drawCount = nullptr;
-
-        if (useGpuCulling) {
-            u32 viewIndex = GpuCulling::kFirstCascadeView + cascadeIndex;
-            instances = gpuCulling->GetDrawInstances(viewIndex, frameIndex);
-            indirect = gpuCulling->GetIndirect(viewIndex, frameIndex);
-            drawCount = gpuCulling->GetDrawCount(viewIndex, frameIndex);
-            if (!instances || !indirect || !drawCount) {
-                commandBuffer->BeginRendering(
-                    {
-                        .DepthTarget{
-                            .Image = shadowMap,
-                            .ClearValue = {{1.0f, 0}},
-                            .ArrayLayer = cascadeIndex,
-                        },
-                    },
-                    {mResolution, mResolution}, {0, 0});
-                commandBuffer->EndRendering();
-                continue;
-            }
-        } else {
-            instances = mShadowDrawBuffers.GetInstance(frameIndex);
-            indirect = mShadowDrawBuffers.GetIndirect(frameIndex);
-            if (cpuDrawCount == 0) {
-                commandBuffer->BeginRendering(
-                    {
-                        .DepthTarget{
-                            .Image = shadowMap,
-                            .ClearValue = {{1.0f, 0}},
-                            .ArrayLayer = cascadeIndex,
-                        },
-                    },
-                    {mResolution, mResolution}, {0, 0});
-                commandBuffer->EndRendering();
-                continue;
-            }
-        }
-
-        const std::shared_ptr<DescriptorSet> &descriptorSet =
-            mDescriptorSets[cascadeIndex];
-        descriptorSet->BindStorageBuffer("DrawInstances", instances,
-                                         frameIndex);
-        if (meshAddresses) {
-            descriptorSet->BindStorageBuffer("MeshAddresses", meshAddresses,
-                                             frameIndex);
-        }
-        descriptorSet->BindUniformBuffer(
-            "TaskCamera", mTaskCameraBuffers[frameIndex][cascadeIndex].get(),
-            frameIndex);
-
-        // The task shader always records exact meshlet/vertex counters into
-        // binding 17, so it must point at this cascade's count buffer under
-        // GPU culling or at a throwaway buffer on the CPU path.
-        if (useGpuCulling) {
-            descriptorSet->BindIndirectBuffer(17, drawCount, frameIndex);
-        } else if (gpuCulling) {
-            if (auto *fallbackStats =
-                    gpuCulling->GetFallbackStats(frameIndex)) {
-                descriptorSet->BindIndirectBuffer(17, fallbackStats,
-                                                  frameIndex);
-            }
-        }
-
-        mShadowPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
-                                           frameIndex);
-
         ShadowMeshPush meshPush{.LightSpaceMatrix = lightSpaceMatrix};
-        mShadowPipeline->PushConstant(commandBuffer, "PushConstants", &meshPush,
-                                      sizeof(ShadowMeshPush));
 
         commandBuffer->BeginDebugLabel("Shadow Cascade " +
                                        std::to_string(cascadeIndex));
@@ -308,11 +297,139 @@ void ShadowMapping::Render(const std::shared_ptr<CommandBuffer> &commandBuffer,
             },
             {mResolution, mResolution}, {0, 0});
 
-        if (useGpuCulling) {
-            commandBuffer->DrawMeshTasksIndirectCount(
-                *indirect, indirect->GetCapacity(), *drawCount);
-        } else {
-            commandBuffer->DrawMeshTasksIndirect(*indirect, cpuDrawCount, 0);
+        // 1. Opaque shadow casters (fast depth-only mesh shader pipeline).
+        {
+            StorageBuffer<MeshDrawInstance> *instances = nullptr;
+            IndirectBuffer<MeshTasksIndirectCommand> *indirect = nullptr;
+            IndirectBuffer<u32> *drawCount = nullptr;
+            b8 hasOpaque = false;
+
+            if (useGpuCulling) {
+                const u32 viewIndex =
+                    GpuCulling::kFirstCascadeView + cascadeIndex;
+                instances = gpuCulling->GetDrawInstances(viewIndex, frameIndex);
+                indirect = gpuCulling->GetIndirect(viewIndex, frameIndex);
+                drawCount = gpuCulling->GetDrawCount(viewIndex, frameIndex);
+                hasOpaque = instances && indirect && drawCount;
+            } else {
+                instances = mShadowDrawBuffers.GetInstance(frameIndex);
+                indirect = mShadowDrawBuffers.GetIndirect(frameIndex);
+                hasOpaque = cpuOpaqueDrawCount > 0 && instances && indirect;
+            }
+
+            if (hasOpaque) {
+                mShadowPipeline->Bind(commandBuffer, {mResolution, mResolution},
+                                      {0, 0});
+
+                const std::shared_ptr<DescriptorSet> &descriptorSet =
+                    mDescriptorSets[cascadeIndex];
+                descriptorSet->BindStorageBuffer("DrawInstances", instances,
+                                                 frameIndex);
+                if (meshAddresses) {
+                    descriptorSet->BindStorageBuffer("MeshAddresses",
+                                                     meshAddresses, frameIndex);
+                }
+                descriptorSet->BindUniformBuffer(
+                    "TaskCamera",
+                    mTaskCameraBuffers[frameIndex][cascadeIndex].get(),
+                    frameIndex);
+
+                if (useGpuCulling) {
+                    descriptorSet->BindIndirectBuffer(17, drawCount,
+                                                      frameIndex);
+                } else if (gpuCulling) {
+                    if (auto *fallbackStats =
+                            gpuCulling->GetFallbackStats(frameIndex)) {
+                        descriptorSet->BindIndirectBuffer(17, fallbackStats,
+                                                          frameIndex);
+                    }
+                }
+
+                mShadowPipeline->BindDescriptorSet(commandBuffer, descriptorSet,
+                                                   frameIndex);
+                mShadowPipeline->PushConstant(commandBuffer, "PushConstants",
+                                              &meshPush,
+                                              sizeof(ShadowMeshPush));
+
+                if (useGpuCulling) {
+                    commandBuffer->DrawMeshTasksIndirectCount(
+                        *indirect, indirect->GetCapacity(), *drawCount);
+                } else {
+                    commandBuffer->DrawMeshTasksIndirect(
+                        *indirect, cpuOpaqueDrawCount, 0);
+                }
+            }
+        }
+
+        // 2. Alpha-cutout shadow casters (samples albedo alpha and discards).
+        {
+            StorageBuffer<MeshDrawInstance> *instances = nullptr;
+            IndirectBuffer<MeshTasksIndirectCommand> *indirect = nullptr;
+            IndirectBuffer<u32> *drawCount = nullptr;
+            b8 hasAlphaMask = false;
+
+            if (useGpuCulling) {
+                const u32 viewIndex =
+                    GpuCulling::kFirstCascadeAlphaMaskView + cascadeIndex;
+                instances = gpuCulling->GetDrawInstances(viewIndex, frameIndex);
+                indirect = gpuCulling->GetIndirect(viewIndex, frameIndex);
+                drawCount = gpuCulling->GetDrawCount(viewIndex, frameIndex);
+                hasAlphaMask = instances && indirect && drawCount;
+            } else {
+                instances = mShadowAlphaMaskDrawBuffers.GetInstance(frameIndex);
+                indirect = mShadowAlphaMaskDrawBuffers.GetIndirect(frameIndex);
+                hasAlphaMask =
+                    cpuAlphaMaskDrawCount > 0 && instances && indirect;
+            }
+
+            if (hasAlphaMask && mShadowAlphaMaskPipeline && materialsBuffer) {
+                mShadowAlphaMaskPipeline->Bind(
+                    commandBuffer, {mResolution, mResolution}, {0, 0});
+
+                const std::shared_ptr<DescriptorSet> &descriptorSet =
+                    mAlphaMaskDescriptorSets[cascadeIndex];
+                descriptorSet->BindStorageBuffer("DrawInstances", instances,
+                                                 frameIndex);
+                if (meshAddresses) {
+                    descriptorSet->BindStorageBuffer("MeshAddresses",
+                                                     meshAddresses, frameIndex);
+                }
+                descriptorSet->BindUniformBuffer(
+                    "TaskCamera",
+                    mTaskCameraBuffers[frameIndex][cascadeIndex].get(),
+                    frameIndex);
+                descriptorSet->BindStorageBuffer("Materials", materialsBuffer,
+                                                 frameIndex);
+
+                if (useGpuCulling) {
+                    descriptorSet->BindIndirectBuffer(17, drawCount,
+                                                      frameIndex);
+                } else if (gpuCulling) {
+                    if (auto *fallbackStats =
+                            gpuCulling->GetFallbackStats(frameIndex)) {
+                        descriptorSet->BindIndirectBuffer(17, fallbackStats,
+                                                          frameIndex);
+                    }
+                }
+
+                mShadowAlphaMaskPipeline->BindDescriptorSet(
+                    commandBuffer, descriptorSet, frameIndex);
+                if (alphaBindlessSet) {
+                    mShadowAlphaMaskPipeline->BindDescriptorSet(
+                        commandBuffer, alphaBindlessSet, frameIndex);
+                }
+                mShadowAlphaMaskPipeline->PushConstant(
+                    commandBuffer, "PushConstants", &meshPush,
+                    sizeof(ShadowMeshPush));
+
+                if (useGpuCulling) {
+                    commandBuffer->DrawMeshTasksIndirectCount(
+                        *indirect, indirect->GetCapacity(), *drawCount);
+                } else {
+                    commandBuffer->DrawMeshTasksIndirect(
+                        *indirect, cpuAlphaMaskDrawCount, 0);
+                }
+            }
         }
 
         commandBuffer->EndRendering();

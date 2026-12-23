@@ -151,6 +151,13 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
     private readonly Func<Task<string?>>? _pickTextureAsync;
     private bool _suppressPush;
 
+    public static IReadOnlyList<string> AlphaModeNames { get; } =
+    [
+        "Opaque",
+        "Mask",
+        "Blend"
+    ];
+
     [ObservableProperty] private double _colorR;
     [ObservableProperty] private double _colorG;
     [ObservableProperty] private double _colorB;
@@ -160,6 +167,11 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
     [ObservableProperty] private double _emissiveG;
     [ObservableProperty] private double _emissiveB;
     [ObservableProperty] private double _emissiveFactor;
+    [ObservableProperty] private int _alphaModeIndex;
+    [ObservableProperty] private double _alphaCutoff;
+    [ObservableProperty] private double _opacity;
+    [ObservableProperty] private double _ior;
+    [ObservableProperty] private bool _doubleSided;
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private bool _isTexturesExpanded;
 
@@ -198,6 +210,11 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
         _emissiveG = dto.Settings.EmissiveColor.Y;
         _emissiveB = dto.Settings.EmissiveColor.Z;
         _emissiveFactor = dto.Settings.EmissiveFactor;
+        _alphaModeIndex = Math.Clamp((int)dto.Settings.AlphaMode, 0, AlphaModeNames.Count - 1);
+        _alphaCutoff = dto.Settings.AlphaCutoff;
+        _opacity = dto.Settings.Opacity;
+        _ior = dto.Settings.IOR > 0.0f ? dto.Settings.IOR : 1.5;
+        _doubleSided = dto.Settings.DoubleSided;
         _suppressPush = false;
 
         Textures =
@@ -227,6 +244,10 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
     public bool CanCreateInstance => !IsStandaloneAsset && !string.IsNullOrWhiteSpace(ManifestPath);
     public bool CanAssignMaterial => !IsStandaloneAsset;
     public bool CanSaveManifest => !string.IsNullOrWhiteSpace(ManifestPath);
+
+    public bool IsAlphaMask => AlphaModeIndex == 1;
+    public bool IsAlphaBlend => AlphaModeIndex == 2;
+    public bool IsNotOpaque => AlphaModeIndex != 0;
 
     public IBrush AlbedoSwatchBrush => ToBrush(ColorR, ColorG, ColorB);
     public IBrush EmissiveSwatchBrush => ToBrush(EmissiveR, EmissiveG, EmissiveB);
@@ -291,13 +312,29 @@ public sealed partial class MaterialSlotViewModel : ObservableObject
     partial void OnEmissiveGChanged(double value) { OnPropertyChanged(nameof(EmissiveSwatchBrush)); PushSettings(false); }
     partial void OnEmissiveBChanged(double value) { OnPropertyChanged(nameof(EmissiveSwatchBrush)); PushSettings(false); }
     partial void OnEmissiveFactorChanged(double value) => PushSettings(false);
+    partial void OnAlphaModeIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsAlphaMask));
+        OnPropertyChanged(nameof(IsAlphaBlend));
+        OnPropertyChanged(nameof(IsNotOpaque));
+        PushSettings(false);
+    }
+    partial void OnAlphaCutoffChanged(double value) => PushSettings(false);
+    partial void OnOpacityChanged(double value) => PushSettings(false);
+    partial void OnIorChanged(double value) => PushSettings(false);
+    partial void OnDoubleSidedChanged(bool value) => PushSettings(false);
 
     private MaterialSettingsDto BuildDto() => new(
         new Vector3((float)ColorR, (float)ColorG, (float)ColorB),
         (float)Metallic,
         new Vector3((float)EmissiveR, (float)EmissiveG, (float)EmissiveB),
         (float)Roughness,
-        (float)EmissiveFactor);
+        (float)EmissiveFactor,
+        (uint)Math.Clamp(AlphaModeIndex, 0, 2),
+        (float)Math.Clamp(AlphaCutoff, 0.0, 1.0),
+        (float)Math.Clamp(Opacity, 0.0, 1.0),
+        (float)Math.Clamp(Ior, 1.0, 3.0),
+        DoubleSided);
 
     private void PushSettings(bool saveToDisk)
     {

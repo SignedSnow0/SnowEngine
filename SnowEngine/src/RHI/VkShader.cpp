@@ -2,8 +2,10 @@
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <string_view>
+#include <unordered_set>
 
 #include <shaderc/shaderc.hpp>
 
@@ -133,6 +135,112 @@ u64 HashSource(std::string_view source) {
     }
     return hash;
 }
+
+std::string ReadShaderText(const std::filesystem::path &path) {
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
+    if (!file.is_open()) {
+        return "";
+    }
+    const size_t size = static_cast<size_t>(file.tellg());
+    std::string buf(size, '\0');
+    file.seekg(0);
+    file.read(buf.data(), static_cast<std::streamsize>(size));
+    return buf;
+}
+
+// Resolves local #include directives relative to the requesting shader so
+// shared structs (e.g. material.glsl) stay in a single source of truth.
+class ShaderIncluder final : public shaderc::CompileOptions::IncluderInterface {
+public:
+    struct IncludePayload {
+        std::string SourceName;
+        std::string Content;
+    };
+
+    shaderc_include_result *GetInclude(const char *requestedSource,
+                                       shaderc_include_type type,
+                                       const char *requestingSource,
+                                       size_t /*includeDepth*/) override {
+        auto *result = new shaderc_include_result{};
+        auto *payload = new IncludePayload{};
+
+        std::filesystem::path resolved;
+        if (type == shaderc_include_type_relative && requestingSource &&
+            *requestingSource) {
+            resolved =
+                std::filesystem::path(requestingSource).parent_path() /
+                requestedSource;
+        } else {
+            resolved = EnginePaths::Resolve(requestedSource);
+        }
+
+        std::error_code ec;
+        if (!std::filesystem::exists(resolved, ec)) {
+            payload->SourceName = "";
+            payload->Content =
+                std::string("Failed to open shader include: ") + resolved.string();
+            result->source_name = payload->SourceName.c_str();
+            result->source_name_length = 0;
+            result->content = payload->Content.c_str();
+            result->content_length = payload->Content.size();
+            result->user_data = payload;
+            return result;
+        }
+
+        payload->SourceName = resolved.lexically_normal().string();
+        payload->Content = ReadShaderText(resolved);
+        result->source_name = payload->SourceName.c_str();
+        result->source_name_length = payload->SourceName.size();
+        result->content = payload->Content.c_str();
+        result->content_length = payload->Content.size();
+        result->user_data = payload;
+        return result;
+    }
+
+    void ReleaseInclude(shaderc_include_result *data) override {
+        if (!data) {
+            return;
+        }
+        delete static_cast<IncludePayload *>(data->user_data);
+        delete data;
+    }
+};
+
+// Recursively hashes a shader and any #include "..." files it depends on so
+// editing material.glsl automatically invalidates cached SPIR-V artifacts.
+u64 HashShaderWithIncludes(const std::filesystem::path &path,
+                           const std::string &sourceCode,
+                           std::unordered_set<std::string> &visited) {
+    const std::string key = path.lexically_normal().string();
+    if (!visited.insert(key).second) {
+        return 0;
+    }
+
+    u64 hash = HashSource(sourceCode);
+    size_t pos = 0;
+    while ((pos = sourceCode.find("#include", pos)) != std::string::npos) {
+        const size_t lineEnd = sourceCode.find('\n', pos);
+        const size_t openQuote = sourceCode.find('"', pos);
+        if (openQuote != std::string::npos &&
+            (lineEnd == std::string::npos || openQuote < lineEnd)) {
+            const size_t closeQuote = sourceCode.find('"', openQuote + 1);
+            if (closeQuote != std::string::npos &&
+                (lineEnd == std::string::npos || closeQuote < lineEnd)) {
+                const std::string incRel =
+                    sourceCode.substr(openQuote + 1, closeQuote - openQuote - 1);
+                const std::filesystem::path incPath =
+                    (path.parent_path() / incRel).lexically_normal();
+                const std::string incCode = ReadShaderText(incPath);
+                if (!incCode.empty()) {
+                    hash ^= HashShaderWithIncludes(incPath, incCode, visited) +
+                            0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+                }
+            }
+        }
+        pos = (lineEnd == std::string::npos) ? sourceCode.size() : lineEnd + 1;
+    }
+    return hash;
+}
 } // namespace
 
 // TODO: Create utils file
@@ -164,7 +272,9 @@ VkShader *VkShader::Create(std::shared_ptr<VkCore> vkCore,
     }
 
     const std::filesystem::path cacheBase = GetShaderCacheBasePath(resolvedPath);
-    const u64 sourceHash = HashSource(sourceCode);
+    std::unordered_set<std::string> visitedIncludes;
+    const u64 sourceHash =
+        HashShaderWithIncludes(resolvedPath, sourceCode, visitedIncludes);
 
     std::optional<ShaderManifest> manifest;
     if (IsShaderCacheUpToDate(resolvedPath, cacheBase)) {
@@ -260,6 +370,7 @@ std::vector<u32> VkShader::CompileShader(const std::string &filePath,
     options.SetOptimizationLevel(optimize
                                      ? shaderc_optimization_level_performance
                                      : shaderc_optimization_level_zero);
+    options.SetIncluder(std::make_unique<ShaderIncluder>());
 
     shaderc::CompilationResult result = compiler.CompileGlslToSpv(
         sourceCode, GetShadercShaderKind(stage), filePath.c_str(),

@@ -25,10 +25,10 @@ stbi_uc *LoadImage(const std::string &filePath, i32 *width, i32 *height,
 
 ImageSampler *ImageSampler::Create(AddressMode addressMode,
                                    FilterMode filterMode,
-                                   BorderColor borderColor,
-                                   CompareOp compareOp) {
+                                   BorderColor borderColor, CompareOp compareOp,
+                                   f32 maxAnisotropy) {
     return Application::Get()->GetRenderDevice()->CreateImageSampler(
-        addressMode, filterMode, borderColor, compareOp);
+        addressMode, filterMode, borderColor, compareOp, maxAnisotropy);
 }
 
 Image *Image::Create(u32 width, u32 height, ImageFormat format,
@@ -109,7 +109,10 @@ Texture::Texture(const std::string &filePath, ImageFormat format,
         stbi_image_free(data);
     }
 
-    mSampler = std::shared_ptr<ImageSampler>(ImageSampler::Create());
+    mSampler = std::shared_ptr<ImageSampler>(
+        ImageSampler::Create(AddressMode::Repeat, FilterMode::Linear,
+                             BorderColor::OpaqueBlack, CompareOp::Never,
+                             16.0f));
 }
 
 Texture::Texture(const void *data, u32 width, u32 height, ImageFormat format,
@@ -118,7 +121,10 @@ Texture::Texture(const void *data, u32 width, u32 height, ImageFormat format,
                                                   ImageLayout::ShaderReadOnly,
                                                   mipLevels, false, debugName));
 
-    mSampler = std::shared_ptr<ImageSampler>(ImageSampler::Create());
+    mSampler = std::shared_ptr<ImageSampler>(
+        ImageSampler::Create(AddressMode::Repeat, FilterMode::Linear,
+                             BorderColor::OpaqueBlack, CompareOp::Never,
+                             mipLevels > 1 ? 16.0f : 1.0f));
 }
 
 Texture::Texture(const std::shared_ptr<Image> &image, ImageSampler *sampler)

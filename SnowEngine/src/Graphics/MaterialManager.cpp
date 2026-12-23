@@ -149,7 +149,45 @@ std::shared_ptr<DescriptorSet> MaterialManager::GetOrCreateBindlessTextureSet(
 }
 
 std::shared_ptr<DescriptorSet>
+MaterialManager::GetOrCreateBindlessTextureSet(const Pipeline *pipeline) {
+    if (!pipeline || !pipeline->HasDescriptorSet(1)) {
+        return nullptr;
+    }
+
+    auto it = mRawBindlessTextureSets.find(pipeline);
+    if (it != mRawBindlessTextureSets.end()) {
+        return it->second;
+    }
+
+    auto descriptorSet = CreateBindlessTextureSetFor(pipeline);
+    mRawBindlessTextureSets[pipeline] = descriptorSet;
+    return descriptorSet;
+}
+
+std::shared_ptr<DescriptorSet>
+MaterialManager::GetOrCreateComputeBindlessTextureSet(
+    const std::shared_ptr<ComputePipeline> &pipeline) {
+    if (!pipeline || !pipeline->HasDescriptorSet(1)) {
+        return nullptr;
+    }
+
+    auto it = mComputeBindlessTextureSets.find(pipeline.get());
+    if (it != mComputeBindlessTextureSets.end()) {
+        return it->second;
+    }
+
+    auto descriptorSet = CreateComputeBindlessTextureSetFor(pipeline.get());
+    mComputeBindlessTextureSets[pipeline.get()] = descriptorSet;
+    return descriptorSet;
+}
+
+std::shared_ptr<DescriptorSet>
 MaterialManager::CreateBindlessTextureSetFor(const Asset<Pipeline> &pipeline) {
+    return CreateBindlessTextureSetFor(pipeline.Get());
+}
+
+std::shared_ptr<DescriptorSet>
+MaterialManager::CreateBindlessTextureSetFor(const Pipeline *pipeline) {
     EnsureFallbackTexture();
 
     // Single persistent bindless texture descriptor set (UPDATE_AFTER_BIND +
@@ -157,7 +195,31 @@ MaterialManager::CreateBindlessTextureSetFor(const Asset<Pipeline> &pipeline) {
     // after GPU completion via EnqueueDeletion, so updating newly allocated
     // slots never races with in-flight frames.
     auto descriptorSet = std::shared_ptr<DescriptorSet>(
-        DescriptorSet::Create(pipeline.Get(), 1, 1, mBindlessTextureCapacity));
+        DescriptorSet::Create(pipeline, 1, 1, mBindlessTextureCapacity));
+
+    if (descriptorSet->HasBinding("uTextures")) {
+        descriptorSet->BindTexture("uTextures", 0, mFallbackWhiteTexture.get(),
+                                   0, ImageLayout::ShaderReadOnly);
+        for (u32 slot = 1; slot < mTextureSlots.size(); ++slot) {
+            if (mTextureSlots[slot].RefCount > 0 &&
+                mTextureSlots[slot].TextureAsset.IsValid()) {
+                descriptorSet->BindTexture(
+                    "uTextures", slot, mTextureSlots[slot].TextureAsset.Get(),
+                    0, ImageLayout::ShaderReadOnly);
+            }
+        }
+    }
+
+    return descriptorSet;
+}
+
+std::shared_ptr<DescriptorSet>
+MaterialManager::CreateComputeBindlessTextureSetFor(
+    const ComputePipeline *pipeline) {
+    EnsureFallbackTexture();
+
+    auto descriptorSet = std::shared_ptr<DescriptorSet>(
+        DescriptorSet::Create(pipeline, 1, 1, mBindlessTextureCapacity));
 
     if (descriptorSet->HasBinding("uTextures")) {
         descriptorSet->BindTexture("uTextures", 0, mFallbackWhiteTexture.get(),
@@ -191,6 +253,12 @@ void MaterialManager::GrowBindlessTextureSets(u32 newCapacity) {
     mBindlessTextureCapacity = newCapacity;
     for (auto &[pipeline, descriptorSet] : mBindlessTextureSets) {
         descriptorSet = CreateBindlessTextureSetFor(pipeline);
+    }
+    for (auto &[pipeline, descriptorSet] : mRawBindlessTextureSets) {
+        descriptorSet = CreateBindlessTextureSetFor(pipeline);
+    }
+    for (auto &[pipeline, descriptorSet] : mComputeBindlessTextureSets) {
+        descriptorSet = CreateComputeBindlessTextureSetFor(pipeline);
     }
 }
 
@@ -231,6 +299,20 @@ u32 MaterialManager::AcquireTextureSlot(Asset<Texture> texture) {
     mTextureToSlot[rawPtr] = slot;
 
     for (const auto &[pipeline, descriptorSet] : mBindlessTextureSets) {
+        (void)pipeline;
+        if (descriptorSet && descriptorSet->HasBinding("uTextures")) {
+            descriptorSet->BindTexture("uTextures", slot, rawPtr, 0,
+                                       ImageLayout::ShaderReadOnly);
+        }
+    }
+    for (const auto &[pipeline, descriptorSet] : mRawBindlessTextureSets) {
+        (void)pipeline;
+        if (descriptorSet && descriptorSet->HasBinding("uTextures")) {
+            descriptorSet->BindTexture("uTextures", slot, rawPtr, 0,
+                                       ImageLayout::ShaderReadOnly);
+        }
+    }
+    for (const auto &[pipeline, descriptorSet] : mComputeBindlessTextureSets) {
         (void)pipeline;
         if (descriptorSet && descriptorSet->HasBinding("uTextures")) {
             descriptorSet->BindTexture("uTextures", slot, rawPtr, 0,
@@ -440,6 +522,12 @@ void MaterialManager::SetMaterialSettings(u32 index,
     mat.EmissiveColor = settings.EmissiveColor;
     mat.RoughnessFactor = settings.RoughnessFactor;
     mat.EmissiveFactor = settings.EmissiveFactor;
+    mat.AlphaCutoff = settings.AlphaCutoff;
+    mat.Opacity = settings.Opacity;
+    mat.IOR = settings.IOR;
+    mat.Flags = (static_cast<u32>(settings.AlphaMode) &
+                 kMaterialFlagAlphaModeMask) |
+                (settings.DoubleSided ? kMaterialFlagDoubleSided : 0u);
     MarkAllFramesDirty();
 }
 

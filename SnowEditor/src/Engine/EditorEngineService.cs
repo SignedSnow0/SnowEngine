@@ -617,7 +617,11 @@ internal sealed class EditorEngineService
             ShowRoughness = settings.ShowRoughness ? 1 : 0,
             ShadowSplitLambda = settings.ShadowSplitLambda,
             GpuCullingEnabled = settings.GpuCullingEnabled ? 1u : 0u,
-            OcclusionCullingEnabled = settings.OcclusionCullingEnabled ? 1u : 0u
+            OcclusionCullingEnabled = settings.OcclusionCullingEnabled ? 1u : 0u,
+            AutoExposureEnabled = settings.AutoExposureEnabled ? 1u : 0u,
+            ExposureCompensationEV = settings.ExposureCompensationEV,
+            AutoExposureSpeedUp = settings.AutoExposureSpeedUp,
+            AutoExposureSpeedDown = settings.AutoExposureSpeedDown
         };
 
         _host.PostCommand(h => SnowEngineApi.GraphicsSetSettings(h, in native), requestRedrawIfPaused: true);
@@ -826,7 +830,11 @@ internal sealed class EditorEngineService
             raw.ShowRoughness != 0,
             raw.ShadowSplitLambda,
             raw.GpuCullingEnabled != 0,
-            raw.OcclusionCullingEnabled != 0);
+            raw.OcclusionCullingEnabled != 0,
+            raw.AutoExposureEnabled != 0,
+            raw.ExposureCompensationEV,
+            raw.AutoExposureSpeedUp,
+            raw.AutoExposureSpeedDown);
     }
 
     private static PerformanceStatsDto ReadPerformanceStats(IntPtr handle)
@@ -911,7 +919,12 @@ internal sealed class EditorEngineService
                 s->Settings.MetallicFactor,
                 new Vector3(s->Settings.EmissiveColor.X, s->Settings.EmissiveColor.Y, s->Settings.EmissiveColor.Z),
                 s->Settings.RoughnessFactor,
-                s->Settings.EmissiveFactor),
+                s->Settings.EmissiveFactor,
+                s->Settings.AlphaMode,
+                s->Settings.AlphaCutoff,
+                s->Settings.Opacity,
+                s->Settings.IOR,
+                s->Settings.DoubleSided != 0),
             textures[0],
             textures[1],
             textures[2],
@@ -925,7 +938,12 @@ internal sealed class EditorEngineService
             MetallicFactor = s.MetallicFactor,
             EmissiveColor = new SnowEngineVec3(s.EmissiveColor.X, s.EmissiveColor.Y, s.EmissiveColor.Z),
             RoughnessFactor = s.RoughnessFactor,
-            EmissiveFactor = s.EmissiveFactor
+            EmissiveFactor = s.EmissiveFactor,
+            AlphaMode = s.AlphaMode,
+            AlphaCutoff = s.AlphaCutoff,
+            Opacity = s.Opacity,
+            IOR = s.IOR,
+            DoubleSided = s.DoubleSided ? 1u : 0u
         };
 
     private static string ReadFixedUtf8(ReadOnlySpan<sbyte> buffer)

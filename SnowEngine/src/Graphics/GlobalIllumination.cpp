@@ -6,6 +6,7 @@
 #include "Core/Assets/AssetLoader.h"
 #include "Core/ICamera.h"
 #include "Graphics/MaterialManager.h"
+#include "Graphics/MeshManager.h"
 #include "Graphics/Renderer/CommandBuffer.h"
 #include "Graphics/Renderer/DescriptorSet.h"
 #include "Graphics/Renderer/Pipeline.h"
@@ -139,6 +140,9 @@ void GlobalIllumination::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
     }
 
     for (auto &gen : mBoundTlasGeneration) {
+        gen = 0;
+    }
+    for (auto &gen : mBoundRtInstanceGeneration) {
         gen = 0;
     }
 
@@ -423,6 +427,23 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
                 mBoundMaterialBufferGeneration[frameIndex] = matGen;
             }
 
+            if (auto *meshAddresses =
+                    MeshManager::Get().GetAddressBuffer(frameIndex)) {
+                mRayTraceDescriptorSet->BindStorageBuffer(
+                    "MeshAddresses", meshAddresses, frameIndex);
+            }
+            if (auto *rtInstances =
+                    mRayTracing.GetInstanceInfoBuffer(frameIndex)) {
+                const u64 rtInstGen =
+                    mRayTracing.GetInstanceInfoGeneration(frameIndex);
+                if (frameIndex < mBoundRtInstanceGeneration.size() &&
+                    mBoundRtInstanceGeneration[frameIndex] != rtInstGen) {
+                    mRayTraceDescriptorSet->BindStorageBuffer(
+                        "RtInstances", rtInstances, frameIndex);
+                    mBoundRtInstanceGeneration[frameIndex] = rtInstGen;
+                }
+            }
+
             // Upload this frame's CPU-collected emissive triangles for NEE.
             if (frameIndex < mEmissiveBuffers.size() &&
                 mEmissiveBuffers[frameIndex]) {
@@ -458,6 +479,12 @@ void GlobalIllumination::AddPasses(RenderGraph &graph, uvec2 extent,
             mRayTracePipeline->PushConstant(cmd, "PushConstants", &push,
                                             sizeof(push));
             mRayTracePipeline->BindDescriptorSet(cmd, mRayTraceDescriptorSet);
+            if (auto bindlessSet =
+                    MaterialManager::Get()
+                        .GetOrCreateComputeBindlessTextureSet(
+                            mRayTracePipeline)) {
+                mRayTracePipeline->BindDescriptorSet(cmd, bindlessSet);
+            }
             mRayTracePipeline->Dispatch(cmd, uvec3{mSettings.MaxProbes, 1, 1});
         });
 
@@ -902,6 +929,7 @@ void GlobalIllumination::Rebuild(
         DescriptorSet::Create(mRayTracePipeline.get(), 0, imageCount));
     mLightManager = &lightManager;
     mBoundTlasGeneration.assign(imageCount, 0);
+    mBoundRtInstanceGeneration.assign(imageCount, 0);
     mBoundLightGeneration.assign(imageCount, 0);
     mBoundMaterialBufferGeneration.assign(imageCount, 0);
     for (u32 i = 0; i < imageCount; ++i) {
@@ -927,6 +955,16 @@ void GlobalIllumination::Rebuild(
             "Materials", MaterialManager::Get().GetMaterialsBuffer(i), i);
         mBoundMaterialBufferGeneration[i] =
             MaterialManager::Get().GetMaterialsBufferGeneration(i);
+        if (auto *meshAddresses = MeshManager::Get().GetAddressBuffer(i)) {
+            mRayTraceDescriptorSet->BindStorageBuffer("MeshAddresses",
+                                                      meshAddresses, i);
+        }
+        if (auto *rtInstances = mRayTracing.GetInstanceInfoBuffer(i)) {
+            mRayTraceDescriptorSet->BindStorageBuffer("RtInstances",
+                                                      rtInstances, i);
+            mBoundRtInstanceGeneration[i] =
+                mRayTracing.GetInstanceInfoGeneration(i);
+        }
         if (i < mEmissiveBuffers.size() && mEmissiveBuffers[i]) {
             mRayTraceDescriptorSet->BindStorageBuffer(
                 "EmissiveTriangles", mEmissiveBuffers[i].get(), i, 0,

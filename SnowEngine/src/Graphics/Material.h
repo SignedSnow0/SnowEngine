@@ -11,6 +11,18 @@ class Pipeline;
 class Texture;
 
 /**
+ * @brief Surface alpha blending/testing mode for a PBR material.
+ */
+enum class AlphaMode : u32 {
+    Opaque = 0, ///< Fully opaque deferred surface.
+    Mask = 1,   ///< Alpha-tested cutout deferred surface.
+    Blend = 2,  ///< Alpha-blended forward transparent surface.
+};
+
+inline constexpr u32 kMaterialFlagAlphaModeMask = 0x3u;
+inline constexpr u32 kMaterialFlagDoubleSided = 1u << 2;
+
+/**
  * @brief CPU-side PBR material settings shared by all materials.
  */
 struct MaterialSettings {
@@ -19,10 +31,17 @@ struct MaterialSettings {
     alignas(16) vec3 EmissiveColor{0.0f, 0.0f, 0.0f}; ///< Emissive color.
     f32 RoughnessFactor{1.0f}; ///< Roughness factor [0, 1].
     f32 EmissiveFactor{0.0f};  ///< Emissive intensity multiplier.
+    SnowEngine::AlphaMode AlphaMode{
+        SnowEngine::AlphaMode::Opaque}; ///< Surface alpha mode.
+    f32 AlphaCutoff{0.5f}; ///< Cutout threshold for AlphaMode::Mask.
+    f32 Opacity{1.0f};     ///< Base opacity multiplier [0, 1].
+    f32 IOR{1.5f};         ///< Index of refraction for dielectric F0.
+    b8 DoubleSided{false}; ///< Disables backface culling and flips back normals.
 };
 
 /** GPU-side std430 material record indexing into the global bindless
- *  texture array `uTextures[]` (Set 1, Binding 0). */
+ *  texture array `uTextures[]` (Set 1, Binding 0). Layout must match Material
+ *  in material.glsl. */
 struct GpuMaterial {
     alignas(16) vec3 Color{1.0f, 1.0f, 1.0f};
     f32 MetallicFactor{1.0f};
@@ -34,8 +53,14 @@ struct GpuMaterial {
     u32 MetallicRoughnessTexIndex{0};
     u32 AmbientOcclusionTexIndex{0};
     u32 EmissionTexIndex{0};
+    f32 AlphaCutoff{0.5f};
+    f32 Opacity{1.0f};
+    f32 IOR{1.5f};
+    u32 Flags{0};
+    u32 _pad0{0};
+    u32 _pad1{0};
 };
-static_assert(sizeof(GpuMaterial) == 64);
+static_assert(sizeof(GpuMaterial) == 80);
 
 /**
  * @brief A PBR material bound to a graphics pipeline, with settings and

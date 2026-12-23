@@ -219,9 +219,10 @@ VkRenderDevice::CreateIndirectBuffer(const void *data, u32 size,
 ImageSampler *VkRenderDevice::CreateImageSampler(AddressMode addressMode,
                                                  FilterMode filterMode,
                                                  BorderColor borderColor,
-                                                 CompareOp compareOp) {
+                                                 CompareOp compareOp,
+                                                 f32 maxAnisotropy) {
     return new VkImageSampler(mCore, addressMode, filterMode, borderColor,
-                              compareOp);
+                              compareOp, maxAnisotropy);
 }
 
 Image *VkRenderDevice::CreateImage(

@@ -261,6 +261,18 @@ namespace SnowEditor.Engine.Interop
         public float RoughnessFactor;
 
         public float EmissiveFactor;
+
+        [NativeTypeName("uint32_t")]
+        public uint AlphaMode;
+
+        public float AlphaCutoff;
+
+        public float Opacity;
+
+        public float IOR;
+
+        [NativeTypeName("uint32_t")]
+        public uint DoubleSided;
     }
 
     internal partial struct SnowEngineMaterialSlotInfo
@@ -424,6 +436,15 @@ namespace SnowEditor.Engine.Interop
 
         [NativeTypeName("uint32_t")]
         public uint OcclusionCullingEnabled;
+
+        [NativeTypeName("uint32_t")]
+        public uint AutoExposureEnabled;
+
+        public float ExposureCompensationEV;
+
+        public float AutoExposureSpeedUp;
+
+        public float AutoExposureSpeedDown;
     }
 
     internal partial struct SnowEnginePassStats

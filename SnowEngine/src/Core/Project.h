@@ -34,6 +34,7 @@ struct SceneRenderConfig {
     SkySettings Sky;                  ///< Sky rendering settings.
     BloomSettings Bloom;              ///< Bloom post-processing settings.
     CompositeSettings Composite;      ///< Final composite settings.
+    AutoExposureSettings AutoExposure; ///< Auto-exposure settings.
     f32 ShadowSplitLambda{0.95f};     ///< CSM split distribution lambda.
     b8 GpuCullingEnabled{true};       ///< Enables GPU frustum culling.
     b8 OcclusionCullingEnabled{true}; ///< Enables occlusion culling.

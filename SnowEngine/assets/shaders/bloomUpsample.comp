@@ -4,6 +4,10 @@ layout(set = 0, binding = 0) uniform sampler2D uLowerMipTexture;
 
 layout(set = 0, binding = 1, rgba16f) uniform image2D uTargetMipImage;
 
+layout(push_constant) uniform Settings {
+    float FilterRadius;
+} pc;
+
 layout(local_size_x = 16, local_size_y = 16) in;
 void main() {
     ivec2 outputCoords = ivec2(gl_GlobalInvocationID.xy);
@@ -16,8 +20,11 @@ void main() {
     vec2 inUV = (vec2(outputCoords) + vec2(0.5)) / vec2(outputSize);
 
     vec2 texelSize = 1.0 / vec2(textureSize(uLowerMipTexture, 0));
-    float x = texelSize.x;
-    float y = texelSize.y;
+    // Clamp 3x3 tent filter radius to Nyquist-safe [0.5, 1.5] lower-mip texels
+    // so bilinear taps always overlap smoothly with zero tiled ghost echoes.
+    float radiusScale = clamp(0.5 + (pc.FilterRadius / 0.005) * 0.5, 0.5, 1.5);
+    float x = texelSize.x * radiusScale;
+    float y = texelSize.y * radiusScale;
 
     vec3 a = texture(uLowerMipTexture, inUV + vec2(-x, y)).rgb;
     vec3 b = texture(uLowerMipTexture, inUV + vec2(0, y)).rgb * 2.0;

@@ -20,9 +20,9 @@ struct alignas(16) Vertex {
     f32 _pad0{0.0f};
     vec3 Normal{};   ///< Object-space normal.
     f32 _pad1{0.0f};
-    vec3 Tangent{};  ///< Object-space tangent.
-    f32 _pad2{0.0f};
-    vec2 UV{};       ///< Texture coordinates.
+    vec4 Tangent{0.0f, 0.0f, 0.0f,
+                 1.0f}; ///< Object-space tangent (xyz) + bitangent sign (w).
+    vec2 UV{};          ///< Texture coordinates.
     vec2 _pad3{0.0f, 0.0f};
 };
 static_assert(sizeof(Vertex) == 64);

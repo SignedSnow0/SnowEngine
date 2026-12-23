@@ -153,6 +153,11 @@ SnowEngine_MaterialSettings ToC(const SnowEngine::MaterialSettings &s) {
         .EmissiveColor = ToC(s.EmissiveColor),
         .RoughnessFactor = s.RoughnessFactor,
         .EmissiveFactor = s.EmissiveFactor,
+        .AlphaMode = static_cast<uint32_t>(s.AlphaMode),
+        .AlphaCutoff = s.AlphaCutoff,
+        .Opacity = s.Opacity,
+        .IOR = s.IOR,
+        .DoubleSided = s.DoubleSided ? 1u : 0u,
     };
 }
 
@@ -163,6 +168,12 @@ SnowEngine::MaterialSettings FromC(const SnowEngine_MaterialSettings &s) {
     out.EmissiveColor = FromC(s.EmissiveColor);
     out.RoughnessFactor = s.RoughnessFactor;
     out.EmissiveFactor = s.EmissiveFactor;
+    out.AlphaMode = static_cast<SnowEngine::AlphaMode>(
+        std::min<uint32_t>(s.AlphaMode, 2u));
+    out.AlphaCutoff = std::clamp(s.AlphaCutoff, 0.0f, 1.0f);
+    out.Opacity = std::clamp(s.Opacity, 0.0f, 1.0f);
+    out.IOR = std::clamp(s.IOR > 0.0f ? s.IOR : 1.5f, 1.0f, 3.0f);
+    out.DoubleSided = s.DoubleSided != 0u;
     return out;
 }
 
@@ -2391,6 +2402,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsGetSettings(
         const auto &sky = engine->graphics->GetSkySettings();
         const auto bloom = engine->graphics->GetBloomSettings();
         const auto comp = engine->graphics->GetCompositeSettings();
+        const auto &autoExp = engine->graphics->GetAutoExposureSettings();
 
         outSettings->SunPosition = ToC(sky.SunPosition);
         outSettings->SunIntensity = sky.SunIntensity;
@@ -2412,6 +2424,10 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsGetSettings(
             engine->graphics->IsGpuCullingEnabled() ? 1u : 0u;
         outSettings->OcclusionCullingEnabled =
             engine->graphics->IsOcclusionCullingEnabled() ? 1u : 0u;
+        outSettings->AutoExposureEnabled = autoExp.Enabled ? 1u : 0u;
+        outSettings->ExposureCompensationEV = autoExp.ExposureCompensationEV;
+        outSettings->AutoExposureSpeedUp = autoExp.SpeedUp;
+        outSettings->AutoExposureSpeedDown = autoExp.SpeedDown;
         return SE_OK;
     });
 }
@@ -2437,10 +2453,25 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsSetSettings(
         bloom.Radius = std::max(0.0f, settings->BloomRadius);
         engine->graphics->SetBloomSettings(bloom);
 
+        SnowEngine::AutoExposureSettings autoExp =
+            engine->graphics->GetAutoExposureSettings();
+        autoExp.Enabled = settings->AutoExposureEnabled != 0u;
+        autoExp.ExposureCompensationEV =
+            std::clamp(settings->ExposureCompensationEV, -8.0f, 8.0f);
+        autoExp.SpeedUp = std::clamp(
+            settings->AutoExposureSpeedUp > 0.0f ? settings->AutoExposureSpeedUp
+                                                 : 3.0f,
+            0.05f, 20.0f);
+        autoExp.SpeedDown = std::clamp(settings->AutoExposureSpeedDown > 0.0f
+                                           ? settings->AutoExposureSpeedDown
+                                           : 1.5f,
+                                       0.05f, 20.0f);
+
         SnowEngine::CompositeSettings comp =
             engine->graphics->GetCompositeSettings();
         comp.BloomIntensity = std::max(0.0f, settings->BloomIntensity);
         comp.Exposure = std::max(0.0f, settings->Exposure);
+        comp.AutoExposureEnabled = autoExp.Enabled ? 1u : 0u;
         comp.DebugView = std::clamp(
             settings->DebugView, 0,
             static_cast<int32_t>(SnowEngine::CompositeDebugView::Indirect));
@@ -2449,6 +2480,7 @@ SNOWENGINE_API SnowEngine_Result SnowEngine_GraphicsSetSettings(
             ivec3{settings->ShowAO ? 1 : 0, settings->ShowMetalness ? 1 : 0,
                   settings->ShowRoughness ? 1 : 0};
         engine->graphics->SetCompositeSettings(comp);
+        engine->graphics->SetAutoExposureSettings(autoExp);
 
         if (engine->graphics->GetShadowMapping()) {
             engine->graphics->GetShadowMapping()->SetSplitLambda(

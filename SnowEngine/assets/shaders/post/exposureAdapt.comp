@@ -1,0 +1,97 @@
+#version 460
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Histogram {
+    uint bins[256];
+} uHistogram;
+
+layout(std430, set = 0, binding = 1) buffer ExposureState {
+    float AdaptedLuminance;
+    float ExposureMultiplier;
+    float TargetLuminance;
+    float _pad0;
+} uExposure;
+
+layout(push_constant) uniform PushConstants {
+    float MinLogLuminance;
+    float LogLuminanceRange;
+    float LowPercent;
+    float HighPercent;
+    float SpeedUp;
+    float SpeedDown;
+    float DeltaTime;
+    float ExposureCompensationEV;
+    uint ResetFlag;
+} pc;
+
+shared uint sBins[256];
+
+void main() {
+    uint idx = gl_LocalInvocationIndex;
+    sBins[idx] = uHistogram.bins[idx];
+    barrier();
+
+    if (idx != 0u) {
+        return;
+    }
+
+    // Sum total weighted pixel count across non-black bins (1..255); fall back
+    // to bin 0 only when the whole frame is pitch black.
+    uint totalWeight = 0u;
+    for (uint i = 1u; i < 256u; ++i) {
+        totalWeight += sBins[i];
+    }
+
+    float targetLum = 0.18;
+    if (totalWeight > 0u) {
+        float lowCut = float(totalWeight) * pc.LowPercent;
+        float highCut = float(totalWeight) * pc.HighPercent;
+
+        float accum = 0.0;
+        float weightedLogSum = 0.0;
+        float trimmedWeight = 0.0;
+
+        for (uint i = 1u; i < 256u; ++i) {
+            float binWeight = float(sBins[i]);
+            float binStart = accum;
+            float binEnd = accum + binWeight;
+            accum = binEnd;
+
+            float overlapStart = max(binStart, lowCut);
+            float overlapEnd = min(binEnd, highCut);
+            float kept = max(overlapEnd - overlapStart, 0.0);
+            if (kept > 0.0) {
+                float normBin = (float(i) - 0.5) / 254.0;
+                float logLum = pc.MinLogLuminance + normBin * pc.LogLuminanceRange;
+                weightedLogSum += logLum * kept;
+                trimmedWeight += kept;
+            }
+        }
+
+        if (trimmedWeight > 0.0) {
+            float avgLogLum = weightedLogSum / trimmedWeight;
+            targetLum = clamp(exp2(avgLogLum), 0.005, 64.0);
+        }
+    }
+
+    float prevLum = uExposure.AdaptedLuminance;
+    if (isnan(prevLum) || isinf(prevLum) || prevLum <= 1e-4) {
+        prevLum = targetLum;
+    }
+
+    float adaptedLum = targetLum;
+    if (pc.ResetFlag == 0u && pc.DeltaTime > 0.0) {
+        float speed = (targetLum > prevLum) ? pc.SpeedUp : pc.SpeedDown;
+        float t = 1.0 - exp(-pc.DeltaTime * speed);
+        adaptedLum = prevLum + (targetLum - prevLum) * clamp(t, 0.0, 1.0);
+    }
+
+    float keyValue = 0.18;
+    float exposure = (keyValue / max(adaptedLum, 1e-4)) * exp2(pc.ExposureCompensationEV);
+    exposure = clamp(exposure, 0.05, 32.0);
+
+    uExposure.AdaptedLuminance = adaptedLum;
+    uExposure.ExposureMultiplier = exposure;
+    uExposure.TargetLuminance = targetLum;
+}

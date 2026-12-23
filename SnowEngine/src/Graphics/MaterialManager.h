@@ -13,6 +13,7 @@
 #include "Graphics/Renderer/MemoryPool.h"
 
 namespace SnowEngine {
+class ComputePipeline;
 class Pipeline;
 class Texture;
 
@@ -144,6 +145,12 @@ public:
      *  for `pipeline`, or nullptr if the pipeline does not declare Set 1. */
     std::shared_ptr<DescriptorSet>
     GetOrCreateBindlessTextureSet(const Asset<Pipeline> &pipeline);
+    /** Same as above for raw graphics pipelines not owned by AssetPool. */
+    std::shared_ptr<DescriptorSet>
+    GetOrCreateBindlessTextureSet(const Pipeline *pipeline);
+    /** Same as above for compute pipelines declaring Set 1 (`uTextures[]`). */
+    std::shared_ptr<DescriptorSet> GetOrCreateComputeBindlessTextureSet(
+        const std::shared_ptr<ComputePipeline> &pipeline);
 
 private:
     struct TextureSlotEntry {
@@ -167,6 +174,10 @@ private:
     CreateDescriptorSetFor(const Asset<Pipeline> &pipeline);
     std::shared_ptr<DescriptorSet>
     CreateBindlessTextureSetFor(const Asset<Pipeline> &pipeline);
+    std::shared_ptr<DescriptorSet>
+    CreateBindlessTextureSetFor(const Pipeline *pipeline);
+    std::shared_ptr<DescriptorSet>
+    CreateComputeBindlessTextureSetFor(const ComputePipeline *pipeline);
 
     std::shared_ptr<MemoryPool> mMaterialPool;
 
@@ -181,6 +192,10 @@ private:
     // UPDATE_AFTER_BIND + PARTIALLY_BOUND + VARIABLE_DESCRIPTOR_COUNT).
     std::unordered_map<Asset<Pipeline>, std::shared_ptr<DescriptorSet>>
         mBindlessTextureSets;
+    std::unordered_map<const Pipeline *, std::shared_ptr<DescriptorSet>>
+        mRawBindlessTextureSets;
+    std::unordered_map<const ComputePipeline *, std::shared_ptr<DescriptorSet>>
+        mComputeBindlessTextureSets;
 
     // Global deduplicated texture registry. Slot 0 is always reserved for
     // mFallbackWhiteTexture so unbound material channels sample safely.

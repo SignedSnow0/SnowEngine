@@ -10,6 +10,15 @@ namespace SnowEngine {
 class Scene;
 
 /**
+ * @brief Mutually-exclusive pass bucket flags stored in GpuEntity::Flags.
+ */
+inline constexpr u32 kGpuEntityFlagOpaque = 1u << 0;
+inline constexpr u32 kGpuEntityFlagOpaqueDoubleSided = 1u << 1;
+inline constexpr u32 kGpuEntityFlagAlphaMask = 1u << 2;
+inline constexpr u32 kGpuEntityFlagTransparent = 1u << 3;
+inline constexpr u32 kGpuEntityFlagDoubleSided = 1u << 4;
+
+/**
  * @brief A single renderable entity in the device-visible scene.
  *
  * One entry per (entity, mesh): a model hierarchy with N meshes produces N

@@ -124,12 +124,16 @@ private:
     void EnsureResources(u32 imageCount);
 
     std::unique_ptr<Pipeline> mShadowPipeline;
+    std::unique_ptr<Pipeline> mShadowAlphaMaskPipeline;
 
     std::vector<std::vector<std::unique_ptr<UniformBuffer<TaskCameraData>>>>
         mTaskCameraBuffers;
     DrawBufferSet<MeshDrawInstance, MeshTasksIndirectCommand>
         mShadowDrawBuffers;
+    DrawBufferSet<MeshDrawInstance, MeshTasksIndirectCommand>
+        mShadowAlphaMaskDrawBuffers;
     std::vector<std::shared_ptr<DescriptorSet>> mDescriptorSets;
+    std::vector<std::shared_ptr<DescriptorSet>> mAlphaMaskDescriptorSets;
     u32 mInstanceDescriptorImageCount{0};
 
     u32 mCascadeCount;

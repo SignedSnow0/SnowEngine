@@ -65,7 +65,22 @@
         </Expander.Header>
 
         <StackPanel Spacing="6">
-          <Grid ColumnDefinitions="92,*">
+          <CheckBox Content="Auto-Exposure (Histogram)"
+                    IsChecked="{Binding AutoExposureEnabled, Mode=TwoWay}"
+                    FontSize="11" />
+
+          <Grid ColumnDefinitions="92,*" IsVisible="{Binding AutoExposureEnabled}">
+            <TextBlock Grid.Column="0" Text="EV Bias" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" Value="{Binding ExposureCompensationEV, Mode=TwoWay}" Minimum="-8" Maximum="8" Step="0.1" FormatString="F2" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*,4,*" IsVisible="{Binding AutoExposureEnabled}">
+            <TextBlock Grid.Column="0" Text="Adapt Speed" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
+            <controls:FloatDragBox Grid.Column="1" AxisLabel="↑" Value="{Binding AutoExposureSpeedUp, Mode=TwoWay}" Minimum="0.05" Maximum="20" Step="0.1" FormatString="F2" />
+            <controls:FloatDragBox Grid.Column="3" AxisLabel="↓" Value="{Binding AutoExposureSpeedDown, Mode=TwoWay}" Minimum="0.05" Maximum="20" Step="0.1" FormatString="F2" />
+          </Grid>
+
+          <Grid ColumnDefinitions="92,*" IsVisible="{Binding IsManualExposure}">
             <TextBlock Grid.Column="0" Text="Exposure" FontSize="11" Foreground="{StaticResource EditorTextSecondaryBrush}" VerticalAlignment="Center" />
             <controls:FloatDragBox Grid.Column="1" Value="{Binding Exposure, Mode=TwoWay}" Minimum="0" Step="0.02" FormatString="F3" />
           </Grid>

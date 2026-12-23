@@ -144,7 +144,8 @@ public:
      *  Owned by VkCore and destroyed on device shutdown. */
     VkSampler GetOrCreateSampler(VkSamplerAddressMode addressMode,
                                  VkFilter filterMode, VkBorderColor borderColor,
-                                 VkCompareOp compareOp);
+                                 VkCompareOp compareOp,
+                                 f32 maxAnisotropy = 1.0f);
 
 private:
     void CreateInstance(u32 apiVersion, b8 enableValidation);
@@ -194,5 +195,8 @@ private:
 
     std::mutex mSamplerCacheMutex;
     std::unordered_map<u64, VkSampler> mSamplerCache;
+
+    b8 mAnisotropySupported{false};
+    f32 mMaxSamplerAnisotropy{1.0f};
 };
 } // namespace SnowEngine::Vulkan

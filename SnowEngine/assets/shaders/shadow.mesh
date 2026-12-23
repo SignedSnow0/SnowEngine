@@ -7,7 +7,7 @@
 struct Vertex {
     vec3 position;
     vec3 normal;
-    vec3 tangent;
+    vec4 tangent;
     vec2 uv;
 };
 
@@ -29,6 +29,7 @@ struct DrawInstance {
 
 struct MeshAddrs {
     uvec2 vertex;
+    uvec2 indices;
     uvec2 meshlets;
     uvec2 meshletVerts;
     uvec2 meshletTris;
@@ -64,6 +65,7 @@ layout(push_constant) uniform PushConstants {
 } pc;
 
 layout(location = 0) out vec2 outTexCoords[];
+layout(location = 1) out flat uint outMaterialIndex[];
 
 struct TaskPayload {
     uint meshletIndices[32];
@@ -102,6 +104,7 @@ void main() {
         gl_MeshVerticesEXT[i].gl_Position = pc.LightSpaceMatrix * worldMatrix * vec4(v.position, 1.0);
 
         outTexCoords[i] = v.uv;
+        outMaterialIndex[i] = inst.MaterialIndex;
     }
 
     for (uint i = laneID; i < m.triangleCount; i += 32) {

@@ -155,6 +155,11 @@ typedef struct SnowEngine_MaterialSettings {
     SnowEngine_Vec3 EmissiveColor;
     float RoughnessFactor;
     float EmissiveFactor;
+    uint32_t AlphaMode; /* 0 = Opaque, 1 = Mask, 2 = Blend */
+    float AlphaCutoff;
+    float Opacity;
+    float IOR;
+    uint32_t DoubleSided;
 } SnowEngine_MaterialSettings;
 
 typedef struct SnowEngine_MaterialSlotInfo {
@@ -216,6 +221,10 @@ typedef struct SnowEngine_RenderSettings {
     float ShadowSplitLambda;
     uint32_t GpuCullingEnabled;
     uint32_t OcclusionCullingEnabled;
+    uint32_t AutoExposureEnabled;
+    float ExposureCompensationEV;
+    float AutoExposureSpeedUp;
+    float AutoExposureSpeedDown;
 } SnowEngine_RenderSettings;
 
 typedef struct SnowEngine_PassStats {

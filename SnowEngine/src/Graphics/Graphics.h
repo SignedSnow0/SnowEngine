@@ -7,6 +7,7 @@
 #include "Core/IEvent.hpp"
 #include "Core/ISystem.h"
 #include "Core/Types.h"
+#include "Graphics/AutoExposure.h"
 #include "Graphics/GlobalIllumination.h"
 #include "Graphics/GpuCulling.h"
 #include "Graphics/GpuScene.h"
@@ -47,13 +48,14 @@ enum class CompositeDebugView : i32 {
  * @brief Parameters of the final composite pass.
  */
 struct CompositeSettings {
-    f32 BloomIntensity{1.0f};  ///< Bloom contribution multiplier.
-    f32 Exposure{1.0f};        ///< Exposure multiplier.
-    i32 DebugView{0};          ///< Active CompositeDebugView value.
-    f32 MotionScale{20.0f};    ///< Motion vector visualization scale.
-    f32 CameraNear{0.1f};      ///< Camera near plane distance.
-    f32 CameraFar{1000.0f};    ///< Camera far plane distance.
-    vec2 _padding{0.0f, 0.0f}; ///< Alignment padding.
+    f32 BloomIntensity{1.0f};   ///< Bloom contribution multiplier.
+    f32 Exposure{1.0f};         ///< Exposure multiplier (manual mode).
+    i32 DebugView{0};           ///< Active CompositeDebugView value.
+    f32 MotionScale{20.0f};     ///< Motion vector visualization scale.
+    f32 CameraNear{0.1f};       ///< Camera near plane distance.
+    f32 CameraFar{1000.0f};     ///< Camera far plane distance.
+    u32 AutoExposureEnabled{1}; ///< Non-zero uses GPU auto-exposure buffer.
+    f32 _padding{0.0f};         ///< Alignment padding.
     ivec3 ShowAOMetalnessRoughness{1, 1, 1}; ///< Channel enable flags.
 };
 static_assert(sizeof(CompositeSettings) == 44,
@@ -204,6 +206,20 @@ public:
     }
 
     /**
+     * @brief Gets the auto-exposure settings.
+     */
+    const AutoExposureSettings &GetAutoExposureSettings() const {
+        return mAutoExposure.GetSettings();
+    }
+    /**
+     * @brief Sets the auto-exposure settings.
+     */
+    void SetAutoExposureSettings(const AutoExposureSettings &settings) {
+        mAutoExposure.SetSettings(settings);
+        mCompositeSettings.AutoExposureEnabled = settings.Enabled ? 1u : 0u;
+    }
+
+    /**
      * @brief Gets the final composite image for a frame.
      *
      * @param frameIndex The frame-in-flight index.
@@ -340,6 +356,7 @@ private:
     void AddDepthAndHzbPasses(uvec2 extent, u32 imageCount);
     void AddGBufferPass(uvec2 extent);
     void AddShadowAndLightingPasses(uvec2 extent);
+    void AddTransparentPass(uvec2 extent);
     void AddPostprocessPasses(uvec2 extent);
     void BindGraphDescriptors(u32 imageCount, uvec2 extent);
 
@@ -377,6 +394,19 @@ private:
     b8 mHasPrevFrame{false};
 
     GlobalIllumination mGI;
+    AutoExposure mAutoExposure;
+
+    // Two-sided / alpha-cutout G-Pass pipeline (CullMode::None).
+    Asset<Pipeline> mGPassTwoSidedPipeline;
+
+    // Forward transparent pipeline (CullMode::None with per-material
+    // double-sided check in shader, premultiplied alpha blending, depth test
+    // GreaterEqual, depth write off).
+    std::unique_ptr<Pipeline> mTransparentPipeline;
+    std::shared_ptr<DescriptorSet> mTransparentDescriptorSet;
+    std::vector<u64> mBoundTransparentLightGeneration;
+    DrawBufferSet<MeshDrawInstance, MeshTasksIndirectCommand>
+        mTransparentDrawBuffers;
 
     std::vector<std::unique_ptr<UniformBuffer<VertexCameraData>>>
         mCameraUniformBuffers;

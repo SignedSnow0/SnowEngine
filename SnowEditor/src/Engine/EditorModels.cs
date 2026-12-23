@@ -40,7 +40,12 @@ public readonly record struct MaterialSettingsDto(
     float MetallicFactor,
     Vector3 EmissiveColor,
     float RoughnessFactor,
-    float EmissiveFactor)
+    float EmissiveFactor,
+    uint AlphaMode = 0,
+    float AlphaCutoff = 0.5f,
+    float Opacity = 1.0f,
+    float IOR = 1.5f,
+    bool DoubleSided = false)
 {
     public static MaterialSettingsDto Default { get; } = new(Vector3.One, 0.0f, Vector3.Zero, 1.0f, 0.0f);
 }
@@ -115,13 +120,18 @@ public readonly record struct RenderSettingsDto(
     bool ShowRoughness,
     float ShadowSplitLambda,
     bool GpuCullingEnabled,
-    bool OcclusionCullingEnabled)
+    bool OcclusionCullingEnabled,
+    bool AutoExposureEnabled = true,
+    float ExposureCompensationEV = 0.0f,
+    float AutoExposureSpeedUp = 3.0f,
+    float AutoExposureSpeedDown = 1.5f)
 {
     public static RenderSettingsDto Default { get; } = new(
         new Vector3(0f, 1f, 0.2f), 1.0f, 0.0f,
         1.0f, 0.005f, 1.0f, 1.0f,
         0, 20.0f, true, true, true,
-        0.95f, true, true);
+        0.95f, true, true,
+        true, 0.0f, 3.0f, 1.5f);
 }
 
 public readonly record struct PassStatsDto(

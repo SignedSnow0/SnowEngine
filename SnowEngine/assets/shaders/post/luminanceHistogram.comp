@@ -1,0 +1,53 @@
+#version 460
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D uSceneColor;
+
+layout(std430, set = 0, binding = 1) buffer Histogram {
+    uint bins[256];
+} uHistogram;
+
+layout(push_constant) uniform PushConstants {
+    float MinLogLuminance;
+    float InvLogLuminanceRange;
+    uint Width;
+    uint Height;
+} pc;
+
+shared uint sLocalBins[256];
+
+uint ColorToBin(vec3 hdrColor) {
+    float lum = dot(max(hdrColor, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+    if (lum < 1e-5 || isnan(lum) || isinf(lum)) {
+        return 0u;
+    }
+    float logLum = clamp((log2(lum) - pc.MinLogLuminance) * pc.InvLogLuminanceRange, 0.0, 1.0);
+    return uint(clamp(floor(logLum * 254.0 + 1.0), 1.0, 255.0));
+}
+
+void main() {
+    uint localIdx = gl_LocalInvocationIndex;
+    sLocalBins[localIdx] = 0u;
+    barrier();
+
+    uvec2 coord = gl_GlobalInvocationID.xy;
+    if (coord.x < pc.Width && coord.y < pc.Height) {
+        vec2 uv = (vec2(coord) + 0.5) / vec2(float(pc.Width), float(pc.Height));
+        vec3 hdr = texelFetch(uSceneColor, ivec2(coord), 0).rgb;
+        uint bin = ColorToBin(hdr);
+
+        // Center-weighted metering so the main subject drives exposure smoothly.
+        vec2 centered = (uv - 0.5) * 2.0;
+        float dist2 = dot(centered, centered);
+        uint weight = uint(clamp(round(mix(8.0, 2.0, clamp(dist2 * 0.5, 0.0, 1.0))), 1.0, 8.0));
+        atomicAdd(sLocalBins[bin], weight);
+    }
+
+    barrier();
+
+    uint count = sLocalBins[localIdx];
+    if (count > 0u) {
+        atomicAdd(uHistogram.bins[localIdx], count);
+    }
+}

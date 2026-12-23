@@ -262,7 +262,8 @@ public:
     virtual ImageSampler *CreateImageSampler(AddressMode addressMode,
                                              FilterMode filterMode,
                                              BorderColor borderColor,
-                                             CompareOp compareOp) = 0;
+                                             CompareOp compareOp,
+                                             f32 maxAnisotropy = 1.0f) = 0;
     /**
      * @brief Creates an uninitialized image.
      *

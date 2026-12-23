@@ -219,6 +219,7 @@ private:
     std::vector<std::shared_ptr<Texture>> mGatherIndirectionTextures;
 
     std::vector<u64> mBoundTlasGeneration;
+    std::vector<u64> mBoundRtInstanceGeneration;
     LightManager *mLightManager{nullptr};
     std::vector<u64> mBoundLightGeneration;
     std::vector<u64> mBoundMaterialBufferGeneration;

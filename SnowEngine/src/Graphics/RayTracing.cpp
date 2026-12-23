@@ -13,6 +13,14 @@
 #include "Graphics/Renderer/Vertex.h"
 
 namespace SnowEngine {
+namespace {
+constexpr u32 kVkGeometryInstanceTriangleFacingCullDisableBit = 0x00000001u;
+constexpr u32 kVkGeometryInstanceForceOpaqueBit = 0x00000004u;
+constexpr u32 kVkGeometryInstanceForceNoOpaqueBit = 0x00000008u;
+constexpr u32 kRtMaskOpaqueOrMask = 0x01u;
+constexpr u32 kRtMaskTransparent = 0x02u;
+} // namespace
+
 void RayTracing::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
     if (Application::Get()) {
         Application::Get()->WaitGpuIdle();
@@ -23,9 +31,49 @@ void RayTracing::OnSceneChanged(const std::shared_ptr<Scene> &scene) {
     mTopLevelAccelerationStructure.reset();
     mBottomLevelAccelerationStructures.clear();
     mInstances.clear();
+    mInstanceInfos.clear();
     mEmissiveTriangles.clear();
     mEmissiveTotalWeight = 0.0f;
     ++mTlasGeneration;
+}
+
+void RayTracing::EnsureInstanceInfoBuffers(u32 frameCount, u32 requiredCount) {
+    if (frameCount == 0) {
+        frameCount = 1;
+    }
+    const u32 minCap = std::max(16u, requiredCount);
+    if (mInstanceInfoBuffers.size() < frameCount) {
+        const u32 oldSize = static_cast<u32>(mInstanceInfoBuffers.size());
+        mInstanceInfoBuffers.resize(frameCount);
+        mInstanceInfoGenerations.resize(frameCount, 0);
+        mInstanceInfoDirty.resize(frameCount, 1);
+        for (u32 i = oldSize; i < frameCount; ++i) {
+            mInstanceInfoBuffers[i] =
+                std::unique_ptr<StorageBuffer<RtInstanceInfo>>(
+                    StorageBuffer<RtInstanceInfo>::Create(
+                        minCap, nullptr,
+                        "RtInstanceInfo_" + std::to_string(i)));
+            mInstanceInfoGenerations[i] = 1;
+            mInstanceInfoDirty[i] = 1;
+        }
+    }
+}
+
+StorageBuffer<RtInstanceInfo> *
+RayTracing::GetInstanceInfoBuffer(u32 frameIndex) {
+    const u32 frameCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1u;
+    EnsureInstanceInfoBuffers(frameCount,
+                              static_cast<u32>(mInstanceInfos.size()));
+    return mInstanceInfoBuffers[frameIndex % mInstanceInfoBuffers.size()].get();
+}
+
+u64 RayTracing::GetInstanceInfoGeneration(u32 frameIndex) const {
+    if (mInstanceInfoGenerations.empty()) {
+        return 0;
+    }
+    return mInstanceInfoGenerations[frameIndex %
+                                    mInstanceInfoGenerations.size()];
 }
 
 void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
@@ -41,11 +89,16 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
     b8 emissiveLimitHit = false;
     constexpr vec3 kLuminance{0.2126f, 0.7152f, 0.0722f};
 
+    const u32 frameCount =
+        Application::Get() ? Application::Get()->GetFrameCount() : 1u;
+
     const size_t prevCount =
         mTopLevelAccelerationStructure ? mInstances.size() : 0;
 
     std::vector<AccelerationStructureInstance> newInstances;
+    std::vector<RtInstanceInfo> newInstanceInfos;
     newInstances.reserve(mInstances.size());
+    newInstanceInfos.reserve(mInstances.size());
     std::unordered_set<Asset<Mesh>> activeMeshes;
 
     mScene->ForEach<TransformComponent, ModelComponent>(
@@ -96,17 +149,47 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
                                             mesh->GetIndexCount()));
                         }
 
+                        const MaterialSettings &settings =
+                            material->GetMaterialSettings();
+                        u32 instanceFlags = 0u;
+                        u32 mask = kRtMaskOpaqueOrMask;
+                        if (settings.AlphaMode == AlphaMode::Mask) {
+                            instanceFlags |=
+                                kVkGeometryInstanceForceNoOpaqueBit;
+                        } else if (settings.AlphaMode == AlphaMode::Blend) {
+                            instanceFlags |=
+                                kVkGeometryInstanceForceNoOpaqueBit;
+                            mask = kRtMaskTransparent;
+                        } else {
+                            instanceFlags |= kVkGeometryInstanceForceOpaqueBit;
+                        }
+                        if (settings.DoubleSided ||
+                            settings.AlphaMode != AlphaMode::Opaque) {
+                            instanceFlags |=
+                                kVkGeometryInstanceTriangleFacingCullDisableBit;
+                        }
+
                         newInstances.push_back(AccelerationStructureInstance{
                             .Transform = nodeWorld,
                             .Blas =
                                 mBottomLevelAccelerationStructures[mesh].get(),
                             .InstanceCustomIndex = material->GetMaterialIndex(),
+                            .Mask = mask,
+                            .Flags = instanceFlags,
+                        });
+                        newInstanceInfos.push_back(RtInstanceInfo{
+                            .MeshIndex = mesh->GetMeshIndex(),
+                            .MaterialIndex = material->GetMaterialIndex(),
+                            .Flags =
+                                (static_cast<u32>(settings.AlphaMode) &
+                                 kMaterialFlagAlphaModeMask) |
+                                (settings.DoubleSided ? kMaterialFlagDoubleSided
+                                                      : 0u),
+                            ._pad = 0,
                         });
 
                         // Collect emissive geometry in world space for
                         // next-event estimation in the GI probe ray tracer.
-                        const MaterialSettings &settings =
-                            material->GetMaterialSettings();
                         const vec3 emission = glm::max(
                             settings.EmissiveColor * settings.EmissiveFactor,
                             vec3(0.0f));
@@ -174,6 +257,7 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
 
     if (newInstances.empty()) {
         mInstances.clear();
+        mInstanceInfos.clear();
         if (mTopLevelAccelerationStructure || hasUnusedBlas) {
             if (Application::Get()) {
                 Application::Get()->WaitGpuIdle();
@@ -185,19 +269,56 @@ void RayTracing::Update(const std::shared_ptr<CommandBuffer> &commandBuffer,
         return;
     }
 
-    b8 changed =
-        (prevCount != newInstances.size()) || !mTopLevelAccelerationStructure;
+    b8 changed = (prevCount != newInstances.size()) ||
+                 !mTopLevelAccelerationStructure ||
+                 (mInstanceInfos.size() != newInstanceInfos.size());
     if (!changed) {
         for (size_t i = 0; i < newInstances.size(); ++i) {
             const auto &a = mInstances[i];
             const auto &b = newInstances[i];
+            const auto &ia = mInstanceInfos[i];
+            const auto &ib = newInstanceInfos[i];
             if (a.Blas != b.Blas ||
                 a.InstanceCustomIndex != b.InstanceCustomIndex ||
                 a.Mask != b.Mask || a.Flags != b.Flags ||
-                a.Transform != b.Transform) {
+                a.Transform != b.Transform || ia.MeshIndex != ib.MeshIndex ||
+                ia.MaterialIndex != ib.MaterialIndex || ia.Flags != ib.Flags) {
                 changed = true;
                 break;
             }
+        }
+    }
+
+    if (changed) {
+        mInstanceInfos = std::move(newInstanceInfos);
+        for (u8 &d : mInstanceInfoDirty) {
+            d = 1;
+        }
+    }
+
+    EnsureInstanceInfoBuffers(frameCount,
+                              static_cast<u32>(mInstanceInfos.size()));
+    const u32 slot = frameIndex % static_cast<u32>(mInstanceInfoBuffers.size());
+    if (!mInstanceInfos.empty()) {
+        if (mInstanceInfos.size() > mInstanceInfoBuffers[slot]->GetCapacity()) {
+            u32 newCap =
+                std::max(mInstanceInfoBuffers[slot]->GetCapacity(), 16u);
+            while (newCap < mInstanceInfos.size()) {
+                newCap *= 2;
+            }
+            mInstanceInfoBuffers[slot] =
+                std::unique_ptr<StorageBuffer<RtInstanceInfo>>(
+                    StorageBuffer<RtInstanceInfo>::Create(
+                        newCap, nullptr,
+                        "RtInstanceInfo_" + std::to_string(slot)));
+            mInstanceInfoGenerations[slot]++;
+            mInstanceInfoDirty[slot] = 1;
+        }
+        if (mInstanceInfoDirty[slot]) {
+            mInstanceInfoBuffers[slot]->Update(
+                mInstanceInfos.data(), 0,
+                static_cast<u32>(mInstanceInfos.size()));
+            mInstanceInfoDirty[slot] = 0;
         }
     }
 

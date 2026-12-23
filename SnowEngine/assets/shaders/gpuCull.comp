@@ -59,6 +59,7 @@ layout(set = 0, binding = 4) uniform GpuCullCamera {
     uint EntityCount;
     uint HzbMipCount;
     uint EnableOcclusion;
+    uint FlagsMask;
 } uCamera;
 
 layout(set = 0, binding = 5) uniform sampler2D uHzb;
@@ -148,6 +149,10 @@ void main() {
     }
 
     GpuEntity entity = Entities[entityIndex];
+
+    if (uCamera.FlagsMask != 0u && (entity.Flags & uCamera.FlagsMask) == 0u) {
+        return;
+    }
 
     // Conservative world-space bounding sphere: scale by the longest model
     // column so non-uniform transforms never under-cull.

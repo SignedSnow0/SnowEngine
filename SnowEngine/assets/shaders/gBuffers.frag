@@ -1,18 +1,7 @@
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
 
-struct Material {
-    vec3 Color;
-    float MetallicFactor;
-    vec3 EmissiveColor;
-    float RoughnessFactor;
-    float EmissiveFactor;
-    uint AlbedoTexIndex;
-    uint NormalTexIndex;
-    uint MetallicRoughnessTexIndex;
-    uint AmbientOcclusionTexIndex;
-    uint EmissionTexIndex;
-};
+#include "material.glsl"
 
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
@@ -51,10 +40,20 @@ vec2 EncodeOctNormal(vec3 n) {
 void main() {
     Material material = materials[inMaterialIndex];
 
-    vec3 albedo = material.Color * texture(uTextures[nonuniformEXT(material.AlbedoTexIndex)], inUV).rgb;
+    vec4 albedoSample = texture(uTextures[nonuniformEXT(material.AlbedoTexIndex)], inUV);
+    uint alphaMode = material.Flags & MATERIAL_FLAG_ALPHA_MODE_MASK;
+    if (alphaMode == MATERIAL_ALPHA_MODE_MASK &&
+        albedoSample.a * material.Opacity < material.AlphaCutoff) {
+        discard;
+    }
+
+    vec3 albedo = material.Color * albedoSample.rgb;
 
     vec3 normalMap = texture(uTextures[nonuniformEXT(material.NormalTexIndex)], inUV).rgb * 2.0 - 1.0;
     vec3 geomNormal = normalize(inNormal);
+    if (!gl_FrontFacing) {
+        geomNormal = -geomNormal;
+    }
     float tangentLen = length(inTangent);
     float bitangentLen = length(inBitangent);
     vec3 normal = geomNormal;

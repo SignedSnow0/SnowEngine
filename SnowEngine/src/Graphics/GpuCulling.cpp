@@ -67,7 +67,8 @@ void GpuCulling::Record(const std::shared_ptr<CommandBuffer> &commandBuffer,
                         const mat4 &view, const mat4 &proj,
                         const std::array<vec4, 6> &frustumPlanes,
                         GpuScene &gpuScene, u32 entityCount, Texture *hzb,
-                        uvec2 hzbExtent, u32 hzbMipCount, b8 occlusion) {
+                        uvec2 hzbExtent, u32 hzbMipCount, b8 occlusion,
+                        u32 flagsMask) {
     View &viewSlot = EnsureView(viewIndex);
 
     // Create the view's output buffers first so consumers can always bind
@@ -104,6 +105,7 @@ void GpuCulling::Record(const std::shared_ptr<CommandBuffer> &commandBuffer,
         .EntityCount = entityCount,
         .HzbMipCount = hzb ? hzbMipCount : 0u,
         .EnableOcclusion = (occlusion && hzb) ? 1u : 0u,
+        .FlagsMask = flagsMask,
     };
     viewSlot.cameraBuffers[frameIndex]->Update(&camera);
 

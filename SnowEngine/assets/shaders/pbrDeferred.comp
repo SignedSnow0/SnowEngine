@@ -91,6 +91,8 @@ layout(std430, set = 0, binding = 16) readonly buffer ClusterSpotIndices {
     uint spotLightIndices[];
 };
 
+layout(set = 0, binding = 17) uniform sampler2D uIndirectLight;
+
 const uint CLUSTER_X = 16u;
 const uint CLUSTER_Y = 9u;
 const uint CLUSTER_Z = 24u;
@@ -254,11 +256,11 @@ float filterPCF(vec4 sc, uint cascadeIndex, vec3 N, vec3 L, ivec2 pixelCoord) {
     float texDim = max(params.w, 1.0);
 
     // Bias derived in world units (cascade texel footprint) and converted to
-    // light-space depth. Hardware depth bias handles slope offset on D16_UNORM,
-    // so a lighter normal-angle bias avoids peter-panning.
+    // light-space depth. D32_SFLOAT precision allows tighter bias with less
+    // peter-panning.
     float texelWorld = params.y / texDim;
-    float worldBias = max(texelWorld * 1.0,
-                          texelWorld * 5.0 * (1.0 - max(dot(N, L), 0.0)));
+    float worldBias = max(texelWorld * 0.5,
+                          texelWorld * 3.0 * (1.0 - max(dot(N, L), 0.0)));
     float bias = worldBias / max(params.z, 1.0e-4);
 
     // 16-tap Vogel disk rotated per pixel with Interleaved Gradient Noise.
@@ -440,8 +442,14 @@ void main() {
         Lo += CalculateDirectLight(L, V, N, radiance, albedo, metallic, roughness, F0);
     }
 
-    vec3 ambient = albedo * (1.0 - metallic) * ao * 0.02;
-    vec3 finalColor = ambient + Lo + emissionLight;
+    vec3 indirectRaw = texture(uIndirectLight, uv).rgb;
+    if (any(isnan(indirectRaw)) || any(isinf(indirectRaw))) {
+        indirectRaw = vec3(0.0);
+    }
+    vec3 indirectDiffuse =
+        albedo * (1.0 - metallic) * ao * max(indirectRaw, vec3(0.0)) / PI;
+    vec3 ambient = albedo * (1.0 - metallic) * ao * 0.005;
+    vec3 finalColor = ambient + indirectDiffuse + Lo + emissionLight;
     if (any(isnan(finalColor)) || any(isinf(finalColor))) {
         finalColor = vec3(0.0);
     }

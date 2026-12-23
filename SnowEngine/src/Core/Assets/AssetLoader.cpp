@@ -357,10 +357,16 @@ PreparedMeshData ExtractAndOptimizeMeshCpu(const aiMesh *mesh) {
             vertex.Normal = {0.0f, 0.0f, 0.0f};
         }
         if (mesh->HasTangentsAndBitangents()) {
-            vertex.Tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
-                              mesh->mTangents[i].z};
+            const vec3 t{mesh->mTangents[i].x, mesh->mTangents[i].y,
+                         mesh->mTangents[i].z};
+            const vec3 b{mesh->mBitangents[i].x, mesh->mBitangents[i].y,
+                         mesh->mBitangents[i].z};
+            const f32 handedness =
+                (glm::dot(glm::cross(vertex.Normal, t), b) < 0.0f) ? -1.0f
+                                                                   : 1.0f;
+            vertex.Tangent = vec4(t, handedness);
         } else {
-            vertex.Tangent = {0.0f, 0.0f, 0.0f};
+            vertex.Tangent = vec4(0.0f, 0.0f, 0.0f, 1.0f);
         }
         if (mesh->HasTextureCoords(0)) {
             vertex.UV = {mesh->mTextureCoords[0][i].x,

@@ -218,7 +218,8 @@ public:
     ImageSampler *CreateImageSampler(AddressMode addressMode,
                                      FilterMode filterMode,
                                      BorderColor borderColor,
-                                     CompareOp compareOp) override;
+                                     CompareOp compareOp,
+                                     f32 maxAnisotropy = 1.0f) override;
     /**
      * @brief Creates an uninitialized Vulkan image.
      *

@@ -34,6 +34,7 @@ struct DrawInstance {
 
 struct MeshAddrs {
     uvec2 vertex;
+    uvec2 indices;
     uvec2 meshlets;
     uvec2 meshletVerts;
     uvec2 meshletTris;

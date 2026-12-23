@@ -17,6 +17,14 @@ vec3 SafeSample(vec2 uv) {
     return clamp(c, vec3(0.0), vec3(65000.0));
 }
 
+float Luminance(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+float KarisWeight(vec3 c) {
+    return 1.0 / (1.0 + Luminance(c));
+}
+
 vec3 Threshold(vec3 color) {
     float brightness = max(color.r, max(color.g, color.b));
     float threshold = pc.Threshold;
@@ -61,13 +69,28 @@ void main() {
     vec3 l = SafeSample(inUV - x * 0.5 + y * 0.5);
     vec3 m = SafeSample(inUV + x * 0.5 + y * 0.5);
 
-    vec3 downsample = e * 0.125;
-    downsample += (a + c + g + i) * 0.03125;
-    downsample += (b + d + f + h) * 0.0625;
-    downsample += (j + k + l + m) * 0.125;
-
+    vec3 downsample;
     if (pc.MipLevel == 0) {
+        vec3 g0 = (a + b + d + e) * 0.25;
+        vec3 g1 = (b + c + e + f) * 0.25;
+        vec3 g2 = (d + e + g + h) * 0.25;
+        vec3 g3 = (e + f + h + i) * 0.25;
+        vec3 g4 = (j + k + l + m) * 0.25;
+
+        float w0 = KarisWeight(g0) * 0.125;
+        float w1 = KarisWeight(g1) * 0.125;
+        float w2 = KarisWeight(g2) * 0.125;
+        float w3 = KarisWeight(g3) * 0.125;
+        float w4 = KarisWeight(g4) * 0.5;
+        float wSum = max(w0 + w1 + w2 + w3 + w4, 1e-5);
+
+        downsample = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / wSum;
         downsample = Threshold(downsample);
+    } else {
+        downsample = e * 0.125;
+        downsample += (a + c + g + i) * 0.03125;
+        downsample += (b + d + f + h) * 0.0625;
+        downsample += (j + k + l + m) * 0.125;
     }
 
     imageStore(uOutputImage, outputCoords, vec4(downsample, 1.0));

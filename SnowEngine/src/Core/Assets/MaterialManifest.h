@@ -30,6 +30,11 @@ struct MaterialSettingsOverride {
     std::optional<vec3> EmissiveColor;  ///< Emissive color override.
     std::optional<f32> RoughnessFactor; ///< Roughness factor override.
     std::optional<f32> EmissiveFactor;  ///< Emissive intensity override.
+    std::optional<SnowEngine::AlphaMode> AlphaMode; ///< Alpha mode override.
+    std::optional<f32> AlphaCutoff;     ///< Alpha cutoff override.
+    std::optional<f32> Opacity;         ///< Base opacity override.
+    std::optional<f32> IOR;             ///< Dielectric IOR override.
+    std::optional<b8> DoubleSided;      ///< Double-sided flag override.
 
     /**
      * @brief Checks whether no override fields are set.

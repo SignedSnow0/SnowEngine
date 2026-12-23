@@ -8,10 +8,23 @@
 #include "Core/Types.h"
 #include "Graphics/Mesh.h"
 #include "Graphics/Renderer/AccelerationStructure.h"
+#include "Graphics/Renderer/Buffers.hpp"
 
 namespace SnowEngine {
 class CommandBuffer;
 class Scene;
+
+/**
+ * @brief Per-TLAS-instance metadata indexed by gl_RayQueryInstanceId so ray
+ * queries can resolve mesh BDA vertex/index buffers and bindless textures.
+ */
+struct RtInstanceInfo {
+    u32 MeshIndex{0};
+    u32 MaterialIndex{0};
+    u32 Flags{0};
+    u32 _pad{0};
+};
+static_assert(sizeof(RtInstanceInfo) == 16);
 
 /// Maximum number of emissive triangles uploaded for direct light sampling.
 static constexpr u32 kMaxEmissiveTriangles = 65536;
@@ -83,6 +96,13 @@ public:
      *  created, recreated, or destroyed (prevents raw-pointer ABA hazards). */
     u64 GetTlasGeneration() const { return mTlasGeneration; }
 
+    /** Gets the per-frame RtInstanceInfo storage buffer indexed by TLAS
+     *  instance ID. */
+    StorageBuffer<RtInstanceInfo> *GetInstanceInfoBuffer(u32 frameIndex);
+    /** Generation counter bumped whenever `frameIndex`'s instance info buffer
+     *  is allocated or reallocated. */
+    u64 GetInstanceInfoGeneration(u32 frameIndex) const;
+
     /**
      * @brief Gets the world-space emissive triangles collected this frame.
      *
@@ -100,6 +120,8 @@ public:
     f32 GetEmissiveTotalWeight() const { return mEmissiveTotalWeight; }
 
 private:
+    void EnsureInstanceInfoBuffers(u32 frameCount, u32 requiredCount);
+
     std::shared_ptr<Scene> mScene;
 
     std::unordered_map<Asset<Mesh>,
@@ -108,6 +130,11 @@ private:
     std::unique_ptr<TopLevelAccelerationStructure>
         mTopLevelAccelerationStructure;
     std::vector<AccelerationStructureInstance> mInstances;
+    std::vector<RtInstanceInfo> mInstanceInfos;
+    std::vector<std::unique_ptr<StorageBuffer<RtInstanceInfo>>>
+        mInstanceInfoBuffers;
+    std::vector<u64> mInstanceInfoGenerations;
+    std::vector<u8> mInstanceInfoDirty;
     u64 mTlasGeneration{0};
 
     std::vector<EmissiveTriangle> mEmissiveTriangles;

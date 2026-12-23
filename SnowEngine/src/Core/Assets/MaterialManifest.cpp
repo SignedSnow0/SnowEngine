@@ -1,7 +1,9 @@
 #include "MaterialManifest.h"
 
 #include <algorithm>
+#include <assimp/GltfMaterial.h>
 #include <assimp/material.h>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 
@@ -28,6 +30,33 @@ b8 ReadVec3(const YAML::Node &node, vec3 &value) {
     return true;
 }
 
+const char *AlphaModeToString(AlphaMode mode) {
+    switch (mode) {
+    case AlphaMode::Mask:
+        return "mask";
+    case AlphaMode::Blend:
+        return "blend";
+    case AlphaMode::Opaque:
+    default:
+        return "opaque";
+    }
+}
+
+AlphaMode ParseAlphaMode(const std::string &str) {
+    std::string lower = str;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+    if (lower == "mask") {
+        return AlphaMode::Mask;
+    }
+    if (lower == "blend") {
+        return AlphaMode::Blend;
+    }
+    return AlphaMode::Opaque;
+}
+
 void EmitSettings(YAML::Emitter &out, const MaterialSettings &settings) {
     out << YAML::Key << "settings" << YAML::Value << YAML::BeginMap << YAML::Key
         << "color" << YAML::Value;
@@ -37,7 +66,12 @@ void EmitSettings(YAML::Emitter &out, const MaterialSettings &settings) {
     EmitVec3(out, settings.EmissiveColor);
     out << YAML::Key << "roughness" << YAML::Value << settings.RoughnessFactor
         << YAML::Key << "emissive_factor" << YAML::Value
-        << settings.EmissiveFactor << YAML::EndMap;
+        << settings.EmissiveFactor << YAML::Key << "alpha_mode" << YAML::Value
+        << AlphaModeToString(settings.AlphaMode) << YAML::Key << "alpha_cutoff"
+        << YAML::Value << settings.AlphaCutoff << YAML::Key << "opacity"
+        << YAML::Value << settings.Opacity << YAML::Key << "ior" << YAML::Value
+        << settings.IOR << YAML::Key << "double_sided" << YAML::Value
+        << static_cast<bool>(settings.DoubleSided) << YAML::EndMap;
 }
 
 void LoadSettings(const YAML::Node &node, MaterialSettings &settings) {
@@ -59,6 +93,22 @@ void LoadSettings(const YAML::Node &node, MaterialSettings &settings) {
     }
     if (node["emissive_factor"]) {
         settings.EmissiveFactor = node["emissive_factor"].as<f32>();
+    }
+    if (node["alpha_mode"]) {
+        settings.AlphaMode =
+            ParseAlphaMode(node["alpha_mode"].as<std::string>("opaque"));
+    }
+    if (node["alpha_cutoff"]) {
+        settings.AlphaCutoff = node["alpha_cutoff"].as<f32>();
+    }
+    if (node["opacity"]) {
+        settings.Opacity = node["opacity"].as<f32>();
+    }
+    if (node["ior"]) {
+        settings.IOR = node["ior"].as<f32>();
+    }
+    if (node["double_sided"]) {
+        settings.DoubleSided = node["double_sided"].as<bool>(false);
     }
 }
 
@@ -108,6 +158,22 @@ void LoadSettingsOverride(const YAML::Node &node,
     if (node["emissive_factor"]) {
         override.EmissiveFactor = node["emissive_factor"].as<f32>();
     }
+    if (node["alpha_mode"]) {
+        override.AlphaMode =
+            ParseAlphaMode(node["alpha_mode"].as<std::string>("opaque"));
+    }
+    if (node["alpha_cutoff"]) {
+        override.AlphaCutoff = node["alpha_cutoff"].as<f32>();
+    }
+    if (node["opacity"]) {
+        override.Opacity = node["opacity"].as<f32>();
+    }
+    if (node["ior"]) {
+        override.IOR = node["ior"].as<f32>();
+    }
+    if (node["double_sided"]) {
+        override.DoubleSided = node["double_sided"].as<bool>(false);
+    }
 }
 
 void EmitSettingsOverride(YAML::Emitter &out,
@@ -133,13 +199,32 @@ void EmitSettingsOverride(YAML::Emitter &out,
         out << YAML::Key << "emissive_factor" << YAML::Value
             << *override.EmissiveFactor;
     }
+    if (override.AlphaMode) {
+        out << YAML::Key << "alpha_mode" << YAML::Value
+            << AlphaModeToString(*override.AlphaMode);
+    }
+    if (override.AlphaCutoff) {
+        out << YAML::Key << "alpha_cutoff" << YAML::Value
+            << *override.AlphaCutoff;
+    }
+    if (override.Opacity) {
+        out << YAML::Key << "opacity" << YAML::Value << *override.Opacity;
+    }
+    if (override.IOR) {
+        out << YAML::Key << "ior" << YAML::Value << *override.IOR;
+    }
+    if (override.DoubleSided) {
+        out << YAML::Key << "double_sided" << YAML::Value
+            << static_cast<bool>(*override.DoubleSided);
+    }
     out << YAML::EndMap;
 }
 } // namespace
 
 b8 MaterialSettingsOverride::Empty() const {
     return !Color && !MetallicFactor && !EmissiveColor && !RoughnessFactor &&
-           !EmissiveFactor;
+           !EmissiveFactor && !AlphaMode && !AlphaCutoff && !Opacity && !IOR &&
+           !DoubleSided;
 }
 
 std::filesystem::path MaterialInstanceManifest::BasePath() const {
@@ -270,6 +355,21 @@ ApplyMaterialSettingsOverride(const MaterialSettings &base,
     if (override.EmissiveFactor) {
         settings.EmissiveFactor = *override.EmissiveFactor;
     }
+    if (override.AlphaMode) {
+        settings.AlphaMode = *override.AlphaMode;
+    }
+    if (override.AlphaCutoff) {
+        settings.AlphaCutoff = *override.AlphaCutoff;
+    }
+    if (override.Opacity) {
+        settings.Opacity = *override.Opacity;
+    }
+    if (override.IOR) {
+        settings.IOR = *override.IOR;
+    }
+    if (override.DoubleSided) {
+        settings.DoubleSided = *override.DoubleSided;
+    }
     return settings;
 }
 
@@ -299,6 +399,21 @@ MakeMaterialSettingsOverride(const MaterialSettings &base,
     if (differs(base.EmissiveFactor, settings.EmissiveFactor)) {
         override.EmissiveFactor = settings.EmissiveFactor;
     }
+    if (base.AlphaMode != settings.AlphaMode) {
+        override.AlphaMode = settings.AlphaMode;
+    }
+    if (differs(base.AlphaCutoff, settings.AlphaCutoff)) {
+        override.AlphaCutoff = settings.AlphaCutoff;
+    }
+    if (differs(base.Opacity, settings.Opacity)) {
+        override.Opacity = settings.Opacity;
+    }
+    if (differs(base.IOR, settings.IOR)) {
+        override.IOR = settings.IOR;
+    }
+    if (base.DoubleSided != settings.DoubleSided) {
+        override.DoubleSided = settings.DoubleSided;
+    }
     return override;
 }
 
@@ -315,10 +430,12 @@ b8 ReadAssimpMaterialSettings(const aiMaterial *material,
 
     if (material->Get(AI_MATKEY_COLOR_DIFFUSE, color4) == AI_SUCCESS) {
         settings.Color = {color4.r, color4.g, color4.b};
+        settings.Opacity = std::clamp(color4.a, 0.0f, 1.0f);
         found = true;
     }
     if (material->Get(AI_MATKEY_BASE_COLOR, color4) == AI_SUCCESS) {
         settings.Color = {color4.r, color4.g, color4.b};
+        settings.Opacity = std::clamp(color4.a, 0.0f, 1.0f);
         found = true;
     }
     if (material->Get(AI_MATKEY_COLOR_EMISSIVE, color3) == AI_SUCCESS) {
@@ -354,6 +471,45 @@ b8 ReadAssimpMaterialSettings(const aiMaterial *material,
                settings.EmissiveColor.g > 0.0f ||
                settings.EmissiveColor.b > 0.0f) {
         settings.EmissiveFactor = 1.0f;
+    }
+
+    aiString alphaModeStr;
+    if (material->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaModeStr) == AI_SUCCESS &&
+        alphaModeStr.length > 0) {
+        settings.AlphaMode = ParseAlphaMode(alphaModeStr.C_Str());
+        found = true;
+    } else if (material->Get(AI_MATKEY_OPACITY, value) == AI_SUCCESS) {
+        settings.Opacity = std::clamp(value, 0.0f, 1.0f);
+        if (settings.Opacity < 0.999f) {
+            settings.AlphaMode = AlphaMode::Blend;
+        }
+        found = true;
+    }
+
+    if (material->Get(AI_MATKEY_GLTF_ALPHACUTOFF, value) == AI_SUCCESS) {
+        settings.AlphaCutoff = std::clamp(value, 0.0f, 1.0f);
+        found = true;
+    }
+
+    if (material->Get(AI_MATKEY_REFRACTI, value) == AI_SUCCESS &&
+        value >= 1.0f) {
+        settings.IOR = std::clamp(value, 1.0f, 3.0f);
+        found = true;
+    }
+
+    i32 twoSided = 0;
+    if (material->Get(AI_MATKEY_TWOSIDED, twoSided) == AI_SUCCESS) {
+        settings.DoubleSided = (twoSided != 0);
+        found = true;
+    }
+
+    if (material->Get(AI_MATKEY_TRANSMISSION_FACTOR, value) == AI_SUCCESS &&
+        value > 1e-4f) {
+        if (settings.AlphaMode == AlphaMode::Opaque) {
+            settings.AlphaMode = AlphaMode::Blend;
+            settings.Opacity = std::clamp(1.0f - value, 0.08f, 1.0f);
+        }
+        found = true;
     }
 
     return found;

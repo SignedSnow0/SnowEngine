@@ -34,6 +34,7 @@ static_assert(sizeof(MeshDrawInstance) == 208);
  */
 struct MeshBufferAddresses {
     u64 Vertex{0};           ///< Vertex buffer address.
+    u64 Indices{0};          ///< Index buffer address.
     u64 Meshlets{0};         ///< Meshlet descriptor buffer address.
     u64 MeshletVertices{0};  ///< Meshlet vertex stream address.
     u64 MeshletTriangles{0}; ///< Meshlet triangle stream address.

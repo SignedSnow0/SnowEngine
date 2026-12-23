@@ -86,7 +86,7 @@ public:
      */
     VkImageSampler(std::shared_ptr<VkCore> vkCore, AddressMode addressMode,
                    FilterMode filterMode, BorderColor borderColor,
-                   CompareOp compareOp);
+                   CompareOp compareOp, f32 maxAnisotropy = 1.0f);
     /** @brief Destroys the Vulkan image sampler. */
     ~VkImageSampler() override;
 
@@ -99,7 +99,8 @@ public:
 
 private:
     void CreateSampler(VkSamplerAddressMode addressMode, VkFilter filterMode,
-                       VkBorderColor borderColor, VkCompareOp compareOp);
+                       VkBorderColor borderColor, VkCompareOp compareOp,
+                       f32 maxAnisotropy);
 
     std::shared_ptr<VkCore> mVkCore;
     VkSampler mSampler{VK_NULL_HANDLE};

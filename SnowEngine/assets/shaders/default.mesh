@@ -7,7 +7,7 @@
 struct Vertex {
     vec3 position;
     vec3 normal;
-    vec3 tangent;
+    vec4 tangent;
     vec2 uv;
 };
 
@@ -29,6 +29,7 @@ struct DrawInstance {
 
 struct MeshAddrs {
     uvec2 vertex;
+    uvec2 indices;
     uvec2 meshlets;
     uvec2 meshletVerts;
     uvec2 meshletTris;
@@ -126,7 +127,9 @@ void main() {
             T = normalize(cross(fallbackAxis, N));
         }
 
-        vec3 B = cross(N, T);
+        float handedness = (v.tangent.w < 0.0 ? -1.0 : 1.0) *
+                           (determinant(mat3(worldMatrix)) < 0.0 ? -1.0 : 1.0);
+        vec3 B = cross(N, T) * handedness;
 
         outTangent[i] = T;
         outBitangent[i] = B;
