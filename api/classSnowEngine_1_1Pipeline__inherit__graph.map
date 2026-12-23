@@ -1,0 +1,9 @@
+<map id="SnowEngine::Pipeline" name="SnowEngine::Pipeline">
+<area shape="rect" id="Node000001" title="Backend&#45;agnostic graphics pipeline." alt="" coords="97,5,258,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkPipeline.html" title="Vulkan implementation of the graphics Pipeline." alt="" coords="102,81,253,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="179,47,180,81,175,79,176,51"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1Vulkan_1_1VkComputePipeline.html" title="Vulkan implementation of ComputePipeline." alt="" coords="5,174,163,218"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="147,135,108,176,104,171,142,137"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1Vulkan_1_1VkRayTracingPipeline.html" title="Vulkan implementation of RayTracingPipeline." alt="" coords="187,174,357,218"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="212,134,252,174,247,173,210,139"/>
+</map>

@@ -1,0 +1,34 @@
+<map id="SnowEngine::RgPass" name="SnowEngine::RgPass">
+<area shape="rect" id="Node000001" title="Represents a pass in the graph." alt="" coords="1676,158,1830,186"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1PassHandle.html" title="Opaque handle to a pass registered in the graph." alt="" coords="1012,63,1196,91"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="1174,57,1271,39,1393,28,1459,29,1525,35,1591,48,1653,69,1683,87,1709,111,1745,158,1740,156,1705,114,1680,92,1651,74,1589,53,1525,40,1459,34,1394,33,1272,44,1175,62"/>
+<area shape="rect" id="Node000016" title=" " alt="" coords="1328,89,1512,134"/>
+<area shape="poly" id="edge16_Node000016_Node000002" title=" " alt="" coords="1211,86,1330,101,1324,102,1211,91"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="1377,158,1463,186"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="1479,169,1679,172,1673,172,1479,174"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="1035,149,1173,194"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="1189,169,1379,171,1374,172,1189,174"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="1328,209,1512,254"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="1527,219,1651,199,1707,187,1713,186,1653,205,1527,224"/>
+<area shape="rect" id="Node000006" href="$structSnowEngine_1_1ResourceAccess.html" title="A texture access declared by a pass." alt="" coords="997,218,1211,246"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="1226,229,1330,232,1325,232,1226,234"/>
+<area shape="rect" id="Node000007" href="$structSnowEngine_1_1ResourceHandle.html" title="Opaque handle to a texture resource registered in the graph." alt="" coords="644,159,858,187"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="873,184,974,200,1047,217,1042,217,973,205,873,190"/>
+<area shape="rect" id="Node000008" href="$structSnowEngine_1_1AttachmentInfo.html" title="Describes how a pass uses a texture attachment." alt="" coords="646,215,855,243"/>
+<area shape="poly" id="edge7_Node000006_Node000008" title=" " alt="" coords="870,227,999,231,994,231,871,233"/>
+<area shape="rect" id="Node000009" href="$unionSnowEngine_1_1ClearValue.html" title="Clear value for a render attachment or image clear." alt="" coords="368,215,546,243"/>
+<area shape="poly" id="edge8_Node000008_Node000009" title=" " alt="" coords="561,226,648,229,643,229,562,232"/>
+<area shape="rect" id="Node000010" href="$unionSnowEngine_1_1ClearColorValue.html" title="Clear value for color attachments and images." alt="" coords="12,185,224,212"/>
+<area shape="poly" id="edge9_Node000009_Node000010" title=" " alt="" coords="240,207,370,220,365,222,240,212"/>
+<area shape="rect" id="Node000011" href="$structSnowEngine_1_1ClearDepthStencilValue.html" title="Clear value for depth/stencil attachments." alt="" coords="5,236,231,281"/>
+<area shape="poly" id="edge10_Node000009_Node000011" title=" " alt="" coords="245,257,343,250,400,243,395,244,344,255,246,262"/>
+<area shape="rect" id="Node000012" href="$structSnowEngine_1_1SubresourceRange.html" title="Range of mip levels and array layers a pass accesses." alt="" coords="636,271,865,299"/>
+<area shape="poly" id="edge11_Node000006_Node000012" title=" " alt="" coords="880,271,973,258,1042,246,1048,246,974,263,881,276"/>
+<area shape="rect" id="Node000013" title=" " alt="" coords="1328,281,1512,326"/>
+<area shape="poly" id="edge12_Node000001_Node000013" title=" " alt="" coords="1527,287,1589,272,1651,249,1700,217,1736,187,1741,185,1703,221,1653,254,1591,277,1528,293"/>
+<area shape="rect" id="Node000014" href="$structSnowEngine_1_1BufferAccess.html" title="A buffer access declared by a pass." alt="" coords="1008,306,1200,334"/>
+<area shape="poly" id="edge13_Node000013_Node000014" title=" " alt="" coords="1215,311,1325,308,1330,308,1216,317"/>
+<area shape="rect" id="Node000015" href="$structSnowEngine_1_1BufferHandle.html" title="Opaque handle to a buffer resource registered in the graph." alt="" coords="654,327,847,355"/>
+<area shape="poly" id="edge14_Node000014_Node000015" title=" " alt="" coords="862,341,973,337,1017,334,1022,334,974,342,862,346"/>
+<area shape="poly" id="edge15_Node000001_Node000016" title=" " alt="" coords="1527,120,1653,140,1711,157,1705,157,1651,145,1527,125"/>
+</map>

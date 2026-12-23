@@ -1,0 +1,5 @@
+<map id="SnowEngine::ICamera" name="SnowEngine::ICamera">
+<area shape="rect" id="Node000001" title="Interface for a camera used for rendering and culling." alt="" coords="37,5,200,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Api_1_1EditorCamera.html" title="Interactive spherical&#45;orbit editor camera driven by the C ABI." alt="" coords="5,81,232,109"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="120,47,121,82,116,79,117,51"/>
+</map>

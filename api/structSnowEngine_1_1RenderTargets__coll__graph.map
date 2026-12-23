@@ -1,0 +1,16 @@
+<map id="SnowEngine::RenderTargets" name="SnowEngine::RenderTargets">
+<area shape="rect" id="Node000001" title="Set of color, depth, and stencil targets for a rendering scope." alt="" coords="45,467,246,495"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="240,348,424,393"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="284,401,169,469,167,464,279,401"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1RenderImage.html" title="A single render attachment bound during a rendering scope." alt="" coords="48,246,243,274"/>
+<area shape="poly" id="edge7_Node000001_Node000003" title=" " alt="" coords="143,286,139,347,139,394,146,467,141,466,133,394,133,347,140,291"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="181,279,297,346,292,348,180,284"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1Image.html" title="Backend&#45;agnostic GPU image, possibly bound into an ImageHeap for aliased transient allocations." alt="" coords="5,123,155,151"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="86,163,98,193,112,221,132,245,127,246,107,223,93,195,86,168"/>
+<area shape="rect" id="Node000005" href="$unionSnowEngine_1_1ClearValue.html" title="Clear value for a render attachment or image clear." alt="" coords="179,123,357,151"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="256,162,238,195,212,224,177,247,173,244,209,220,233,192,253,166"/>
+<area shape="rect" id="Node000006" href="$unionSnowEngine_1_1ClearColorValue.html" title="Clear value for color attachments and images." alt="" coords="40,14,253,42"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="173,49,256,121,250,123,173,55"/>
+<area shape="rect" id="Node000007" href="$structSnowEngine_1_1ClearDepthStencilValue.html" title="Clear value for depth/stencil attachments." alt="" coords="277,5,502,50"/>
+<area shape="poly" id="edge6_Node000005_Node000007" title=" " alt="" coords="352,62,285,124,281,121,356,58"/>
+</map>

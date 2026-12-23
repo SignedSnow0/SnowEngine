@@ -1,0 +1,5 @@
+<map id="SnowEngine::SpotLightComponent" name="SnowEngine::SpotLightComponent">
+<area shape="rect" id="Node000001" title="Spot light component for an entity, used for rendering and lighting calculations." alt="" coords="5,106,250,134"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1SpotLight.html" title="Spot light parameters (position, direction, color, cone angles, radius, intensity,..." alt="" coords="43,5,212,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="130,47,130,106,125,104,125,50"/>
+</map>

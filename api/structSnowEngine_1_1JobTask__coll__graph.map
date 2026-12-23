@@ -1,0 +1,16 @@
+<map id="SnowEngine::JobTask" name="SnowEngine::JobTask">
+<area shape="rect" id="Node000001" title="Node in the job dependency DAG (pooled internally by JobSystem)." alt="" coords="347,121,504,148"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="638,112,822,157"/>
+<area shape="poly" id="edge4_Node000004_Node000001" title=" " alt="" coords="519,132,641,134,635,135,520,137"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="22,9,166,36"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="181,24,252,36,324,57,374,87,412,121,407,120,371,91,322,62,251,41,182,30"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="48,65,140,92"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="154,81,235,91,323,105,377,120,372,120,322,110,234,96,155,87"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="620,160,614,163,571,167,528,163,472,152,472,146,528,158,571,162,614,158,625,159"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="24,121,164,148"/>
+<area shape="poly" id="edge5_Node000001_Node000005" title=" " alt="" coords="179,132,348,133,344,136,180,137"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="20,177,168,204"/>
+<area shape="poly" id="edge6_Node000001_Node000006" title=" " alt="" coords="183,182,252,174,322,162,385,148,379,150,323,167,252,179,184,187"/>
+<area shape="rect" id="Node000007" href="$classSnowEngine_1_1JobSystem.html" title="Work&#45;stealing DAG job scheduler for SnowEngine." alt="" coords="5,233,183,260"/>
+<area shape="poly" id="edge7_Node000001_Node000007" title=" " alt="" coords="198,239,260,228,322,209,347,196,371,179,408,150,413,147,375,183,350,200,324,214,261,234,198,244"/>
+</map>

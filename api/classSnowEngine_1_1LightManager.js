@@ -1,0 +1,25 @@
+var classSnowEngine_1_1LightManager =
+[
+    [ "LightManager", "classSnowEngine_1_1LightManager.html#adec8aa8329c93001e4e96c9f97df0094", null ],
+    [ "~LightManager", "classSnowEngine_1_1LightManager.html#ab98e3aaa3f2d236ea0411ad038448023", null ],
+    [ "AddDirectionalLight", "classSnowEngine_1_1LightManager.html#aefeee54a633fa4ba371b113d594067ae", null ],
+    [ "AddPointLight", "classSnowEngine_1_1LightManager.html#a88a49a6f587b54a8010f2cfd7b656d27", null ],
+    [ "AddSpotLight", "classSnowEngine_1_1LightManager.html#a208f6b9c592023bb7f7923deb6342f65", null ],
+    [ "BindToDescriptorSet", "classSnowEngine_1_1LightManager.html#aed15147d69286ed95f64ba816937d626", null ],
+    [ "ChangeScene", "classSnowEngine_1_1LightManager.html#abeb86ce399fb55c6e186bd505a8a97b1", null ],
+    [ "GetDirectionalLightCount", "classSnowEngine_1_1LightManager.html#a15e626c03ad9d491fac0592e60551bd9", null ],
+    [ "GetGeneration", "classSnowEngine_1_1LightManager.html#aec53364018f0dd407c2281169d210208", null ],
+    [ "GetPointLightCount", "classSnowEngine_1_1LightManager.html#a1329db151f844d49369af514a7489fc3", null ],
+    [ "GetSpotLightCount", "classSnowEngine_1_1LightManager.html#a1ee2c1091db88021c5f871b2a1d5c7fa", null ],
+    [ "RemoveDirectionalLight", "classSnowEngine_1_1LightManager.html#a75d2754395a958a79df612522196279d", null ],
+    [ "RemovePointLight", "classSnowEngine_1_1LightManager.html#a8126dbec2b41519e62caf963cb51a09f", null ],
+    [ "RemoveSpotLight", "classSnowEngine_1_1LightManager.html#a642baa42d1f22713e646b3df49c73753", null ],
+    [ "SetExternalDirectionalLight", "classSnowEngine_1_1LightManager.html#a3312f8bf555642eafa1dd2cde2b79389", null ],
+    [ "SyncFrame", "classSnowEngine_1_1LightManager.html#ae7759f619b3a0b5dd1bc4c0b58c23e7c", null ],
+    [ "SyncWorldTransforms", "classSnowEngine_1_1LightManager.html#a0d33fc7fc64a3d6617ac4ceb65ebf8a7", null ],
+    [ "UpdateDirectionalLight", "classSnowEngine_1_1LightManager.html#ac70e9f514ae43c6f9a166abe06626355", null ],
+    [ "UpdatePointLight", "classSnowEngine_1_1LightManager.html#a71aeaed9ddf85815d19612f8b0a934be", null ],
+    [ "UpdateSpotLight", "classSnowEngine_1_1LightManager.html#af1aa64b9e018f3462c5378910907ab10", null ],
+    [ "InitialLightCapacity", "classSnowEngine_1_1LightManager.html#ad17d6af762065b69d9060037c47b3546", null ],
+    [ "LightPoolBlockSize", "classSnowEngine_1_1LightManager.html#ab4cd195cca0b070d0abffb7c22cf4388", null ]
+];

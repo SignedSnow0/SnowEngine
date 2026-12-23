@@ -1,0 +1,11 @@
+<map id="SnowEngine::FragmentInfo" name="SnowEngine::FragmentInfo">
+<area shape="rect" id="Node000001" title="Fragment stage interface information." alt="" coords="17,418,213,446"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="23,301,207,345"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="117,359,118,419,112,417,113,362"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1RenderTargetInfo.html" title="Output render target declared by a fragment shader." alt="" coords="5,200,225,228"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="116,241,118,301,112,299,114,246"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="72,99,158,127"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="116,140,118,200,112,199,114,145"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="46,5,184,50"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="115,63,118,99,112,99,115,68"/>
+</map>

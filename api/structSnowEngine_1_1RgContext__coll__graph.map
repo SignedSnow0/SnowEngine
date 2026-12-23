@@ -1,0 +1,7 @@
+<map id="SnowEngine::RgContext" name="SnowEngine::RgContext">
+<area shape="rect" id="Node000001" title="Represents the context of a graph execution." alt="" coords="119,106,296,134"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1RenderGraph.html" title="Represents a render graph." alt="" coords="5,5,199,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="128,41,196,105,191,106,126,46"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1PassHandle.html" title="Opaque handle to a pass registered in the graph." alt="" coords="222,5,406,33"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="291,43,223,108,220,103,286,44"/>
+</map>

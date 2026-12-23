@@ -1,0 +1,5 @@
+<map id="Graphical Class Hierarchy" name="Graphical Class Hierarchy">
+<area shape="rect" id="Node000000" href="$classSnowEngine_1_1ImageSampler.html" title="Backend&#45;agnostic GPU image sampler." alt="" coords="5,14,209,42"/>
+<area shape="rect" id="Node000001" href="$classSnowEngine_1_1Vulkan_1_1VkImageSampler.html" title="Vulkan implementation of ImageSampler." alt="" coords="257,5,408,50"/>
+<area shape="poly" id="edge14_Node000000_Node000001" title=" " alt="" coords="224,25,259,28,254,28,225,30"/>
+</map>

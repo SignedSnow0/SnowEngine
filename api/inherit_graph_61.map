@@ -1,0 +1,23 @@
+<map id="Graphical Class Hierarchy" name="Graphical Class Hierarchy">
+<area shape="rect" id="Node000000" href="$classSnowEngine_1_1IndexBuffer.html" title="Backend&#45;agnostic GPU index buffer." alt="" coords="28,14,212,42"/>
+<area shape="rect" id="Node000001" href="$classSnowEngine_1_1Vulkan_1_1VkIndexBuffer.html" title="Vulkan index buffer implementation." alt="" coords="283,5,434,50"/>
+<area shape="poly" id="edge15_Node000000_Node000001" title=" " alt="" coords="226,25,285,26,280,29,228,30"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1IndirectBufferImpl.html" title="Backend implementation of an indirect command buffer." alt="" coords="7,66,233,94"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1Vulkan_1_1VkIndirectBuffer.html" title="Vulkan implementation of IndirectBufferImpl." alt="" coords="283,75,434,119"/>
+<area shape="poly" id="edge16_Node000004_Node000003" title=" " alt="" coords="248,86,285,90,280,93,249,92"/>
+<area shape="rect" id="Node000006" href="$classSnowEngine_1_1StorageBufferImpl.html" title="Backend implementation of a raw storage buffer." alt="" coords="7,186,233,214"/>
+<area shape="rect" id="Node000005" href="$classSnowEngine_1_1Vulkan_1_1VkStorageBuffer.html" title="Vulkan implementation of StorageBufferImpl." alt="" coords="283,144,434,189"/>
+<area shape="poly" id="edge17_Node000006_Node000005" title=" " alt="" coords="238,181,285,176,280,178,239,186"/>
+<area shape="rect" id="Node000008" href="$classSnowEngine_1_1UniformBufferImpl.html" title="Backend implementation of a uniform buffer." alt="" coords="5,238,235,266"/>
+<area shape="rect" id="Node000007" href="$classSnowEngine_1_1Vulkan_1_1VkUniformBuffer.html" title="Vulkan implementation of UniformBufferImpl." alt="" coords="283,213,434,258"/>
+<area shape="poly" id="edge18_Node000008_Node000007" title=" " alt="" coords="250,240,285,240,280,241,250,246"/>
+<area shape="rect" id="Node000010" href="$classSnowEngine_1_1VertexBuffer.html" title="Backend&#45;agnostic GPU vertex buffer." alt="" coords="25,291,215,319"/>
+<area shape="rect" id="Node000009" href="$classSnowEngine_1_1Vulkan_1_1VkVertexBuffer.html" title="Vulkan vertex buffer implementation." alt="" coords="283,283,434,327"/>
+<area shape="poly" id="edge19_Node000010_Node000009" title=" " alt="" coords="230,302,285,305,280,305,231,308"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkBuffer.html" title="Base Vulkan buffer wrapping a VkBuffer and VMA allocation." alt="" coords="44,117,196,162"/>
+<area shape="poly" id="edge20_Node000002_Node000001" title=" " alt="" coords="209,114,233,103,248,93,257,82,281,60,305,49,301,52,284,64,261,86,251,97,236,107,212,119"/>
+<area shape="poly" id="edge21_Node000002_Node000003" title=" " alt="" coords="210,121,284,109,280,112,212,126"/>
+<area shape="poly" id="edge22_Node000002_Node000005" title=" " alt="" coords="211,147,285,157,280,159,211,152"/>
+<area shape="poly" id="edge23_Node000002_Node000007" title=" " alt="" coords="210,162,236,172,284,199,309,213,304,213,281,203,234,177,210,167"/>
+<area shape="poly" id="edge24_Node000002_Node000009" title=" " alt="" coords="210,156,236,172,255,196,262,221,268,245,285,269,300,283,295,282,281,272,263,247,257,222,250,199,233,176,209,161"/>
+</map>

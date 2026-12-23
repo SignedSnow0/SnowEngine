@@ -1,0 +1,5 @@
+<map id="SnowEngine::GpuCullCameraData" name="SnowEngine::GpuCullCameraData">
+<area shape="rect" id="Node000001" title="Camera data for the GPU cull dispatch." alt="" coords="5,106,247,134"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="46,5,206,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="128,47,129,106,123,104,124,50"/>
+</map>

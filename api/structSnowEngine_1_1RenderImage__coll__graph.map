@@ -1,0 +1,11 @@
+<map id="SnowEngine::RenderImage" name="SnowEngine::RenderImage">
+<area shape="rect" id="Node000001" title="A single render attachment bound during a rendering scope." alt="" coords="48,246,243,274"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Image.html" title="Backend&#45;agnostic GPU image, possibly bound into an ImageHeap for aliased transient allocations." alt="" coords="5,123,155,151"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="87,163,98,193,112,221,133,246,127,245,107,223,93,195,85,168"/>
+<area shape="rect" id="Node000003" href="$unionSnowEngine_1_1ClearValue.html" title="Clear value for a render attachment or image clear." alt="" coords="179,123,357,151"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="257,163,238,195,212,224,176,248,174,243,209,220,233,192,252,166"/>
+<area shape="rect" id="Node000004" href="$unionSnowEngine_1_1ClearColorValue.html" title="Clear value for color attachments and images." alt="" coords="40,14,253,42"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="173,49,256,122,250,123,172,55"/>
+<area shape="rect" id="Node000005" href="$structSnowEngine_1_1ClearDepthStencilValue.html" title="Clear value for depth/stencil attachments." alt="" coords="277,5,502,50"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="356,59,285,124,281,120,352,62"/>
+</map>

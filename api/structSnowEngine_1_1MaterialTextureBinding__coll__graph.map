@@ -1,0 +1,7 @@
+<map id="SnowEngine::MaterialTextureBinding" name="SnowEngine::MaterialTextureBinding">
+<area shape="rect" id="Node000001" title="Links a material texture slot to a texture file." alt="" coords="5,222,216,267"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="67,99,154,127"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="113,141,113,223,108,221,108,144"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="41,5,180,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="111,63,113,99,108,98,110,68"/>
+</map>

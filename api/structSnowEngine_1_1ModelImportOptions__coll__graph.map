@@ -1,0 +1,7 @@
+<map id="SnowEngine::ModelImportOptions" name="SnowEngine::ModelImportOptions">
+<area shape="rect" id="Node000001" title="Options controlling how a source model is imported." alt="" coords="5,200,247,228"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="83,99,169,127"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="128,141,129,200,123,198,124,144"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="57,5,195,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="127,63,129,100,123,98,125,68"/>
+</map>

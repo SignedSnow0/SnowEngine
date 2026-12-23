@@ -1,0 +1,14 @@
+<map id="SnowEngine::ModelManifest" name="SnowEngine::ModelManifest">
+<area shape="rect" id="Node000001" title="Serialized description of a model asset and its material bindings." alt="" coords="1130,104,1335,132"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="193,85,279,113"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="279,77,303,70,333,66,356,66,409,70,711,73,1013,81,1060,81,1106,85,1185,104,1180,103,1106,90,1060,86,1013,86,711,78,409,75,356,72,333,71,304,75,281,82"/>
+<area shape="rect" id="Node000006" href="$structSnowEngine_1_1ModelMaterialBinding.html" title="One material slot in the source model." alt="" coords="433,106,636,151"/>
+<area shape="poly" id="edge6_Node000006_Node000002" title=" " alt="" coords="266,120,304,140,336,147,368,149,436,149,430,150,368,155,335,152,302,145,265,125"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,77,144,122"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="159,97,195,98,190,100,160,102"/>
+<area shape="rect" id="Node000004" href="$structSnowEngine_1_1ModelImportSettings.html" title="Options applied when importing a source model." alt="" coords="769,164,1013,192"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="1026,159,1105,146,1174,133,1179,132,1107,151,1027,164"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="797,96,984,140"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="1000,115,1132,118,1127,118,1000,121"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="651,122,799,120,794,121,651,128"/>
+</map>

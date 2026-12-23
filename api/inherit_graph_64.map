@@ -1,0 +1,9 @@
+<map id="Graphical Class Hierarchy" name="Graphical Class Hierarchy">
+<area shape="rect" id="Node000000" href="$classSnowEngine_1_1ISystem.html" title="Modular subsystem interface for Rendering, Transform Propagation, Physics, Audio, Animation,..." alt="" coords="5,57,167,85"/>
+<area shape="rect" id="Node000001" href="$classSnowEngine_1_1Graphics.html" title="Rendering system that owns the render graph, GPU scene, culling, shadows, global illumination,..." alt="" coords="258,5,423,33"/>
+<area shape="poly" id="edge26_Node000000_Node000001" title=" " alt="" coords="171,51,271,32,267,35,173,56"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1ILayer.html" title="Legacy compatibility base class adapting old OnUpdate(dt)/OnRender(dt) layers to the phase&#45;driven ISy..." alt="" coords="266,57,414,85"/>
+<area shape="poly" id="edge27_Node000000_Node000002" title=" " alt="" coords="182,69,268,70,263,72,183,74"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1TransformPropagationSystem.html" title="Propagates local TransformComponent hierarchies into WorldTransformComponent once per frame in Update..." alt="" coords="215,109,466,154"/>
+<area shape="poly" id="edge28_Node000000_Node000003" title=" " alt="" coords="163,86,245,107,240,109,162,92"/>
+</map>

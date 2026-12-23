@@ -1,0 +1,28 @@
+var classSnowEngine_1_1MeshManager =
+[
+    [ "EnsureAddressBuffer", "classSnowEngine_1_1MeshManager.html#a4037b0bb164b9bebbbf8f71f8d3e4a2d", null ],
+    [ "EnsureIndirectCapacity", "classSnowEngine_1_1MeshManager.html#a1fff0da25a46ace8e38a27fbed1e06f0", null ],
+    [ "Get", "classSnowEngine_1_1MeshManager.html#a9da39f8386bce3b1fc02d6dca9003b5f", null ],
+    [ "GetAddressBuffer", "classSnowEngine_1_1MeshManager.html#a70533e4b20c50930795989685b9cd09e", null ],
+    [ "GetFramePool", "classSnowEngine_1_1MeshManager.html#a7decd2c6d9dff9a90fc837db7f7b39b4", null ],
+    [ "GetGeometryPool", "classSnowEngine_1_1MeshManager.html#a2e851604221843fdb4a321e92d54239e", null ],
+    [ "GetIndexCount", "classSnowEngine_1_1MeshManager.html#aeeb1ebafa09dd5b4e6ab79543507e3b5", null ],
+    [ "GetIndexDeviceAddress", "classSnowEngine_1_1MeshManager.html#a789bdc024066de3150969ec03b7db474", null ],
+    [ "GetIndirectBuffer", "classSnowEngine_1_1MeshManager.html#acf443eaa94f9040db303dc12e23c79fd", null ],
+    [ "GetInstanceBuffer", "classSnowEngine_1_1MeshManager.html#a6b4438191b0fbe46d7fba99235638361", null ],
+    [ "GetMeshAllocation", "classSnowEngine_1_1MeshManager.html#a0e42911a6080f09c323fa2175e948fe1", null ],
+    [ "GetMeshletCount", "classSnowEngine_1_1MeshManager.html#aa27da719076af6fc07d9c709eae45451", null ],
+    [ "GetMeshletVertexCount", "classSnowEngine_1_1MeshManager.html#af6395013799b1df26625639e67d815b3", null ],
+    [ "GetRegisteredMeshCount", "classSnowEngine_1_1MeshManager.html#a21b62ebe2e64d1d71d79c4ff725df310", null ],
+    [ "GetVertexCount", "classSnowEngine_1_1MeshManager.html#afa86f89ae81d0171f56d2dd28ba866b3", null ],
+    [ "GetVertexDeviceAddress", "classSnowEngine_1_1MeshManager.html#a3287f9e01188761fb296dd73df973e84", null ],
+    [ "IsAlive", "classSnowEngine_1_1MeshManager.html#ab659132f301008d23bfc900f62df7180", null ],
+    [ "RegisterMesh", "classSnowEngine_1_1MeshManager.html#a4298101f7c786412f6f07e11889efcb2", null ],
+    [ "Shutdown", "classSnowEngine_1_1MeshManager.html#a8277e4c98cb4bf22afc5364112e02715", null ],
+    [ "SyncFrame", "classSnowEngine_1_1MeshManager.html#a6090d2b9d8168f217a267432ff4037b6", null ],
+    [ "UnregisterMesh", "classSnowEngine_1_1MeshManager.html#ace7956d43e7dddb5612bddd6bf3d3246", null ],
+    [ "FramePoolBlockSize", "classSnowEngine_1_1MeshManager.html#a428e26bfba707be86bfcf8567da51fde", null ],
+    [ "GeometryMegaBufferSize", "classSnowEngine_1_1MeshManager.html#a7013266f5c936b2a7e7bdc1fa7d802d5", null ],
+    [ "GeometryPoolBlockSize", "classSnowEngine_1_1MeshManager.html#ac623d2d9c3e9a9a5d31dd775d2a2329c", null ],
+    [ "InitialMeshCapacity", "classSnowEngine_1_1MeshManager.html#ad9423e47352052b0442d9a0fca225b54", null ]
+];

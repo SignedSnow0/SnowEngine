@@ -1,0 +1,9 @@
+<map id="SnowEngine::DrawData" name="SnowEngine::DrawData">
+<area shape="rect" id="Node000001" title=" " alt="" coords="298,83,471,111"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Asset.html" title=" " alt="" coords="6,5,186,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="201,47,274,64,336,82,331,83,273,69,201,52"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1Asset.html" title=" " alt="" coords="5,75,187,119"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="202,94,300,96,295,98,203,100"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1Asset.html" title=" " alt="" coords="15,144,177,189"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="192,144,273,125,330,112,336,111,274,130,193,149"/>
+</map>

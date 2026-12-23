@@ -1,0 +1,5 @@
+<map id="SnowEngine::Vulkan::VkImage" name="SnowEngine::Vulkan::VkImage">
+<area shape="rect" id="Node000001" title="Vulkan implementation of Image, either owning its allocation or bound into an aliased VkImageHeap for..." alt="" coords="5,81,157,126"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Image.html" title="Backend&#45;agnostic GPU image, possibly bound into an ImageHeap for aliased transient allocations." alt="" coords="6,5,156,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="83,47,84,81,78,80,79,51"/>
+</map>

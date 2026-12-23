@@ -1,0 +1,7 @@
+<map id="SnowEngine::ModelMaterialBinding" name="SnowEngine::ModelMaterialBinding">
+<area shape="rect" id="Node000001" title="One material slot in the source model." alt="" coords="5,245,208,289"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="63,99,150,127"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="109,141,109,245,104,244,104,144"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="37,5,176,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="107,63,109,99,104,98,106,68"/>
+</map>

@@ -1,0 +1,7 @@
+<map id="SnowEngine::Vulkan::VkIndexBuffer" name="SnowEngine::Vulkan::VkIndexBuffer">
+<area shape="rect" id="Node000001" title="Vulkan index buffer implementation." alt="" coords="101,98,253,143"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkBuffer.html" title="Base Vulkan buffer wrapping a VkBuffer and VMA allocation." alt="" coords="5,5,157,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="116,58,157,97,152,98,114,63"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1IndexBuffer.html" title="Backend&#45;agnostic GPU index buffer." alt="" coords="181,14,365,42"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="251,51,201,100,199,95,246,53"/>
+</map>

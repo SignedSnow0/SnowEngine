@@ -1,0 +1,5 @@
+<map id="Graphical Class Hierarchy" name="Graphical Class Hierarchy">
+<area shape="rect" id="Node000000" href="$classSnowEngine_1_1TopLevelAccelerationStructure.html" title="Backend&#45;agnostic top&#45;level acceleration structure holding scene instances." alt="" coords="5,5,252,50"/>
+<area shape="rect" id="Node000001" href="$classSnowEngine_1_1Vulkan_1_1VkTopLevelAccelerationStructure.html" title="Vulkan implementation of TopLevelAccelerationStructure." alt="" coords="300,5,543,50"/>
+<area shape="poly" id="edge30_Node000000_Node000001" title=" " alt="" coords="267,25,302,28,297,28,267,30"/>
+</map>

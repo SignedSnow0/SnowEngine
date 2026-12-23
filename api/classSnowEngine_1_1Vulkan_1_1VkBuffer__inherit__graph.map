@@ -1,0 +1,13 @@
+<map id="SnowEngine::Vulkan::VkBuffer" name="SnowEngine::Vulkan::VkBuffer">
+<area shape="rect" id="Node000001" title="Base Vulkan buffer wrapping a VkBuffer and VMA allocation." alt="" coords="5,144,157,189"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkIndexBuffer.html" title="Vulkan index buffer implementation." alt="" coords="205,5,356,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="114,132,155,95,203,60,227,49,223,52,206,65,159,99,118,135"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1Vulkan_1_1VkIndirectBuffer.html" title="Vulkan implementation of IndirectBufferImpl." alt="" coords="205,75,356,119"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="160,136,216,118,212,122,163,141"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1Vulkan_1_1VkStorageBuffer.html" title="Vulkan implementation of StorageBufferImpl." alt="" coords="205,144,356,189"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="171,164,207,165,202,167,173,169"/>
+<area shape="rect" id="Node000005" href="$classSnowEngine_1_1Vulkan_1_1VkUniformBuffer.html" title="Vulkan implementation of UniformBufferImpl." alt="" coords="205,213,356,258"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="162,192,216,212,211,214,162,197"/>
+<area shape="rect" id="Node000006" href="$classSnowEngine_1_1Vulkan_1_1VkVertexBuffer.html" title="Vulkan vertex buffer implementation." alt="" coords="205,283,356,327"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="117,197,159,233,206,268,228,282,223,282,203,273,155,237,115,202"/>
+</map>

@@ -1,0 +1,5 @@
+<map id="SnowEngine::Graphics" name="SnowEngine::Graphics">
+<area shape="rect" id="Node000001" title="Rendering system that owns the render graph, GPU scene, culling, shadows, global illumination,..." alt="" coords="5,81,171,109"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1ISystem.html" title="Modular subsystem interface for Rendering, Transform Propagation, Physics, Audio, Animation,..." alt="" coords="7,5,169,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="90,47,90,82,86,80,86,51"/>
+</map>

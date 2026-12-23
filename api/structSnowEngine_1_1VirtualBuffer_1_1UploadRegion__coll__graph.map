@@ -1,0 +1,5 @@
+<map id="SnowEngine::VirtualBuffer::UploadRegion" name="SnowEngine::VirtualBuffer::UploadRegion">
+<area shape="rect" id="Node000001" title="Describes a batch upload into a region of the buffer." alt="" coords="5,123,196,168"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1VirtualBuffer_1_1Slice.html" title="A region inside the pool buffer." alt="" coords="5,5,196,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="102,64,103,123,98,122,99,68"/>
+</map>

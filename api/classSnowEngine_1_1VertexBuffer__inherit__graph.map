@@ -1,0 +1,5 @@
+<map id="SnowEngine::VertexBuffer" name="SnowEngine::VertexBuffer">
+<area shape="rect" id="Node000001" title="Backend&#45;agnostic GPU vertex buffer." alt="" coords="5,5,195,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkVertexBuffer.html" title="Vulkan vertex buffer implementation." alt="" coords="24,81,176,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="102,47,102,81,98,79,98,51"/>
+</map>

@@ -1,0 +1,9 @@
+<map id="SnowEngine::BLASInput" name="SnowEngine::BLASInput">
+<area shape="rect" id="Node000001" title="Geometry description used to build a bottom&#45;level acceleration structure." alt="" coords="244,128,420,156"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1VertexBuffer.html" title="Backend&#45;agnostic GPU vertex buffer." alt="" coords="5,5,195,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="132,39,182,71,239,102,296,128,291,128,237,107,179,75,131,45"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1StorageBufferImpl.html" title="Backend implementation of a raw storage buffer." alt="" coords="219,5,445,33"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="334,47,334,129,330,126,330,50"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1IndexBuffer.html" title="Backend&#45;agnostic GPU index buffer." alt="" coords="470,5,653,33"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="545,44,515,78,477,107,447,120,415,130,414,125,445,115,475,102,511,74,540,46"/>
+</map>

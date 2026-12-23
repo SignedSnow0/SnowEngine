@@ -1,0 +1,9 @@
+<map id="SnowEngine::ISystem" name="SnowEngine::ISystem">
+<area shape="rect" id="Node000001" title="Modular subsystem interface for Rendering, Transform Propagation, Physics, Audio, Animation,..." alt="" coords="189,5,350,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Graphics.html" title="Rendering system that owns the render graph, GPU scene, culling, shadows, global illumination,..." alt="" coords="5,90,171,117"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="229,41,118,91,116,86,224,38"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1ILayer.html" title="Legacy compatibility base class adapting old OnUpdate(dt)/OnRender(dt) layers to the phase&#45;driven ISy..." alt="" coords="195,90,344,117"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="271,47,272,91,267,88,267,51"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1TransformPropagationSystem.html" title="Propagates local TransformComponent hierarchies into WorldTransformComponent once per frame in Update..." alt="" coords="368,81,619,126"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="320,36,436,80,431,81,319,41"/>
+</map>

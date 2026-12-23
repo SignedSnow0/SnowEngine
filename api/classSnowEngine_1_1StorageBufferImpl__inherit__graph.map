@@ -1,0 +1,5 @@
+<map id="SnowEngine::StorageBufferImpl" name="SnowEngine::StorageBufferImpl">
+<area shape="rect" id="Node000001" title="Backend implementation of a raw storage buffer." alt="" coords="5,5,232,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkStorageBuffer.html" title="Vulkan implementation of StorageBufferImpl." alt="" coords="43,81,194,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="120,47,121,81,116,79,117,51"/>
+</map>

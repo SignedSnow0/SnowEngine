@@ -1,0 +1,9 @@
+<map id="SnowEngine::MeshGeometryInput" name="SnowEngine::MeshGeometryInput">
+<area shape="rect" id="Node000001" title="Raw CPU&#45;side geometry and meshlet streams used to register a mesh." alt="" coords="156,106,365,151"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1Vertex.html" title="Standard PBR vertex layout (position, normal, tangent, UV)." alt="" coords="5,5,156,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="116,39,226,104,222,107,115,44"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1Meshlet.html" title="GPU&#45;facing meshlet descriptor: offsets and counts into the meshlet vertex and triangle streams." alt="" coords="180,5,341,33"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="262,47,263,107,258,104,259,51"/>
+<area shape="rect" id="Node000004" href="$structSnowEngine_1_1MeshletBound.html" title="Bounding volume and normal&#45;cone data for a meshlet, used for GPU frustum and backface culling." alt="" coords="365,5,566,33"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="430,40,303,108,301,103,425,41"/>
+</map>

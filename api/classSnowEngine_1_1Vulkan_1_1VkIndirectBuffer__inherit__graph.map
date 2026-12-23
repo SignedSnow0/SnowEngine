@@ -1,0 +1,7 @@
+<map id="SnowEngine::Vulkan::VkIndirectBuffer" name="SnowEngine::Vulkan::VkIndirectBuffer">
+<area shape="rect" id="Node000001" title="Vulkan implementation of IndirectBufferImpl." alt="" coords="111,98,262,143"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkBuffer.html" title="Base Vulkan buffer wrapping a VkBuffer and VMA allocation." alt="" coords="5,5,157,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="118,58,164,97,159,98,117,63"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1IndirectBufferImpl.html" title="Backend implementation of an indirect command buffer." alt="" coords="180,14,406,42"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="269,51,213,100,210,95,264,53"/>
+</map>

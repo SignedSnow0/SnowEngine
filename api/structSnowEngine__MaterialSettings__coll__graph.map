@@ -1,0 +1,5 @@
+<map id="SnowEngine_MaterialSettings" name="SnowEngine_MaterialSettings">
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,128,220,156"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine__Vec3.html" title=" " alt="" coords="43,5,182,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="115,47,115,128,110,127,110,50"/>
+</map>

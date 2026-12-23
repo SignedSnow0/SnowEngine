@@ -1,0 +1,7 @@
+<map id="SnowEngine::ClearValue" name="SnowEngine::ClearValue">
+<area shape="rect" id="Node000001" title="Clear value for a render attachment or image clear." alt="" coords="144,123,322,151"/>
+<area shape="rect" id="Node000002" href="$unionSnowEngine_1_1ClearColorValue.html" title="Clear value for color attachments and images." alt="" coords="5,14,218,42"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="139,50,220,122,215,123,137,54"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1ClearDepthStencilValue.html" title="Clear value for depth/stencil attachments." alt="" coords="242,5,467,50"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="321,60,249,125,246,120,316,61"/>
+</map>

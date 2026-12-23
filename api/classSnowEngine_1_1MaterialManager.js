@@ -1,0 +1,25 @@
+var classSnowEngine_1_1MaterialManager =
+[
+    [ "Get", "classSnowEngine_1_1MaterialManager.html#a3e54d312e1e367d82c466f2ae81d1051", null ],
+    [ "GetDescriptorSet", "classSnowEngine_1_1MaterialManager.html#add4c8982cf08115d0395b05347d7b96f", null ],
+    [ "GetMaterialCapacity", "classSnowEngine_1_1MaterialManager.html#acd0881c4d19af1421440541c3fe88888", null ],
+    [ "GetMaterialCount", "classSnowEngine_1_1MaterialManager.html#a3dbcfab48fedff6c5cfa58abc89faebd", null ],
+    [ "GetMaterialPool", "classSnowEngine_1_1MaterialManager.html#a7040748f7673f125b532c07be52e4c03", null ],
+    [ "GetMaterialsBuffer", "classSnowEngine_1_1MaterialManager.html#aefc9ab9eb46583d5a5a393c3131d0fe6", null ],
+    [ "GetMaterialsBufferGeneration", "classSnowEngine_1_1MaterialManager.html#a3eeaa4ae212c529476ee58fec156f0c3", null ],
+    [ "GetOrCreateBindlessTextureSet", "classSnowEngine_1_1MaterialManager.html#a4bd1a1b1770890594f51a5a9bcd7f7cd", null ],
+    [ "GetOrCreateBindlessTextureSet", "classSnowEngine_1_1MaterialManager.html#af87baadf6ec87e9031b90bf48128806b", null ],
+    [ "GetOrCreateComputeBindlessTextureSet", "classSnowEngine_1_1MaterialManager.html#abd1df489edc2b475be80bf2088a22913", null ],
+    [ "GetOrCreateDescriptorSet", "classSnowEngine_1_1MaterialManager.html#aeb32d6fcec9bdd417005d0e53415699c", null ],
+    [ "IsAlive", "classSnowEngine_1_1MaterialManager.html#aa61742199fb8ceb4d22404733b2db1d1", null ],
+    [ "RegisterMaterial", "classSnowEngine_1_1MaterialManager.html#a60f79dc34de94e411af4a2b4bf0397cd", null ],
+    [ "SetMaterialSettings", "classSnowEngine_1_1MaterialManager.html#a6ec9bb17ea8e1409ce19ba81a770b52b", null ],
+    [ "SetTexture", "classSnowEngine_1_1MaterialManager.html#aaf5eaefe5393a1386cc06358f3da83e1", null ],
+    [ "Shutdown", "classSnowEngine_1_1MaterialManager.html#a84b353e85707d84c9bb900809a8b679c", null ],
+    [ "SyncFrame", "classSnowEngine_1_1MaterialManager.html#acd0e4b4fc2b35f1d51f1d86534cff4bb", null ],
+    [ "UnregisterMaterial", "classSnowEngine_1_1MaterialManager.html#ae95bf29cf0789af64ab01f84e36c5159", null ],
+    [ "InitialBindlessTextureCapacity", "classSnowEngine_1_1MaterialManager.html#a00c1a0136cb2083bc372479c3d4347c6", null ],
+    [ "InitialMaterialCapacity", "classSnowEngine_1_1MaterialManager.html#aa85bb86dafb2d42eba0bf14725fcb94e", null ],
+    [ "MaterialPoolBlockSize", "classSnowEngine_1_1MaterialManager.html#a25bf5b781a38c79bbc6df8b56f0bf326", null ],
+    [ "MaxBindlessTextures", "classSnowEngine_1_1MaterialManager.html#a191b9ab3560d4bc2d64b6e79347e4350", null ]
+];

@@ -1,0 +1,14 @@
+<map id="src/Core/Assets/MaterialManifest.h" name="src/Core/Assets/MaterialManifest.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="292,5,472,50"/>
+<area shape="rect" id="Node000002" href="$SnowEngineApi_8cpp.html" title=" " alt="" coords="5,191,202,218"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="275,34,239,44,199,56,162,74,131,100,117,121,109,146,105,191,100,189,104,145,112,119,127,96,160,70,197,51,237,38,280,32"/>
+<area shape="rect" id="Node000003" href="$AssetImporter_8h.html" title=" " alt="" coords="141,106,370,134"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="343,58,275,108,273,104,338,60"/>
+<area shape="rect" id="Node000005" href="$AssetLoader_8cpp.html" title=" " alt="" coords="393,106,624,134"/>
+<area shape="poly" id="edge5_Node000001_Node000005" title=" " alt="" coords="425,56,493,106,488,106,423,61"/>
+<area shape="rect" id="Node000006" href="$MaterialManifest_8cpp.html" title=" " alt="" coords="648,98,828,143"/>
+<area shape="poly" id="edge6_Node000001_Node000006" title=" " alt="" coords="482,52,656,97,650,98,482,57"/>
+<area shape="poly" id="edge3_Node000003_Node000002" title=" " alt="" coords="220,142,129,193,127,188,215,142"/>
+<area shape="rect" id="Node000004" href="$AssetImporter_8cpp.html" title=" " alt="" coords="226,191,469,218"/>
+<area shape="poly" id="edge4_Node000003_Node000004" title=" " alt="" coords="283,142,336,191,330,190,281,147"/>
+</map>

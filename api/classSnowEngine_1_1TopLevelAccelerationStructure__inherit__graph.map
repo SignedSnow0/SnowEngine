@@ -1,0 +1,5 @@
+<map id="SnowEngine::TopLevelAccelerationStructure" name="SnowEngine::TopLevelAccelerationStructure">
+<area shape="rect" id="Node000001" title="Backend&#45;agnostic top&#45;level acceleration structure holding scene instances." alt="" coords="5,5,252,50"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkTopLevelAccelerationStructure.html" title="Vulkan implementation of TopLevelAccelerationStructure." alt="" coords="7,98,250,143"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="130,64,131,99,126,97,127,68"/>
+</map>

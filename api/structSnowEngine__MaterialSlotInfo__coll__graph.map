@@ -1,0 +1,7 @@
+<map id="SnowEngine_MaterialSlotInfo" name="SnowEngine_MaterialSlotInfo">
+<area shape="rect" id="Node000001" title=" " alt="" coords="7,229,218,257"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine__MaterialSettings.html" title=" " alt="" coords="5,128,220,156"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="115,170,115,229,110,228,110,173"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine__Vec3.html" title=" " alt="" coords="43,5,182,33"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="114,46,115,128,110,127,111,51"/>
+</map>

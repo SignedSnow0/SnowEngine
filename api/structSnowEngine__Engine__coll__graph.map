@@ -1,0 +1,38 @@
+<map id="SnowEngine_Engine" name="SnowEngine_Engine">
+<area shape="rect" id="Node000001" title=" " alt="" coords="960,272,1111,300"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1SceneResizedEvent.html" title="Event fired when the render viewport is resized." alt="" coords="588,5,786,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="801,23,837,28,873,37,906,50,937,70,961,92,981,118,1009,176,1026,231,1034,273,1030,271,1021,232,1004,178,976,121,957,95,934,74,904,55,871,42,836,33,802,28"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1IAnonymousEvent.html" title=" " alt="" coords="218,5,444,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="459,25,590,26,585,29,461,30"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1Graphics.html" title="Rendering system that owns the render graph, GPU scene, culling, shadows, global illumination,..." alt="" coords="604,74,770,102"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="785,89,863,105,902,119,937,139,971,170,999,207,1031,273,1026,271,994,210,967,173,934,143,899,124,861,110,785,94"/>
+<area shape="rect" id="Node000005" href="$classSnowEngine_1_1ISystem.html" title="Modular subsystem interface for Rendering, Transform Propagation, Physics, Audio, Animation,..." alt="" coords="250,74,412,102"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="427,85,606,86,602,89,428,90"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="581,125,793,170"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="808,162,874,179,937,204,986,237,1023,273,1018,272,983,241,934,209,872,184,808,167"/>
+<area shape="rect" id="Node000007" href="$classSnowEngine_1_1Api_1_1EditorCamera.html" title="Interactive spherical&#45;orbit editor camera driven by the C ABI." alt="" coords="218,134,444,162"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="459,145,583,147,578,149,460,150"/>
+<area shape="rect" id="Node000008" href="$classSnowEngine_1_1ICamera.html" title="Interface for a camera used for rendering and culling." alt="" coords="5,134,169,162"/>
+<area shape="poly" id="edge7_Node000007_Node000008" title=" " alt="" coords="183,145,220,146,215,149,186,150"/>
+<area shape="rect" id="Node000009" title=" " alt="" coords="581,195,793,239"/>
+<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="808,229,936,253,995,272,990,272,935,258,809,235"/>
+<area shape="rect" id="Node000010" href="$classSnowEngine_1_1Scene.html" title="Container of entities and components backed by an EnTT registry." alt="" coords="258,203,405,231"/>
+<area shape="poly" id="edge9_Node000009_Node000010" title=" " alt="" coords="420,214,583,216,578,218,421,220"/>
+<area shape="rect" id="Node000011" title=" " alt="" coords="581,264,793,309"/>
+<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="808,284,962,286,957,287,809,289"/>
+<area shape="rect" id="Node000012" href="$classSnowEngine_1_1Project.html" title="Manifest&#45;based SnowEngine project container and YAML serializer." alt="" coords="254,272,408,300"/>
+<area shape="poly" id="edge11_Node000011_Node000012" title=" " alt="" coords="423,284,583,285,578,287,424,289"/>
+<area shape="rect" id="Node000013" href="$classSnowEngine_1_1Api_1_1FrameMailbox.html" title="Thread&#45;safe triple&#45;buffered pixel mailbox paired with a per&#45;frame pipelined GPU readback ring for hea..." alt="" coords="572,332,802,360"/>
+<area shape="poly" id="edge12_Node000001_Node000013" title=" " alt="" coords="817,333,935,314,991,301,996,300,936,319,818,338"/>
+<area shape="rect" id="Node000014" title=" " alt="" coords="561,457,813,518"/>
+<area shape="poly" id="edge13_Node000001_Node000014" title=" " alt="" coords="827,487,883,475,910,464,934,450,954,435,971,416,998,373,1017,332,1028,302,1032,299,1022,334,1003,376,975,419,957,439,937,455,912,469,885,480,828,492"/>
+<area shape="rect" id="Node000015" title=" " alt="" coords="288,415,374,443"/>
+<area shape="poly" id="edge17_Node000001_Node000015" title=" " alt="" coords="390,425,613,416,729,407,812,394,871,374,927,348,1011,301,1016,299,930,353,873,379,813,399,729,412,613,422,390,430"/>
+<area shape="poly" id="edge14_Node000014_Node000015" title=" " alt="" coords="390,436,469,450,564,468,558,468,468,455,390,442"/>
+<area shape="rect" id="Node000016" title=" " alt="" coords="18,407,156,451"/>
+<area shape="poly" id="edge15_Node000015_Node000016" title=" " alt="" coords="171,426,290,427,285,431,172,432"/>
+<area shape="rect" id="Node000017" href="$classSnowEngine_1_1Asset.html" title=" " alt="" coords="240,488,422,533"/>
+<area shape="poly" id="edge16_Node000014_Node000017" title=" " alt="" coords="437,509,537,506,563,506,558,507,537,511,438,515"/>
+<area shape="rect" id="Node000018" title=" " alt="" coords="641,543,733,571"/>
+<area shape="poly" id="edge18_Node000001_Node000018" title=" " alt="" coords="748,560,793,560,842,554,891,540,934,516,958,492,978,465,994,434,1007,403,1023,343,1031,303,1034,299,1028,345,1012,404,999,436,983,467,962,496,937,520,893,545,843,559,793,565,748,566"/>
+</map>

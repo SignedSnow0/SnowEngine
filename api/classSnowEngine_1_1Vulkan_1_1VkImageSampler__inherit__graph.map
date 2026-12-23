@@ -1,0 +1,5 @@
+<map id="SnowEngine::Vulkan::VkImageSampler" name="SnowEngine::Vulkan::VkImageSampler">
+<area shape="rect" id="Node000001" title="Vulkan implementation of ImageSampler." alt="" coords="31,81,183,126"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1ImageSampler.html" title="Backend&#45;agnostic GPU image sampler." alt="" coords="5,5,209,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="109,47,109,81,105,79,105,51"/>
+</map>

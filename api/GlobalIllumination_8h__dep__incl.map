@@ -1,0 +1,19 @@
+<map id="src/Graphics/GlobalIllumination.h" name="src/Graphics/GlobalIllumination.h">
+<area shape="rect" id="Node000001" title=" " alt="" coords="132,5,369,33"/>
+<area shape="rect" id="Node000002" href="$GlobalIllumination_8cpp.html" title=" " alt="" coords="5,81,258,109"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="215,43,154,83,151,79,218,39"/>
+<area shape="rect" id="Node000003" href="$Graphics_8h.html" title=" " alt="" coords="282,81,456,109"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="284,39,350,80,345,81,284,44"/>
+<area shape="rect" id="Node000004" href="$SnowEngineApi_8cpp.html" title=" " alt="" coords="183,308,379,336"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="330,115,308,136,291,158,278,198,274,240,276,279,280,309,276,306,271,279,269,240,273,197,286,155,304,132,326,118"/>
+<area shape="rect" id="Node000005" href="$Project_8h.html" title=" " alt="" coords="301,157,436,184"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="370,122,371,157,366,155,367,127"/>
+<area shape="rect" id="Node000008" href="$Graphics_8cpp.html" title=" " alt="" coords="461,157,650,184"/>
+<area shape="poly" id="edge9_Node000003_Node000008" title=" " alt="" coords="416,112,525,156,520,157,416,117"/>
+<area shape="poly" id="edge7_Node000005_Node000004" title=" " alt="" coords="342,193,324,214,308,234,292,273,284,309,280,306,287,272,304,231,319,210,337,196"/>
+<area shape="rect" id="Node000006" href="$EditorCamera_8h.html" title=" " alt="" coords="318,232,489,260"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="383,196,400,233,395,231,380,201"/>
+<area shape="rect" id="Node000007" href="$Project_8cpp.html" title=" " alt="" coords="512,232,663,260"/>
+<area shape="poly" id="edge8_Node000005_Node000007" title=" " alt="" coords="422,187,551,231,546,232,422,192"/>
+<area shape="poly" id="edge6_Node000006_Node000004" title=" " alt="" coords="371,268,304,310,302,305,366,269"/>
+</map>

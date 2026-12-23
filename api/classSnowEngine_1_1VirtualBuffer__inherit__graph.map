@@ -1,0 +1,5 @@
+<map id="SnowEngine::VirtualBuffer" name="SnowEngine::VirtualBuffer">
+<area shape="rect" id="Node000001" title="A single large buffer that owns sub&#45;allocations handed out by Allocate." alt="" coords="5,5,196,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkVirtualBuffer.html" title="Vulkan implementation of SnowEngine::PoolBuffer: one buffer allocated from a memory pool plus a virtu..." alt="" coords="25,81,176,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="102,47,103,81,98,79,99,51"/>
+</map>

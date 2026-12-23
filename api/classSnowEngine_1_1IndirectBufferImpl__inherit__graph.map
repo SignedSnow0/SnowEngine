@@ -1,0 +1,5 @@
+<map id="SnowEngine::IndirectBufferImpl" name="SnowEngine::IndirectBufferImpl">
+<area shape="rect" id="Node000001" title="Backend implementation of an indirect command buffer." alt="" coords="5,5,231,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkIndirectBuffer.html" title="Vulkan implementation of IndirectBufferImpl." alt="" coords="42,81,194,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="120,47,120,81,116,79,116,51"/>
+</map>

@@ -1,0 +1,5 @@
+<map id="SnowEngine::AccelerationStructureInstance" name="SnowEngine::AccelerationStructureInstance">
+<area shape="rect" id="Node000001" title="One instance placed in a top&#45;level acceleration structure." alt="" coords="47,123,236,168"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1BottomLevelAccelerationStructure.html" title="Backend&#45;agnostic bottom&#45;level acceleration structure for triangle geometry." alt="" coords="5,5,278,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="143,64,144,123,139,122,140,68"/>
+</map>

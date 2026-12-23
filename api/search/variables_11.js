@@ -1,0 +1,20 @@
+var searchData=
+[
+  ['radiancepad_0',['RadiancePad',['../structSnowEngine_1_1EmissiveTriangle.html#a9146fb750a1c0a36a8e30c2ae91eef88',1,'SnowEngine::EmissiveTriangle']]],
+  ['radius_1',['Radius',['../structSnowEngine__LightData.html#a8d076a15c8df6f45efcabfcf638d93f1',1,'SnowEngine_LightData::Radius'],['../structSnowEngine_1_1PointLight.html#a3a265d3bfd5d63e4e7f9e3e29c5be281',1,'SnowEngine::PointLight::Radius'],['../structSnowEngine_1_1SpotLight.html#a9727e8232540a8676dfb2b8157d8056d',1,'SnowEngine::SpotLight::Radius'],['../structSnowEngine_1_1BloomSettings.html#a34204e5af3c5e867692129cd957fb73d',1,'SnowEngine::BloomSettings::Radius']]],
+  ['radius_2',['radius',['../structSnowEngine_1_1MeshletBound.html#a722e29a47f1329e5405a22750ddda007',1,'SnowEngine::MeshletBound']]],
+  ['range_3',['Range',['../structSnowEngine_1_1ResourceAccess.html#aa1eabb6460eadb31bad2d139ad9990c9',1,'SnowEngine::ResourceAccess::Range'],['../structSnowEngine_1_1Barrier.html#aca099ff53188905822407b25c7ebcb2a',1,'SnowEngine::Barrier::Range']]],
+  ['rayattributesize_4',['RayAttributeSize',['../structSnowEngine_1_1RayTracingInfo.html#a4214b72851a570bc57537e2be224bbbe',1,'SnowEngine::RayTracingInfo']]],
+  ['raypayloadsize_5',['RayPayloadSize',['../structSnowEngine_1_1RayTracingInfo.html#a52dc8ea6bc3f469e9c24f09554aff3e8',1,'SnowEngine::RayTracingInfo']]],
+  ['readerpasses_6',['ReaderPasses',['../structSnowEngine_1_1ResourceVersion.html#aaf4dd2c4fa64c1e3b873537c1755c61f',1,'SnowEngine::ResourceVersion']]],
+  ['refcount_7',['RefCount',['../structSnowEngine_1_1JobTask.html#a180c5cb100b28f5322d73edec100bc6c',1,'SnowEngine::JobTask']]],
+  ['renderconfig_8',['RenderConfig',['../structSnowEngine_1_1ProjectSceneEntry.html#a1c50ecd8b0d168413c7fe51fa3957952',1,'SnowEngine::ProjectSceneEntry']]],
+  ['rendertargets_9',['RenderTargets',['../structSnowEngine_1_1FragmentInfo.html#a1aa605477ba17871ea1b70e96225c4a6',1,'SnowEngine::FragmentInfo']]],
+  ['reserved_10',['Reserved',['../structSnowEngine__ProjectInfo.html#a3f95f36200ed90a1dc1f4118547b5afb',1,'SnowEngine_ProjectInfo::Reserved'],['../structSnowEngine__SceneInfo.html#a529328e73aa71294a8a86a85a51aba00',1,'SnowEngine_SceneInfo::Reserved']]],
+  ['resizedevent_11',['resizedEvent',['../structSnowEngine__Engine.html#a46691da92484d9a555c1b72516c608d1',1,'SnowEngine_Engine']]],
+  ['resolveimage_12',['ResolveImage',['../structSnowEngine_1_1RenderImage.html#a5e42d890968cd96a2f7b37a144dfc307',1,'SnowEngine::RenderImage']]],
+  ['resources_13',['Resources',['../structSnowEngine_1_1ShaderEntryPoint.html#aec61df43595f490f862ff4b06108ba88',1,'SnowEngine::ShaderEntryPoint']]],
+  ['rootpath_14',['RootPath',['../structSnowEngine__ProjectInfo.html#a1e1c19371e81fb85ef093fbcbe1a00db',1,'SnowEngine_ProjectInfo']]],
+  ['rotation_15',['Rotation',['../structSnowEngine__Transform.html#a02361ba599801380426667b2d97014ea',1,'SnowEngine_Transform::Rotation'],['../structSnowEngine_1_1TransformComponent.html#a7b7901c6ca72376b5bbe2c798a2a72b6',1,'SnowEngine::TransformComponent::Rotation']]],
+  ['roughnessfactor_16',['RoughnessFactor',['../structSnowEngine__MaterialSettings.html#a94c7a1539aaa7294522c7d46ccba218b',1,'SnowEngine_MaterialSettings::RoughnessFactor'],['../structSnowEngine_1_1MaterialSettingsOverride.html#af80d4c24c6c74320b2e1177211f205bf',1,'SnowEngine::MaterialSettingsOverride::RoughnessFactor'],['../structSnowEngine_1_1MaterialSettings.html#a4f5263e47236cc9d0a66a5422552df2a',1,'SnowEngine::MaterialSettings::RoughnessFactor'],['../structSnowEngine_1_1GpuMaterial.html#a8671fd0f4ade58c26124961876acbeb2',1,'SnowEngine::GpuMaterial::RoughnessFactor']]]
+];

@@ -1,0 +1,26 @@
+<map id="SnowEngine::ShaderEntryPoint" name="SnowEngine::ShaderEntryPoint">
+<area shape="rect" id="Node000001" title="A compiled shader entry point with its resources and constants." alt="" coords="1212,165,1432,193"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="240,131,326,158"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="341,138,397,135,446,135,655,132,818,126,981,127,1076,134,1188,146,1272,165,1267,165,1188,151,1075,139,980,133,818,131,655,137,446,140,397,140,342,143"/>
+<area shape="rect" id="Node000006" href="$structSnowEngine_1_1ShaderResource.html" title="A descriptor resource declared by a shader." alt="" coords="470,45,684,73"/>
+<area shape="poly" id="edge6_Node000006_Node000002" title=" " alt="" coords="335,123,397,102,515,73,511,75,398,107,337,127"/>
+<area shape="rect" id="Node000009" href="$structSnowEngine_1_1PushConstant.html" title="A push constant range declared by a shader." alt="" coords="478,159,676,186"/>
+<area shape="poly" id="edge10_Node000009_Node000002" title=" " alt="" coords="341,152,398,160,480,169,475,170,397,165,342,158"/>
+<area shape="rect" id="Node000011" href="$structSnowEngine_1_1SpecializationConstant.html" title="A specialization constant declared by a shader." alt="" coords="477,216,677,260"/>
+<area shape="poly" id="edge13_Node000011_Node000002" title=" " alt="" coords="324,163,398,195,480,219,474,220,396,200,324,168"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,122,144,167"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="158,142,242,143,237,146,160,147"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="831,295,976,322"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="991,302,1087,289,1138,277,1187,262,1221,246,1252,227,1301,194,1306,193,1255,232,1223,251,1189,267,1139,282,1088,294,992,307"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="811,37,996,82"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="1011,62,1099,75,1189,98,1254,129,1305,165,1300,164,1251,134,1187,103,1098,80,1011,68"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="699,57,814,59,808,60,700,62"/>
+<area shape="rect" id="Node000007" href="$structSnowEngine_1_1ImageData.html" title="Shader resource image metadata." alt="" coords="193,5,373,33"/>
+<area shape="poly" id="edge7_Node000006_Node000007" title=" " alt="" coords="388,31,473,44,468,46,389,36"/>
+<area shape="rect" id="Node000008" title=" " alt="" coords="811,157,996,202"/>
+<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="1011,177,1214,179,1209,179,1011,182"/>
+<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="691,172,814,177,808,178,692,177"/>
+<area shape="rect" id="Node000010" title=" " alt="" coords="807,226,1000,271"/>
+<area shape="poly" id="edge11_Node000001_Node000010" title=" " alt="" coords="1015,233,1188,207,1260,194,1266,193,1188,212,1016,238"/>
+<area shape="poly" id="edge12_Node000010_Node000011" title=" " alt="" coords="692,239,809,245,804,246,692,244"/>
+</map>

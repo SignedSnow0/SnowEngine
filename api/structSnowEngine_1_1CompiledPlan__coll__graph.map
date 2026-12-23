@@ -1,0 +1,13 @@
+<map id="SnowEngine::CompiledPlan" name="SnowEngine::CompiledPlan">
+<area shape="rect" id="Node000001" title="Represents a compiled graph execution plan." alt="" coords="706,95,904,123"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="348,8,532,53"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="548,35,615,43,683,57,732,74,777,95,772,94,730,79,681,62,614,49,548,40"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1PassHandle.html" title="Opaque handle to a pass registered in the graph." alt="" coords="23,16,207,44"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="222,28,350,29,346,32,223,33"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="348,81,532,126"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="548,104,563,104,708,108,703,109,563,110,548,109"/>
+<area shape="rect" id="Node000005" href="$structSnowEngine_1_1AllocationHandle.html" title="Opaque handle to a physical memory block used for aliasing." alt="" coords="5,90,225,118"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="240,101,350,103,345,104,241,106"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="342,151,539,195"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="554,157,681,137,749,124,754,123,683,142,555,162"/>
+</map>

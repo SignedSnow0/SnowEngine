@@ -1,0 +1,8 @@
+<map id="SnowEngine::ResourceVersion" name="SnowEngine::ResourceVersion">
+<area shape="rect" id="Node000001" title="Represents a version of a resource in the graph." alt="" coords="5,224,222,251"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1PassHandle.html" title="Opaque handle to a pass registered in the graph." alt="" coords="22,5,205,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="111,46,107,106,107,151,114,224,109,223,102,151,102,106,109,50"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="193,106,378,151"/>
+<area shape="poly" id="edge3_Node000003_Node000002" title=" " alt="" coords="148,39,253,104,248,106,147,44"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="240,160,136,225,133,221,235,159"/>
+</map>

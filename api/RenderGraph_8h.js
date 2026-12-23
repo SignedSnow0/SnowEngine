@@ -1,0 +1,48 @@
+var RenderGraph_8h =
+[
+    [ "SnowEngine::TextureDescription", "structSnowEngine_1_1TextureDescription.html", "structSnowEngine_1_1TextureDescription" ],
+    [ "SnowEngine::BufferDescription", "structSnowEngine_1_1BufferDescription.html", "structSnowEngine_1_1BufferDescription" ],
+    [ "SnowEngine::ResourceHandle", "structSnowEngine_1_1ResourceHandle.html", "structSnowEngine_1_1ResourceHandle" ],
+    [ "SnowEngine::BufferHandle", "structSnowEngine_1_1BufferHandle.html", "structSnowEngine_1_1BufferHandle" ],
+    [ "SnowEngine::PassHandle", "structSnowEngine_1_1PassHandle.html", "structSnowEngine_1_1PassHandle" ],
+    [ "SnowEngine::AllocationHandle", "structSnowEngine_1_1AllocationHandle.html", "structSnowEngine_1_1AllocationHandle" ],
+    [ "SnowEngine::AttachmentInfo", "structSnowEngine_1_1AttachmentInfo.html", "structSnowEngine_1_1AttachmentInfo" ],
+    [ "SnowEngine::SubresourceRange", "structSnowEngine_1_1SubresourceRange.html", "structSnowEngine_1_1SubresourceRange" ],
+    [ "SnowEngine::ResourceAccess", "structSnowEngine_1_1ResourceAccess.html", "structSnowEngine_1_1ResourceAccess" ],
+    [ "SnowEngine::BufferAccess", "structSnowEngine_1_1BufferAccess.html", "structSnowEngine_1_1BufferAccess" ],
+    [ "SnowEngine::ResourceVersion", "structSnowEngine_1_1ResourceVersion.html", "structSnowEngine_1_1ResourceVersion" ],
+    [ "SnowEngine::ResourceEntry", "structSnowEngine_1_1ResourceEntry.html", "structSnowEngine_1_1ResourceEntry" ],
+    [ "SnowEngine::BufferEntry", "structSnowEngine_1_1BufferEntry.html", "structSnowEngine_1_1BufferEntry" ],
+    [ "SnowEngine::RgPass", "structSnowEngine_1_1RgPass.html", "structSnowEngine_1_1RgPass" ],
+    [ "SnowEngine::RgContext", "structSnowEngine_1_1RgContext.html", "structSnowEngine_1_1RgContext" ],
+    [ "SnowEngine::Barrier", "structSnowEngine_1_1Barrier.html", "structSnowEngine_1_1Barrier" ],
+    [ "SnowEngine::CompiledPlan", "structSnowEngine_1_1CompiledPlan.html", "structSnowEngine_1_1CompiledPlan" ],
+    [ "SnowEngine::RenderGraph", "classSnowEngine_1_1RenderGraph.html", "classSnowEngine_1_1RenderGraph" ],
+    [ "SnowEngine::RgBuilder", "classSnowEngine_1_1RgBuilder.html", "classSnowEngine_1_1RgBuilder" ],
+    [ "std::hash&lt; SnowEngine::ResourceHandle &gt;", "structstd_1_1hash_3_01SnowEngine_1_1ResourceHandle_01_4.html", "structstd_1_1hash_3_01SnowEngine_1_1ResourceHandle_01_4" ],
+    [ "std::hash&lt; SnowEngine::BufferHandle &gt;", "structstd_1_1hash_3_01SnowEngine_1_1BufferHandle_01_4.html", "structstd_1_1hash_3_01SnowEngine_1_1BufferHandle_01_4" ],
+    [ "std::hash&lt; SnowEngine::PassHandle &gt;", "structstd_1_1hash_3_01SnowEngine_1_1PassHandle_01_4.html", "structstd_1_1hash_3_01SnowEngine_1_1PassHandle_01_4" ],
+    [ "std::hash&lt; SnowEngine::AllocationHandle &gt;", "structstd_1_1hash_3_01SnowEngine_1_1AllocationHandle_01_4.html", "structstd_1_1hash_3_01SnowEngine_1_1AllocationHandle_01_4" ],
+    [ "SnowEngine::PassType", "namespaceSnowEngine.html#a84717d8a2ec9f20480a33ab92ea47de6", [
+      [ "SnowEngine::PassType::Graphics", "namespaceSnowEngine.html#a84717d8a2ec9f20480a33ab92ea47de6ad334dfcea59127bedfcdbe0a3ee7f494", null ],
+      [ "SnowEngine::PassType::Compute", "namespaceSnowEngine.html#a84717d8a2ec9f20480a33ab92ea47de6aa623a8d0366bf079411aa30be45b2d10", null ],
+      [ "SnowEngine::PassType::Transfer", "namespaceSnowEngine.html#a84717d8a2ec9f20480a33ab92ea47de6a6950810f0d2bba97a6f710c7b965b84e", null ]
+    ] ],
+    [ "SnowEngine::ResourceUsage", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7a", [
+      [ "SnowEngine::ResourceUsage::None", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aa6adf97f83acf6453d4a6a4b1070f3754", null ],
+      [ "SnowEngine::ResourceUsage::ColorAttachment", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aafddd0a8661f380ee89f529eff813b03d", null ],
+      [ "SnowEngine::ResourceUsage::DepthStencilAttachment", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aa652fd1408b3de263e32147770a48931e", null ],
+      [ "SnowEngine::ResourceUsage::InputAttachment", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aa261d965f5dd43c6873489b68730dbe57", null ],
+      [ "SnowEngine::ResourceUsage::ShaderRead", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aa4ff313558b22c62a981845a543dd9c0c", null ],
+      [ "SnowEngine::ResourceUsage::ShaderReadStorage", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aabcab464782f8539c7d1f503c39340426", null ],
+      [ "SnowEngine::ResourceUsage::ShaderWrite", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aaca9438a8d82d1dc278fd9d44f13ed225", null ],
+      [ "SnowEngine::ResourceUsage::ComputeWrite", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aacf5ab0c938a7707ddf460fc806957661", null ],
+      [ "SnowEngine::ResourceUsage::Resolve", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aa05d26e7d7c53744b903ae1f6f8a8c7ed", null ],
+      [ "SnowEngine::ResourceUsage::TransferSrc", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aac1b703f2c13fac2fff3e72d3e307d4c0", null ],
+      [ "SnowEngine::ResourceUsage::TransferDst", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aafc2b74588602de2090079ac53957dfdd", null ],
+      [ "SnowEngine::ResourceUsage::Presentable", "namespaceSnowEngine.html#a9e00be3a65e6d7c2d93a94f08a841e7aa4bd0b268a06e1b23b88e1173ac618c2a", null ]
+    ] ],
+    [ "SnowEngine::DefaultLayoutForUsage", "namespaceSnowEngine.html#a72ceb6cd9f545cc6268d5ccae8c16eba", null ],
+    [ "SnowEngine::IsAttachmentUsage", "namespaceSnowEngine.html#a943e64dbb8a36303efa84d4596e651d2", null ],
+    [ "SnowEngine::IsWriteUsage", "namespaceSnowEngine.html#a0f210ec835de0ca91ec9c271e79587c1", null ]
+];

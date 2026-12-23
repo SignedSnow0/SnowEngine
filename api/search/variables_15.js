@@ -1,0 +1,26 @@
+var searchData=
+[
+  ['v0area_0',['V0Area',['../structSnowEngine_1_1EmissiveTriangle.html#adf9eda89ac082bafb6bfc74abefdc949',1,'SnowEngine::EmissiveTriangle']]],
+  ['v1cdf_1',['V1Cdf',['../structSnowEngine_1_1EmissiveTriangle.html#a5679485e3638549ea8b8b008d96c198a',1,'SnowEngine::EmissiveTriangle']]],
+  ['v2pad_2',['V2Pad',['../structSnowEngine_1_1EmissiveTriangle.html#a84e166b7603b39a26fdf7c7d17380eea',1,'SnowEngine::EmissiveTriangle']]],
+  ['valid_3',['Valid',['../structSnowEngine__PassStats.html#af7cc56a1bf38244ff795891677a87b4b',1,'SnowEngine_PassStats::Valid'],['../structSnowEngine_1_1RenderStats_1_1PassStats.html#a8a9783c77b2c0c10cf4d223f0244ed91',1,'SnowEngine::RenderStats::PassStats::Valid']]],
+  ['version_4',['Version',['../structSnowEngine_1_1WorldTransformComponent.html#a7e8022f45f5b3683a0df2b444485131f',1,'SnowEngine::WorldTransformComponent']]],
+  ['versions_5',['Versions',['../structSnowEngine_1_1ResourceEntry.html#aece64d5ff1da8c101d6f596e4a64bca2',1,'SnowEngine::ResourceEntry::Versions'],['../structSnowEngine_1_1BufferEntry.html#aed4b1a2c75f6fc1fa898c130d9e92cd2',1,'SnowEngine::BufferEntry::Versions']]],
+  ['vertex_6',['Vertex',['../structSnowEngine_1_1MeshBufferAddresses.html#a63cc09fafee45a90bd2902a105117aac',1,'SnowEngine::MeshBufferAddresses']]],
+  ['vertexbuffer_7',['VertexBuffer',['../structSnowEngine_1_1BLASInput.html#ab13bc7cc2720eacabb97fdb7ed5d701e',1,'SnowEngine::BLASInput']]],
+  ['vertexcount_8',['VertexCount',['../structSnowEngine_1_1MeshGeometryInput.html#a3e7c5a78025dd3628f9e4af313328431',1,'SnowEngine::MeshGeometryInput::VertexCount'],['../structSnowEngine_1_1MeshAllocation.html#a0e39dff1d9bf16b699a2ab0f78ffc039',1,'SnowEngine::MeshAllocation::VertexCount'],['../structSnowEngine_1_1BLASInput.html#a96f357618bbc3beacb1b0a6844e02b6c',1,'SnowEngine::BLASInput::VertexCount'],['../structSnowEngine_1_1DrawIndirectCommand.html#a6c74d3ed9d836365c283ff074fd5cb83',1,'SnowEngine::DrawIndirectCommand::VertexCount']]],
+  ['vertexcount_9',['vertexCount',['../structSnowEngine_1_1Meshlet.html#afa310e126a1df6cbc96629d03cb07493',1,'SnowEngine::Meshlet']]],
+  ['vertexdescription_10',['VertexDescription',['../structSnowEngine_1_1PipelineSettings.html#a653990e582339d425d246d4530646ad8',1,'SnowEngine::PipelineSettings']]],
+  ['vertexdeviceaddress_11',['VertexDeviceAddress',['../structSnowEngine_1_1BLASInput.html#a35197b3ded0680141c0b88ba10c10513',1,'SnowEngine::BLASInput']]],
+  ['vertexformat_12',['VertexFormat',['../structSnowEngine_1_1BLASInput.html#a63e5a03c829dcd9354a9132962d170d2',1,'SnowEngine::BLASInput']]],
+  ['vertexoffset_13',['VertexOffset',['../structSnowEngine_1_1DrawIndexedIndirectCommand.html#a98277feb0791ed4bccb9b46ebab83423',1,'SnowEngine::DrawIndexedIndirectCommand']]],
+  ['vertexoffset_14',['vertexOffset',['../structSnowEngine_1_1Meshlet.html#a0578240d7e7d88d1d240df2e911b2ba5',1,'SnowEngine::Meshlet']]],
+  ['vertexstoragebuffer_15',['VertexStorageBuffer',['../structSnowEngine_1_1BLASInput.html#a2b6f86504251f59009b51aa40563f752',1,'SnowEngine::BLASInput']]],
+  ['vertexstride_16',['VertexStride',['../structSnowEngine_1_1BLASInput.html#afabd2f8c78f9dfb25ee7b9120aafc73d',1,'SnowEngine::BLASInput']]],
+  ['vertices_17',['Vertices',['../structSnowEngine_1_1GpuViewStats.html#ad1aa31d02cc80bcaa669b99f2a26bd9b',1,'SnowEngine::GpuViewStats::Vertices'],['../structSnowEngine_1_1PreparedMeshData.html#a1bfa54772267f3c8b82eeef2860ad033',1,'SnowEngine::PreparedMeshData::Vertices'],['../structSnowEngine_1_1MeshGeometryInput.html#a1c1af9f6b75c4f4a77f9fcad30adabf6',1,'SnowEngine::MeshGeometryInput::Vertices'],['../structSnowEngine_1_1MeshAllocation.html#a1c3ed25512eb42d973174742d47f452a',1,'SnowEngine::MeshAllocation::Vertices']]],
+  ['view_18',['View',['../structSnowEngine__CameraMatrices.html#a5e2d65a2e18a5beced1a14946b1bd65f',1,'SnowEngine_CameraMatrices::View'],['../structSnowEngine_1_1GpuCullCameraData.html#a8ad027b916abc9344138dfbd67d62bcf',1,'SnowEngine::GpuCullCameraData::View']]],
+  ['viewportheight_19',['viewportHeight',['../structSnowEngine__Engine.html#a37fafa2a04df2d65feb4d8ec9512954e',1,'SnowEngine_Engine']]],
+  ['viewportwidth_20',['viewportWidth',['../structSnowEngine__Engine.html#ae2fc67e87d0c1d97acfd7ed26e947403',1,'SnowEngine_Engine']]],
+  ['viewproj_21',['ViewProj',['../structSnowEngine_1_1GpuCullCameraData.html#a4c6b38c7093faeb96f3bb3ab45e6d1df',1,'SnowEngine::GpuCullCameraData::ViewProj'],['../structSnowEngine_1_1TaskCameraData.html#acd1c198c937c938db86c1c2eb5340a29',1,'SnowEngine::TaskCameraData::ViewProj']]],
+  ['visible_22',['Visible',['../structSnowEngine__EntityInfo.html#acd7afd8d1087751a0fb5a8d7d97a7ce5',1,'SnowEngine_EntityInfo::Visible'],['../structSnowEngine_1_1TagComponent.html#abfcd42007c9287c4b917135c5713fb82',1,'SnowEngine::TagComponent::Visible']]]
+];

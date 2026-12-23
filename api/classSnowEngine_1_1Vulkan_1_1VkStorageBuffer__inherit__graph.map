@@ -1,0 +1,7 @@
+<map id="SnowEngine::Vulkan::VkStorageBuffer" name="SnowEngine::Vulkan::VkStorageBuffer">
+<area shape="rect" id="Node000001" title="Vulkan implementation of StorageBufferImpl." alt="" coords="112,98,263,143"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkBuffer.html" title="Base Vulkan buffer wrapping a VkBuffer and VMA allocation." alt="" coords="5,5,157,50"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="119,58,165,97,160,98,117,63"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1StorageBufferImpl.html" title="Backend implementation of a raw storage buffer." alt="" coords="181,14,408,42"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="270,51,215,100,212,95,265,53"/>
+</map>

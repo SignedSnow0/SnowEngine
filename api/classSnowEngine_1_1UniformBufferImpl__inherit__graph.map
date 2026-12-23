@@ -1,0 +1,5 @@
+<map id="SnowEngine::UniformBufferImpl" name="SnowEngine::UniformBufferImpl">
+<area shape="rect" id="Node000001" title="Backend implementation of a uniform buffer." alt="" coords="5,5,235,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkUniformBuffer.html" title="Vulkan implementation of UniformBufferImpl." alt="" coords="44,81,196,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="122,47,122,81,118,79,118,51"/>
+</map>

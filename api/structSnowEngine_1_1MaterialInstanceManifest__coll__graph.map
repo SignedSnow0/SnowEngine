@@ -1,0 +1,14 @@
+<map id="SnowEngine::MaterialInstanceManifest" name="SnowEngine::MaterialInstanceManifest">
+<area shape="rect" id="Node000001" title="Serialized description of a material instance that inherits from a base material manifest." alt="" coords="1038,71,1255,116"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="193,53,279,81"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="294,50,303,48,332,47,360,48,644,50,927,56,971,57,1014,60,1060,71,1054,71,1014,66,971,62,927,62,644,56,360,54,332,53,304,54,295,55"/>
+<area shape="rect" id="Node000006" href="$structSnowEngine_1_1MaterialTextureBinding.html" title="Links a material texture slot to a texture file." alt="" coords="384,74,595,119"/>
+<area shape="poly" id="edge6_Node000006_Node000002" title=" " alt="" coords="275,85,304,96,344,102,387,106,381,106,343,107,303,101,274,91"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="5,45,144,89"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="159,64,195,66,190,68,160,70"/>
+<area shape="rect" id="Node000004" href="$structSnowEngine_1_1MaterialSettingsOverride.html" title="Sparse set of material settings used to override a base material." alt="" coords="712,141,927,185"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="942,136,1013,121,1045,117,1050,116,1015,127,943,142"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="722,71,917,116"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="933,91,1040,94,1035,94,933,96"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="610,93,724,94,719,95,610,98"/>
+</map>

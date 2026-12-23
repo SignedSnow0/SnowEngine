@@ -1,0 +1,11 @@
+<map id="SnowEngine::SceneRenderConfig" name="SnowEngine::SceneRenderConfig">
+<area shape="rect" id="Node000001" title="Per&#45;scene rendering configuration (sky, bloom, composite, shadows, and culling settings)." alt="" coords="383,89,617,117"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1SkySettings.html" title="Parameters for sky rendering, including the sun position." alt="" coords="29,5,213,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="228,29,359,53,414,69,465,89,460,89,413,74,358,58,228,34"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1BloomSettings.html" title="Bloom post&#45;processing parameters." alt="" coords="19,61,223,89"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="238,81,384,93,380,96,239,86"/>
+<area shape="rect" id="Node000004" href="$structSnowEngine_1_1CompositeSettings.html" title="Parameters of the final composite pass." alt="" coords="5,117,237,145"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="252,126,358,120,408,117,403,118,359,125,253,132"/>
+<area shape="rect" id="Node000005" href="$structSnowEngine_1_1AutoExposureSettings.html" title="Parameters controlling compute histogram auto&#45;exposure." alt="" coords="22,169,220,214"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="235,179,296,170,358,156,417,137,466,118,471,117,419,142,359,161,297,175,236,184"/>
+</map>

@@ -1,0 +1,23 @@
+<map id="SnowEngine::ProjectSceneEntry" name="SnowEngine::ProjectSceneEntry">
+<area shape="rect" id="Node000001" title="A scene entry stored in a project, bundling the scene with its render configuration and editor camera..." alt="" coords="760,136,952,181"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="457,20,543,48"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="558,44,644,66,737,96,817,135,812,135,735,101,642,71,558,49"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="52,5,190,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="205,27,458,32,454,36,206,32"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="394,85,606,130"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="621,122,762,144,757,145,621,128"/>
+<area shape="rect" id="Node000005" href="$classSnowEngine_1_1Scene.html" title="Container of entities and components backed by an EnTT registry." alt="" coords="47,74,195,102"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="210,90,395,100,391,104,211,95"/>
+<area shape="rect" id="Node000006" href="$structSnowEngine_1_1SceneRenderConfig.html" title="Per&#45;scene rendering configuration (sky, bloom, composite, shadows, and culling settings)." alt="" coords="383,179,617,207"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="632,177,736,167,762,167,757,168,736,173,633,183"/>
+<area shape="rect" id="Node000007" href="$structSnowEngine_1_1SkySettings.html" title="Parameters for sky rendering, including the sun position." alt="" coords="29,130,213,158"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="228,154,359,170,401,178,396,179,358,176,228,159"/>
+<area shape="rect" id="Node000008" href="$structSnowEngine_1_1BloomSettings.html" title="Bloom post&#45;processing parameters." alt="" coords="19,186,223,214"/>
+<area shape="poly" id="edge7_Node000006_Node000008" title=" " alt="" coords="238,197,359,195,385,197,380,198,359,201,238,202"/>
+<area shape="rect" id="Node000009" href="$structSnowEngine_1_1CompositeSettings.html" title="Parameters of the final composite pass." alt="" coords="5,242,237,270"/>
+<area shape="poly" id="edge8_Node000006_Node000009" title=" " alt="" coords="251,247,305,239,358,227,382,216,423,207,418,208,384,221,360,233,306,245,252,252"/>
+<area shape="rect" id="Node000010" href="$structSnowEngine_1_1AutoExposureSettings.html" title="Parameters controlling compute histogram auto&#45;exposure." alt="" coords="22,293,220,338"/>
+<area shape="poly" id="edge9_Node000006_Node000010" title=" " alt="" coords="235,319,299,307,330,295,357,277,366,264,368,249,370,232,381,216,397,209,402,206,385,220,375,234,374,249,371,266,361,281,332,299,301,312,236,324"/>
+<area shape="rect" id="Node000011" href="$structSnowEngine_1_1EditorCameraState.html" title="Serializable state of the editor camera (orbit target, distance, rotation, field of view,..." alt="" coords="401,231,598,275"/>
+<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="613,234,674,222,735,206,805,182,810,181,737,211,675,227,614,239"/>
+</map>

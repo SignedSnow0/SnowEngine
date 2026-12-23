@@ -1,0 +1,27 @@
+/* SnowEngine Doxygen Awesome customization */
+html {
+    --primary-color: #2563eb;
+    --primary-dark-color: #1d4ed8;
+    --primary-light-color: #60a5fa;
+}
+
+html.dark-mode {
+    --primary-color: #60a5fa;
+    --primary-dark-color: #93c5fd;
+    --primary-light-color: #3b82f6;
+}
+
+.snow-back-to-docs {
+    margin-top: 4px;
+    font-size: 0.85em;
+}
+
+.snow-back-to-docs a {
+    color: var(--primary-color);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.snow-back-to-docs a:hover {
+    text-decoration: underline;
+}

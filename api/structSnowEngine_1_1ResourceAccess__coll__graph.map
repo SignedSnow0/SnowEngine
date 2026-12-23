@@ -1,0 +1,15 @@
+<map id="SnowEngine::ResourceAccess" name="SnowEngine::ResourceAccess">
+<area shape="rect" id="Node000001" title="A texture access declared by a pass." alt="" coords="242,324,455,352"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1ResourceHandle.html" title="Opaque handle to a texture resource registered in the graph." alt="" coords="5,224,220,251"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="158,255,319,322,315,325,157,260"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1AttachmentInfo.html" title="Describes how a pass uses a texture attachment." alt="" coords="244,224,453,251"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="350,265,351,325,346,322,347,269"/>
+<area shape="rect" id="Node000004" href="$unionSnowEngine_1_1ClearValue.html" title="Clear value for a render attachment or image clear." alt="" coords="259,123,438,151"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="350,164,351,224,346,222,347,168"/>
+<area shape="rect" id="Node000005" href="$unionSnowEngine_1_1ClearColorValue.html" title="Clear value for color attachments and images." alt="" coords="121,14,333,42"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="254,49,336,122,331,123,253,55"/>
+<area shape="rect" id="Node000006" href="$structSnowEngine_1_1ClearDepthStencilValue.html" title="Clear value for depth/stencil attachments." alt="" coords="357,5,582,50"/>
+<area shape="poly" id="edge5_Node000004_Node000006" title=" " alt="" coords="436,59,365,124,362,120,432,62"/>
+<area shape="rect" id="Node000007" href="$structSnowEngine_1_1SubresourceRange.html" title="Range of mip levels and array layers a pass accesses." alt="" coords="478,224,707,251"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="549,257,382,326,380,321,543,258"/>
+</map>

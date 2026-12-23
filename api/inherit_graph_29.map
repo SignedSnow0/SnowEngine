@@ -1,0 +1,13 @@
+<map id="Graphical Class Hierarchy" name="Graphical Class Hierarchy">
+<area shape="rect" id="Node000000" href="$classSnowEngine_1_1ComputePipeline.html" title="Backend&#45;agnostic compute pipeline." alt="" coords="220,5,439,33"/>
+<area shape="rect" id="Node000001" href="$classSnowEngine_1_1Vulkan_1_1VkComputePipeline.html" title="Vulkan implementation of ComputePipeline." alt="" coords="499,10,656,55"/>
+<area shape="poly" id="edge3_Node000000_Node000001" title=" " alt="" coords="454,23,501,28,496,29,455,29"/>
+<area shape="rect" id="Node000005" href="$classSnowEngine_1_1Pipeline.html" title="Backend&#45;agnostic graphics pipeline." alt="" coords="5,65,166,93"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkPipeline.html" title="Vulkan implementation of the graphics Pipeline." alt="" coords="254,57,405,102"/>
+<area shape="poly" id="edge4_Node000005_Node000002" title=" " alt="" coords="181,77,256,78,251,80,181,82"/>
+<area shape="poly" id="edge5_Node000002_Node000001" title=" " alt="" coords="420,60,501,47,496,48,421,65"/>
+<area shape="rect" id="Node000003" href="$classSnowEngine_1_1Vulkan_1_1VkRayTracingPipeline.html" title="Vulkan implementation of RayTracingPipeline." alt="" coords="493,92,662,136"/>
+<area shape="poly" id="edge6_Node000002_Node000003" title=" " alt="" coords="421,89,495,102,490,102,420,95"/>
+<area shape="rect" id="Node000004" href="$classSnowEngine_1_1RayTracingPipeline.html" title="Backend&#45;agnostic ray tracing pipeline." alt="" coords="214,125,445,153"/>
+<area shape="poly" id="edge7_Node000004_Node000003" title=" " alt="" coords="461,123,490,123,495,122,461,128"/>
+</map>

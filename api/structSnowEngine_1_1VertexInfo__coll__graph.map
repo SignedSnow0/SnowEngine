@@ -1,0 +1,11 @@
+<map id="SnowEngine::VertexInfo" name="SnowEngine::VertexInfo">
+<area shape="rect" id="Node000001" title="Vertex stage interface information." alt="" coords="21,418,197,446"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="17,301,201,345"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="111,359,112,419,106,417,107,362"/>
+<area shape="rect" id="Node000003" href="$structSnowEngine_1_1VertexAttribute.html" title="Input vertex attribute declared by a vertex shader." alt="" coords="5,200,213,228"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="110,241,112,301,106,299,108,246"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="66,99,152,127"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="110,140,112,200,106,199,108,145"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="40,5,178,50"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="109,63,112,99,106,99,109,68"/>
+</map>

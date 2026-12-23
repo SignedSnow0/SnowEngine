@@ -1,0 +1,5 @@
+<map id="SnowEngine::IRenderDevice" name="SnowEngine::IRenderDevice">
+<area shape="rect" id="Node000001" title="Backend&#45;agnostic GPU device interface." alt="" coords="5,5,209,33"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkRenderDevice.html" title="Vulkan implementation of IRenderDevice backed by VkCore." alt="" coords="31,81,183,126"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="109,47,109,81,105,79,105,51"/>
+</map>

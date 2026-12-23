@@ -1,0 +1,1394 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="High-level architecture, editor usage guide, and C&#x2f;C++23 API reference for SnowEngine and SnowEditor.">
+      
+      
+        <meta name="author" content="SignedSnow0">
+      
+      
+        <link rel="canonical" href="https://signedsnow0.github.io/SnowEngine/engine/assets/">
+      
+      
+      
+      
+        <link rel="prev" href="../ecs-and-scene/">
+      
+      
+        <link rel="next" href="../render-graph/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Asset Pipeline - SnowEngine Documentation</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="light-blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="SnowEngine Documentation" class="md-header__button md-logo" aria-label="SnowEngine Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            SnowEngine Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Asset Pipeline
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="light-blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="light-blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/SignedSnow0/SnowEngine" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    SignedSnow0/SnowEngine
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../getting-started/" class="md-tabs__link">
+        
+  
+  Getting Started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  SnowEngine
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../editor/" class="md-tabs__link">
+          
+  
+  SnowEditor
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../api-reference/" class="md-tabs__link">
+        
+  
+  API Reference
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="SnowEngine Documentation" class="md-nav__button md-logo" aria-label="SnowEngine Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    SnowEngine Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/SignedSnow0/SnowEngine" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    SignedSnow0/SnowEngine
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SnowEngine
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  SnowEngine
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Core Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ecs-and-scene/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ECS & Scene
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Asset Pipeline
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Asset Pipeline
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#manifest-formats-asset-kinds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Manifest Formats &amp; Asset Kinds
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#offline-import-assetimporter" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Offline Import (<code>AssetImporter</code>)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#meshlet-optimization-meshbuildprepareddata" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Meshlet Optimization (<code>Mesh::BuildPreparedData</code>)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-stage-parallel-loading-assetloader" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        3-Stage Parallel Loading (<code>AssetLoader</code>)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3-Stage Parallel Loading (AssetLoader)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#batch-async-hot-reload-shell-cloning" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Batch, Async, Hot-Reload &amp; Shell Cloning
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#non-owning-weak-caching-assetpoolt" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Non-Owning Weak Caching (<code>AssetPool&lt;T&gt;</code>)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../render-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Render Graph
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rendering-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Rendering Pipeline
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rhi-and-shaders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  RHI & Shaders
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../c-api-and-interop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  C API & Interop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../editor/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SnowEditor
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  SnowEditor
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor/interface-and-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Interface & Layout
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor/projects-and-scenes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Projects & Scenes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor/viewport-and-camera/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Viewport & Camera
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor/scene-and-inspector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Scene & Inspector
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor/assets-and-importing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Assets & Importing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor/render-settings-and-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Render Settings & Diagnostics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API Reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#manifest-formats-asset-kinds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Manifest Formats &amp; Asset Kinds
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#offline-import-assetimporter" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Offline Import (<code>AssetImporter</code>)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#meshlet-optimization-meshbuildprepareddata" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Meshlet Optimization (<code>Mesh::BuildPreparedData</code>)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-stage-parallel-loading-assetloader" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        3-Stage Parallel Loading (<code>AssetLoader</code>)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3-Stage Parallel Loading (AssetLoader)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#batch-async-hot-reload-shell-cloning" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Batch, Async, Hot-Reload &amp; Shell Cloning
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#non-owning-weak-caching-assetpoolt" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Non-Owning Weak Caching (<code>AssetPool&lt;T&gt;</code>)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="asset-pipeline">Asset Pipeline<a class="headerlink" href="#asset-pipeline" title="Permanent link">&para;</a></h1>
+<p><code>SnowEngine/src/Core/Assets/</code> implements an explicit, manifest-driven asset pipeline that cleanly separates <strong>offline import</strong> (<code>AssetImporter</code>), <strong>multi-threaded CPU preparation &amp; GPU commit</strong> (<code>AssetLoader</code>), and <strong>non-owning weak caching</strong> (<code>AssetPool&lt;T&gt;</code>).</p>
+<pre class="mermaid"><code>flowchart LR
+    Src["Raw Source Mesh\n(.glb .gltf .fbx .obj ...)"] --&gt; Imp["AssetImporter\n(Assimp + Copy Companions\n+ Extract Textures)"]
+    Imp --&gt; Man["YAML Manifests\n.model.yaml\n.material.yaml / .instance.yaml"]
+    Man --&gt; S1["AssetLoader Stage 1 (Worker)\nParse YAML &amp; Assimp Graph\nDeduplicate Meshes &amp; Textures"]
+    S1 --&gt; S2["AssetLoader Stage 2 (Parallel)\nmeshoptimizer Meshlets\n+ stb_image Decode"]
+    S2 --&gt; S3["AssetLoader Stage 3 (Main Thread)\nGPU Texture Upload, MeshManager,\nMaterialManager &amp; Model Tree"]
+    S3 --&gt; Pool["AssetPool&amp;lt;T&amp;gt;\n(Weak Cache)"]</code></pre>
+<h2 id="manifest-formats-asset-kinds">Manifest Formats &amp; Asset Kinds<a class="headerlink" href="#manifest-formats-asset-kinds" title="Permanent link">&para;</a></h2>
+<p>Every managed asset uses a versioned YAML manifest (<code>kAssetManifestVersion = 1</code>) written atomically via <code>FileUtils::WriteTextFileAtomic</code>. Paths stored inside manifests are relative to the manifest's own directory, making projects portable across machines.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Suffix / Type</th>
+<th style="text-align: left;"><code>AssetKind</code></th>
+<th style="text-align: left;">Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>*.model.yaml</code></td>
+<td style="text-align: left;"><code>ModelManifest</code></td>
+<td style="text-align: left;">References the copied source mesh, FNV-1a <code>source_hash</code>, <code>ModelImportSettings</code> (<code>Triangulate</code>, <code>FlipUVs</code>, <code>SmoothNormals</code>, <code>Tangents</code>), and per-<code>(node, mesh)</code> material bindings.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>*.material.yaml</code></td>
+<td style="text-align: left;"><code>MaterialManifest</code></td>
+<td style="text-align: left;">Base PBR parameters (<code>Color</code>, <code>MetallicFactor</code>, <code>RoughnessFactor</code>, <code>EmissiveColor</code>, <code>EmissiveFactor</code>) and 5 texture bindings (<code>uAlbedoMap</code>, <code>uNormalMap</code>, <code>uMetallicRoughnessMap</code>, <code>uAmbientOcclusionMap</code>, <code>uEmissionMap</code>).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>*.instance.yaml</code></td>
+<td style="text-align: left;"><code>MaterialInstance</code></td>
+<td style="text-align: left;">Sparse overrides (<code>MaterialSettingsOverride</code> + texture overrides) layered over a <code>base</code> <code>.material.yaml</code> (or chained <code>.instance.yaml</code>, with cycle detection).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>.png .jpg .jpeg .tga .bmp .hdr .ktx .dds</code></td>
+<td style="text-align: left;"><code>Texture</code></td>
+<td style="text-align: left;">Image sources decoded via <code>stb_image</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>.glb .gltf .fbx .obj .dae .ply .stl .3ds</code></td>
+<td style="text-align: left;"><code>SourceModel</code></td>
+<td style="text-align: left;">Raw 3D formats ingested by <code>AssetImporter</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="offline-import-assetimporter">Offline Import (<code>AssetImporter</code>)<a class="headerlink" href="#offline-import-assetimporter" title="Permanent link">&para;</a></h2>
+<p><code>AssetImporter::ImportModel(sourcePath, projectRoot, options)</code> converts raw 3D models into project-managed manifests:</p>
+<ol>
+<li>Copies the source model into <code>Assets/Models/&lt;Name&gt;/Source/</code> along with referenced companion files (<code>.gltf</code> URI buffers/images, <code>.obj</code> <code>.mtl</code> and texture maps, <code>.dae</code> <code>&lt;init_from&gt;</code> references) and computes an FNV-1a <code>source_hash</code>.</li>
+<li>Extracts embedded textures (<code>*N</code> decoded via <code>stb_image</code> and saved as <code>.png</code>) or copies external textures into <code>Assets/Models/&lt;Name&gt;/Textures/</code>.</li>
+<li>Generates base <code>Assets/Materials/&lt;Model&gt;_&lt;Mat&gt;.material.yaml</code> files from Assimp PBR properties.</li>
+<li>Writes <code>Assets/Models/&lt;Name&gt;/&lt;Name&gt;.model.yaml</code> mapping every <code>(node, mesh)</code> slot to its material manifest.</li>
+</ol>
+<p><code>AssetImporter::ReimportModel(manifestPath)</code> re-parses the source mesh while preserving existing material bindings and material instance assignments. <code>AssetImporter::CreateMaterialInstance(...)</code> writes sparse per-slot overrides to <code>Assets/Materials/Instances/&lt;Name&gt;.instance.yaml</code>.</p>
+<h2 id="meshlet-optimization-meshbuildprepareddata">Meshlet Optimization (<code>Mesh::BuildPreparedData</code>)<a class="headerlink" href="#meshlet-optimization-meshbuildprepareddata" title="Permanent link">&para;</a></h2>
+<p>Geometry optimization runs completely off the main thread on <code>JobSystem</code> workers via <strong>meshoptimizer</strong>:</p>
+<ol>
+<li><strong>Index &amp; Vertex Optimization</strong>: <code>meshopt_optimizeVertexCache</code> → <code>meshopt_optimizeOverdraw</code> (threshold <code>1.05</code>) → <code>meshopt_optimizeVertexFetch</code>.</li>
+<li><strong>Meshlet Partitioning</strong>: <code>meshopt_buildMeshlets</code> targeting <strong><code>MAX_VERTICES = 64</code></strong>, <strong><code>MAX_TRIANGLES = 124</code></strong>, <strong><code>CONE_WEIGHT = 0.25</code></strong>.</li>
+<li><strong>Bounds &amp; Cone Culling Data</strong>: <code>meshopt_optimizeMeshlet</code> and <code>meshopt_computeMeshletBounds</code> generate 48-byte <code>MeshletBound</code> structs (bounding sphere + normal cone apex/axis/cutoff) for GPU frustum and backface cone culling, plus an enclosing object-space bounding sphere <code>Bounds</code>.</li>
+</ol>
+<h2 id="3-stage-parallel-loading-assetloader">3-Stage Parallel Loading (<code>AssetLoader</code>)<a class="headerlink" href="#3-stage-parallel-loading-assetloader" title="Permanent link">&para;</a></h2>
+<p><code>AssetLoader</code> separates CPU parsing/decoding from Vulkan resource creation so heavy scenes load without blocking the render thread:</p>
+<ol>
+<li><strong>Stage 1 — CPU Graph &amp; Manifest Preparation (Worker)</strong>: Parses <code>.model.yaml</code> and Assimp scene nodes, resolves material overrides, and builds deduplicated lists of meshes and textures not already cached in <code>AssetPool</code>.</li>
+<li><strong>Stage 2 — Parallel Geometry &amp; Texture Decode (Workers)</strong>: Fans out <code>Mesh::BuildPreparedData</code> and <code>stbi_load</code> (RGBA8 + mip count; sRGB applied only to <code>uAlbedoMap</code> and <code>uEmissionMap</code>) across <code>JobSystem::ParallelFor</code>, then releases <code>Assimp::Importer</code> immediately on the worker thread.</li>
+<li><strong>Stage 3 — Main-Thread GPU Commit</strong>: Uploads textures (falling back to 1×1 magenta on decode failure or 32×32 solid PBR defaults per slot), registers meshes in <code>MeshManager</code>, binds materials to the default mesh-shader PBR pipeline (<code>meshletCuller.task</code> + <code>default.mesh</code> + <code>gBuffers.frag</code>), and constructs the <code>Model</code> node tree.</li>
+</ol>
+<h3 id="batch-async-hot-reload-shell-cloning">Batch, Async, Hot-Reload &amp; Shell Cloning<a class="headerlink" href="#batch-async-hot-reload-shell-cloning" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>PreloadModels</code> / <code>PreloadMaterials</code></strong>: Deduplicates meshes and textures across an entire project load before spawning entities.</li>
+<li><strong><code>LoadModelAsync</code> / <code>LoadTextureAsync</code></strong>: Executes Stages 1–2 on <code>JobSystem</code> and drains Stage 3 incrementally via <code>ProcessCompletedAsyncLoads(8)</code> in <code>Application::Step</code> (<code>PreUpdate</code>).</li>
+<li><strong><code>ReloadModel</code></strong>: Rebuilds into a temporary pool and swaps meshes, materials, and children in-place on the existing <code>Asset&lt;Model&gt;</code> for live reimporting.</li>
+<li><strong><code>CloneModelShell</code></strong>: Creates a lightweight shallow clone (<code>mIsShell = true</code>) sharing mesh/material assets while owning an independent <code>mMaterials</code> slot array for per-entity material overrides.</li>
+</ul>
+<h2 id="non-owning-weak-caching-assetpoolt">Non-Owning Weak Caching (<code>AssetPool&lt;T&gt;</code>)<a class="headerlink" href="#non-owning-weak-caching-assetpoolt" title="Permanent link">&para;</a></h2>
+<p><code>Asset&lt;T&gt;</code> wraps a hashed key ID (<code>u64</code>) and a strong <code>std::shared_ptr&lt;T&gt;</code>. <code>AssetPool&lt;T&gt;</code> maps canonical string keys to <strong><code>std::weak_ptr&lt;T&gt;</code></strong> under a mutex:</p>
+<ul>
+<li><strong>Ownership Invariant</strong>: Pools never keep unused GPU resources alive. Strong ownership belongs strictly to <code>Scene</code> (<code>ModelComponent</code>), <code>Model</code> nodes, <code>Material</code> texture bindings, or preload scopes. When the last <code>Asset&lt;T&gt;</code> drops, the resource destructs (enqueueing deferred GPU cleanup) and expired pool entries prune lazily.</li>
+<li><strong>Cache Invalidation by Key</strong>: Mesh keys embed the manifest's <code>source_hash</code> (<code>&lt;manifest&gt;#mesh:&lt;sourceHash&gt;:&lt;nodePath&gt;|&lt;slot&gt;</code>), ensuring reimported geometry automatically invalidates stale cached meshes.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["navigation.instant","navigation.instant.prefetch","navigation.tracking","navigation.tabs","navigation.sections","navigation.indexes","navigation.top","search.suggest","search.highlight","content.code.copy","content.tabs.link"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+  </body>
+</html>

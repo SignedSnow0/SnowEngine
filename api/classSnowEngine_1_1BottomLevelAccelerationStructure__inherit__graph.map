@@ -1,0 +1,5 @@
+<map id="SnowEngine::BottomLevelAccelerationStructure" name="SnowEngine::BottomLevelAccelerationStructure">
+<area shape="rect" id="Node000001" title="Backend&#45;agnostic bottom&#45;level acceleration structure for triangle geometry." alt="" coords="5,5,278,50"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1Vulkan_1_1VkBottomLevelAccelerationStructure.html" title="Vulkan implementation of BottomLevelAccelerationStructure." alt="" coords="36,98,247,160"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="143,63,144,99,139,97,140,68"/>
+</map>

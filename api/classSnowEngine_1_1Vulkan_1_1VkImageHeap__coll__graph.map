@@ -1,0 +1,5 @@
+<map id="SnowEngine::Vulkan::VkImageHeap" name="SnowEngine::Vulkan::VkImageHeap">
+<area shape="rect" id="Node000001" title="Vulkan implementation of SnowEngine::ImageHeap: a raw VMA allocation that images are bound into at ov..." alt="" coords="21,81,173,126"/>
+<area shape="rect" id="Node000002" href="$classSnowEngine_1_1ImageHeap.html" title="A raw memory allocation that images can be bound into at overlapping offsets, the Vulkan equivalent o..." alt="" coords="5,5,189,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="99,47,100,81,94,79,95,51"/>
+</map>

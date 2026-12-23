@@ -1,0 +1,7 @@
+<map id="SnowEngine::SpecializationConstant" name="SnowEngine::SpecializationConstant">
+<area shape="rect" id="Node000001" title="A specialization constant declared by a shader." alt="" coords="5,200,205,245"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="62,99,148,127"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="107,141,108,200,102,199,103,145"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="36,5,174,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="106,63,108,99,102,98,104,68"/>
+</map>

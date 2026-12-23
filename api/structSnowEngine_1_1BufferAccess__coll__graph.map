@@ -1,0 +1,5 @@
+<map id="SnowEngine::BufferAccess" name="SnowEngine::BufferAccess">
+<area shape="rect" id="Node000001" title="A buffer access declared by a pass." alt="" coords="6,106,198,134"/>
+<area shape="rect" id="Node000002" href="$structSnowEngine_1_1BufferHandle.html" title="Opaque handle to a buffer resource registered in the graph." alt="" coords="5,5,199,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="104,47,105,106,99,105,100,50"/>
+</map>
